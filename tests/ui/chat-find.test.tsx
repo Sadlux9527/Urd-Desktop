@@ -238,6 +238,30 @@ test("分屏里加载并继续找：也一直往前翻到有命中的那一页�
   expect(got("chat_history").filter((m) => m.before != null).length).toBeLessThanOrEqual(asked);
 });
 
+test("两栏同一对话：分屏查找自动往前翻时让着正在读的摘要，读完后点按钮接着找", async () => {
+  const events = seal([user("分屏里的旧暗号"), user("中间一页"), user("最新一页")]);
+  await start(events.slice(2), true);
+  st().openSplit(main);
+  await chat({ t: "history", session: main, events: events.slice(2), more: true });
+  await page.getByRole("region", { name: "分屏对话窗格" }).getByPlaceholder(/发消息给/).click();
+  await shortcuts.cmd();
+  await find.fill("旧暗号");
+  const more = page.getByRole("button", { name: "加载并继续找" });
+  await more.click();
+  await expect.poll(() => got("chat_history").at(-1)).toMatchObject({ session: main, before: events[2].id });
+  const digest = st().fetchSessionDigest(main).catch((e: Error) => e.message);
+  await expect.poll(() => got("chat_export")).toHaveLength(1);
+  await chat({ t: "history", session: main, before: events[2].id, events: events.slice(1, 2), more: true });
+  await expect.element(more).toBeEnabled();
+  expect(got("chat_history").filter((m) => m.session === main && m.before != null)).toHaveLength(1);
+  await chat({ t: "history", session: main, events, more: false });
+  expect(await digest).toContain("分屏里的旧暗号");
+  await more.click();
+  await expect.poll(() => got("chat_history").at(-1)).toMatchObject({ session: main, before: events[1].id });
+  await chat({ t: "history", session: main, before: events[1].id, events: events.slice(0, 1), more: false });
+  await expect.element(count("1 / 1")).toBeVisible();
+});
+
 test("窄窗口里分屏查找跟随焦点，计数和高亮只在该侧", async () => {
   await page.viewport(820, 800);
   await start(seal([user("左侧分屏测试")]));

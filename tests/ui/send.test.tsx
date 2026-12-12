@@ -8,6 +8,7 @@ import { mark, seal, stats, text, user } from "../unit/events";
 import { Composer } from "../../src/components/Composer";
 import { restoreUnacked, type Unacked } from "../../src/cloud/send";
 import { useC2 } from "../../src/store";
+import { HANDOFF_PROMPT } from "../../src/cloud/handoff";
 import type { ChatEvent } from "../../src/timeline";
 
 vi.hoisted(() => vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] }));
@@ -41,6 +42,29 @@ const inChat = async (session = "a") => {
   await history(session, [[1, "user", "旧的一句"]] as unknown as ChatEvent[]);
   await show(<Composer />);
 };
+
+test("分屏、@另一个对话、交接摘要发的纯文字：带主区选的模型和强度，不带图，不开计划", async () => {
+  await list(conv("a"), conv("b"), conv("c"));
+  useC2.getState().open("a");
+  await history("a", seal([user("先说一句"), text("好的")]));
+  useC2.getState().openSplit("b");
+  await history("b", []);
+  useC2.setState({ model: "claude-opus", effort: "high", planBy: { a: true, b: true, c: true } });
+  try {
+    expect(await useC2.getState().sendSplit("  分屏这句 ")).toBe(true);
+    await useC2.getState().sendToSession("c", " 跨对话这句 ");
+    await useC2.getState().startHandoff("a");
+    const base = { t: "chat_send", model: "claude-opus", effort: "high", images: [], plan: false, place: null, ask: false, id: expect.any(String) };
+    expect(got("chat_send")).toEqual([
+      { ...base, session: "b", text: "分屏这句" },
+      { ...base, session: "c", text: "跨对话这句" },
+      { ...base, session: "a", text: HANDOFF_PROMPT, folder: null },
+    ]);
+  } finally {
+    useC2.setState({ model: "", effort: "", planBy: {} });
+    useC2.getState().closeSplit();
+  }
+});
 
 test("服务器一直没回话：看得到这条还在送，开始处理后收起来", async () => {
   await inChat();

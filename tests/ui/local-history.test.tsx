@@ -58,3 +58,36 @@ test("本机长归档只读分页，往前翻两页保持顺序，导出仍包�
     for (const key of ["conv_list", "conv_events", "conv_events_page", "save_text"]) delete fake.on[key];
   }
 });
+
+test("本机归档往前翻时断线：读盘照常翻完，不报加载失败", async () => {
+  const id = "local-offline-older";
+  const events: [number, string, string][] = [[1, "user", "Older local page"], [2, "user", "Newest local page"]];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  Object.assign(fake.on, {
+    conv_list: () => [{ id, head: { title: "本机归档断线", updated_at: 1 }, size: 10 }],
+    conv_events_page: async ({ before }: { before: number | null }) => {
+      if (before == null) return { firstId: 2, events: events.slice(1), more: true };
+      await held;
+      return { firstId: 1, events: events.slice(0, 1), more: false };
+    },
+  });
+  const shown = () => [...document.querySelectorAll(".chat .m.user .bubble")].map((el) => el.textContent);
+  try {
+    await push("c2ly-usage", { me: "m-local-test", cloud: true });
+    await list();
+    await useC2.getState().reloadLocal();
+    await expect.poll(() => useC2.getState().sessions.some((c) => c.id === id && c.local)).toBe(true);
+    useC2.getState().open(id);
+    await show(<Chat />);
+    await expect.poll(shown).toEqual(["Newest local page"]);
+    await page.getByRole("button", { name: "加载更早的内容" }).click();
+    await push("c2ly-status", "offline");
+    release();
+    await expect.poll(shown).toEqual(["Older local page", "Newest local page"]);
+    await expect.element(page.getByText(/对话没有加载出来/)).not.toBeInTheDocument();
+  } finally {
+    await push("c2ly-status", "online");
+    for (const key of ["conv_list", "conv_events_page"]) delete fake.on[key];
+  }
+});

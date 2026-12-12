@@ -42,6 +42,8 @@ import { consumePrivateReply, consumeServiceReply } from "./store/service-events
 import { bindConnection, REWIND_MOVED, rewindLost } from "./store/connection";
 import { noteFirstToken } from "./store/wait-timing";
 import { createStreamBatch } from "./store/stream-batch";
+import { createHistoryRequests } from "./store/history-requests";
+import type { CreatedEvent, HistoryReply, LiveEvent, StatusEvent } from "./store/chat-messages";
 import { desktopText } from "./desktop-text";
 
 export type { SettingsTab, ExportFormat, SearchTab, Session, CloudState, Consent, MascotMood, Account, Snippet, ConsentMode, Prefs, Rewind, ShellRun, SwitchJob, UpdateNotice, CloudDownload, Delta, UpdateSummary, UpdateJob, UpdateView, CtlJob } from "./store/types";
@@ -67,8 +69,6 @@ function flushSessionNotes(sid: string) {
 }
 let splitTl: Timeline | null = null;
 let splitOldestId: number | undefined;
-/** 分屏上一次往前翻，是从哪条之前翻的 */
-let splitAskedId: number | undefined;
 let splitHead: HistoryPage | null = null;
 let splitOlder: HistoryPage | undefined;
 let splitPending: Extract<Item, { k: "user" }>[] = [];
@@ -157,6 +157,9 @@ export const useC2 = create<C2State>((set, get, api) => {
       hold: reconnecting(), isActive: () => get().prefs.active === s.prefs.active, head, onCreated,
     });
   };
+  /** 往已有对话里发一句纯文字（分屏、@ 另一个对话、交接摘要）：用开始发送时主区选的模型和强度，不带图、不开计划模式 */
+  const plainText = (s: C2State, session: string, text: string) =>
+    ({ session, text, model: s.model || null, effort: s.effort || null, images: [], plan: false });
   if (isCoreMode) on("core-outbox", (entries) => restoreUnacked(entries as Unacked[]));
   const clearSendEcho = (u: Waiting) => {
     const session = whereOf(u);
@@ -172,7 +175,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     clearSendEcho(u);
     const images: { media_type: string; data: string }[] = u.msg.images || [];
     const line = returnLine(u, why);
-    if (u.from === "split" && s.splitSession === session && splitTl) { flushSplitStream(); removeSplitEcho(u.typed); splitTl.note(line, "err"); syncSplit(); return; }
+    if (u.from === "split" && s.splitSession === session && splitTl) { noteSplitReturn(u, line); return; }
     if (u.from === "main" && session === s.current && (u.typed || images.length)) {
       // 分叉：只把提示条放回去，字和图照普通草稿还（框里有新字时只写成提示、不覆盖）
       if (u.rewind?.fork && !s.rewind) {
@@ -198,6 +201,14 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (!session && s.current) { s.localNote(`新对话：${line}`, "err"); return; }
     s.localNoteFor(session, line, "err");
   };
+  /** 没发成的那条写进分屏：先把攒着的字画上，从分屏发的再撤掉它的回显气泡 */
+  const noteSplitReturn = (u: Waiting, line: string) => {
+    if (!splitTl) return;
+    flushSplitStream();
+    if (u.from === "split") removeSplitEcho(u.typed);
+    splitTl.note(line, "err");
+    syncSplit();
+  };
   const showReturnNotes = (timeline: Timeline, account: string) => {
     for (const line of useOutbox.getState().returnNotes[sendScope(account, timeline.session)] || []) timeline.note(line, "err");
   };
@@ -221,12 +232,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       : `${why}${images.length ? "（图片要重新添加）" : ""}，${retry}：\n${u.typed}`;
     rememberReturnNote(scope, line);
     if (session && s.current === session && tl) { flushStream(); tl.note(line, "err"); sync(); }
-    if (session && s.splitSession === session && splitTl) {
-      flushSplitStream();
-      if (u.from === "split") removeSplitEcho(u.typed);
-      splitTl.note(line, "err");
-      syncSplit();
-    }
+    if (session && s.splitSession === session && splitTl) noteSplitReturn(u, line);
   });
   api.subscribe((s, prev) => { if (s.prefs?.active && s.prefs.active !== prev?.prefs?.active) sweepExpired(); });
 
@@ -251,47 +257,32 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (id && isLocal(id) && !(await get().sendConvBack(id))) throw new Error("对话没能送回云端");
   };
 
-  type HistoryRequest = { before?: number; timer: number; local: boolean; failed(detail: string): void };
-  const historyRequests = new WeakMap<Timeline, HistoryRequest>();
-  // null: 自动翻页失败，等按钮成功翻过这一页才恢复。
-  const autoHistory = new Map<string, number | null>();
-  const clearHistoryRequest = (timeline: Timeline | null) => {
-    if (!timeline) return;
-    const ticket = historyRequests.get(timeline);
-    historyRequests.delete(timeline);
-    if (ticket && ![tl, splitTl].some((open) => open && historyRequests.get(open) === ticket)) clearTimeout(ticket.timer);
-  };
-  const cancelHistory = () => {
-    for (const open of [tl, splitTl]) {
-      const ticket = open && historyRequests.get(open);
-      if (ticket && !ticket.local) ticket.failed("连接断开了");
-    }
-  };
+  const history = createHistoryRequests(() => [tl, splitTl]);
+  const clearHistoryRequest = history.clear;
   const loadHistory = (id: string, before?: number, automatic = false) => {
     if (!automatic) cancelExportForHistory(id);
     const s = get();
     const main = id === s.current && (!before || before === oldestId) ? tl : null;
     const split = id === s.splitSession && (!before || before === splitOldestId) ? splitTl : null;
     const local = isLocal(id);
-    const stillMain = () => main && tl === main && get().current === id && historyRequests.get(main) === ticket;
-    const stillSplit = () => split && splitTl === split && get().splitSession === id && historyRequests.get(split) === ticket;
+    const stillMain = () => main && tl === main && get().current === id && history.owns(main, request);
+    const stillSplit = () => split && splitTl === split && get().splitSession === id && history.owns(split, request);
     const failed = (detail: string) => {
       const why = `对话没有加载出来：${detail}`;
       if (main && stillMain()) {
-        if (before != null) autoHistory.set(id, null);
+        if (before != null) history.olderFailed(main);
         clearHistoryRequest(main);
         if (before == null && !main.items.some((it) => it.k !== "note")) sync({ loading: false, historyError: why });
         else { main.note(why, "err"); sync({ loading: false }); }
       }
       if (split && stillSplit()) {
+        if (before != null) history.olderFailed(split);
         clearHistoryRequest(split);
         if (before == null && !split.items.some((it) => it.k !== "note")) syncSplit({ splitLoading: false, splitHistoryError: why });
         else { split.note(why, "err"); syncSplit({ splitLoading: false }); }
       }
     };
-    const ticket: HistoryRequest = { before, local, failed, timer: main || split ? window.setTimeout(() => failed("等待历史回包超时"), 12_000) : 0 };
-    if (main) { clearHistoryRequest(main); historyRequests.set(main, ticket); }
-    if (split) { clearHistoryRequest(split); historyRequests.set(split, ticket); }
+    const request = history.start([main, split], before, local, failed);
     if (main || split) set({
       ...(main ? { loading: true, historyError: "" } : {}),
       ...(split ? { splitLoading: true, splitHistoryError: "" } : {}),
@@ -301,13 +292,10 @@ export const useC2 = create<C2State>((set, get, api) => {
       : control({ t: "chat_history", session: id, before: before ?? null });
     source.catch((e) => failed(e?.message || String(e)));
   };
-  const finishHistory = (timeline: Timeline, before: number | undefined, next: number | undefined, more: boolean) => {
-    const request = historyRequests.get(timeline);
-    // 新的首页可能已经覆盖了等待中的游标；那一页再回来也不能拼接。
-    if (request && (request.before ?? null) !== (before ?? null)) {
-      if (before != null || (more && request.before === next)) return false;
-    }
-    clearHistoryRequest(timeline);
+  /** 主区、分屏往前翻一页。自动翻页不在没进展的游标上重试，也不抢同一对话正在读的导出或摘要；手动翻页照旧取消它们 */
+  const loadOlderOf = (id: string, timeline: Timeline | null, before: number, automatic: boolean) => {
+    if (automatic && (!timeline || !history.mayAuto(timeline, before) || chatExports.hasHistoryJob(id))) return false;
+    loadHistory(id, before, automatic);
     return true;
   };
 
@@ -318,13 +306,13 @@ export const useC2 = create<C2State>((set, get, api) => {
     resetSessionState() {
       turnSnapshots.clear(); pendingSessionNotes.clear();
       oldestId = undefined;
-      clearOlderHistory(); clearReadingPositions(); autoHistory.clear();
+      clearOlderHistory(); clearReadingPositions();
       deskCreationListener = undefined;
       sessionList.reset(); resetConnectionQuota(); resetChatExports();
     },
   });
   const { loadPrefsFromC2 } = accountState;
-  const resetConnectionQuota = bindConnection(set, get, { mark, isLocal, loadHistory, cancelHistory, loadPrefsFromC2, giveBack, account, loadLocal, cancelExports: () => resetChatExports() });
+  const resetConnectionQuota = bindConnection(set, get, { mark, isLocal, loadHistory, cancelHistory: () => history.cancelRemote("连接断开了"), loadPrefsFromC2, giveBack, account, loadLocal, cancelExports: () => resetChatExports() });
   const updates = createUpdateSlice(set, get);
   // 刷新后补读原版记着的最近一次额度，不然左下角额度要等 C2 下一次推送才出来
   if (isEmbedded) setTimeout(() => { const u = readParentUsage(); if (u && typeof u === "object" && !get().usage) set({ usage: u }); }, 0);
@@ -410,9 +398,20 @@ export const useC2 = create<C2State>((set, get, api) => {
       : target.folder && !sessionInCloud(get(), target) ? folderDisplayName(target.folder, useUiPrefs.getState().folderAlias) : "";
     return [project, displayTitle(target.title)].filter(Boolean).join(" · ");
   };
+  /**
+   * 服务器、本机归档翻页和导出交来的报文都走这里。顺序：先拦下带密钥的私密回包，再分历史、实时事件和其他回包。
+   * 历史和事件里，发件箱、交接的对账都排在画到主区、分屏之前。
+   */
   const onChat = (v: any, fromLocalPage = false) => {
     if (!v || typeof v !== "object") return;
     if (consumePrivateReply(v, get().localNote)) return;
+    if (v.t === "history") { onHistory(v as HistoryReply, fromLocalPage); return; }
+    if (v.t === "event") { onLiveEvent(v as LiveEvent); return; }
+    onReply(v);
+  };
+
+  /** 列表、设置、账号、兑换、搜索、完整记录这些不属于某条时间线的回包 */
+  const onReply = (v: any) => {
     const s = get();
     if (v.t === "sessions") { sessionList.receiveList(v.sessions || []); return; }
     if (v.t === "settings") { set({ ccValues: v.values || {}, ccSaving: false }); return; }
@@ -424,9 +423,6 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (v.t === "account") { set({ accountInfo: v.state || null }); if (v.state?.cloud) loginReminder(v.state); return; }
     if (v.t === "cloud") { set({ cloudState: v.state || {} }); return; }
     if (v.t === "agents") { onAgents(v.state, { isNew: () => !get().current }); return; }
-    // 原版 app.js:1916：管理员已收到通知；没有会话的错误说明没发成，按钮恢复可点。
-    if (v.t === "event" && v.kind === "account_ask_ok") { set({ acctAsk: "sent" }); return; }
-    if (v.t === "event" && v.kind === "error" && !v.session && s.acctAsk === "busy") set({ acctAsk: "" });
     if (v.t === "card") {
       const when = v.expires_at ? new Date(v.expires_at * 1000).toLocaleString() : "";
       set({ cardNotice: { ok: !!v.ok, text: v.ok ? (when ? `续期成功，有效期至 ${when}` : serverText(String(v.message || "兑换成功"))) : serverText(String(v.message || "兑换失败")) } });
@@ -437,173 +433,217 @@ export const useC2 = create<C2State>((set, get, api) => {
       const hits: Record<string, string> = {}; for (const h of v.hits || []) hits[h.session] = h.snippet;
       sessionList.showHits(v.q, "server", hits); return;
     }
-    if (chatExports.consumeTranscript(v)) return;
-    if (v.t === "history") {
-      if (!v.before) { onHandoffHistory(v.session, v.events || []); onHistoryUsers(s.prefs.active, v.session, v.events || []); }
-      // Local archive pages and full exports have independent IPC replies.
-      if (!fromLocalPage && chatExports.consumeHistory(v)) return;
-      const evs: ChatEvent[] = v.events || [];
-      const page = { events: evs, more: !!v.more };
-      if (v.session === s.splitSession && splitTl && (!v.before || v.before === splitOldestId)) {
-        const curSplit = s.sessions.find((c) => c.id === s.splitSession);
-        const running = !!curSplit?.running;
-        if (v.before) {
-          flushSplitStream();
-          splitTl.loadPage(evs, true, running, page.more);
-          if (splitHead) splitOlder = { events: splitOlder ? evs.concat(splitOlder.events) : evs, more: page.more };
-        } else {
-          resetSplitStream();
-          splitOlder = olderForPage(page, splitHead && splitOlder ? { ...splitOlder, head: splitHead } : undefined);
-          splitHead = page;
-          splitTl.loadPage(evs, false, running, page.more);
-          if (splitOlder?.events.length) splitTl.loadPage(splitOlder.events, true, running, splitOlder.more);
-          showReturnNotes(splitTl, s.prefs.active);
-          if (!running) splitTl.expireCards();
-          for (const e of evs) if (e.kind === "user") removeSplitEcho(e.text, e.at);
-        }
-        splitOldestId = splitOlder?.events[0]?.id ?? (v.before && !evs.length ? splitOldestId : evs[0]?.id);
-        const hasMore = splitOlder?.more ?? page.more;
-        syncSplit({ splitHasMore: hasMore, ...(finishHistory(splitTl, v.before, splitOldestId, hasMore) ? { splitLoading: false, splitHistoryError: "" } : {}) });
-        if (v.session !== s.current) return;
-      }
-      if (v.session !== s.current || !tl || (v.before && v.before !== oldestId)) return;
-      const cur = s.sessions.find((c) => c.id === s.current);
-      const owner = s.prefs.active;
-      const retained = v.before ? undefined : rebaseOlder(v.session, owner, page);
-      let same = false;
-      if (!v.before) {
-        latestHistory = page;
-        savePage(v.session, evs, page.more, owner);
-        // 缓存先画的那一页和服务器的一样（对话没在跑、没新内容）：不重画，省得整列闪一下
-        same = !!cacheShown && cacheShown.session === v.session && !cur?.running && samePage(cacheShown.events, evs);
-        if (cachedNotesApplied && cachedNotesApplied.session === v.session) {
-          if (same) {
-            const shownNotes = new Set(cachedNotesApplied.notes);
-            const remaining = (pendingSessionNotes.get(v.session) || []).filter((note) => !shownNotes.has(note));
-            if (remaining.length) pendingSessionNotes.set(v.session, remaining);
-            else pendingSessionNotes.delete(v.session);
-          }
-          cachedNotesApplied = null;
-        }
-        if (openedAt) mark(`历史回来 ${evs.length} 条，点开后 ${Math.round(performance.now() - openedAt)}ms${cacheShown?.session === v.session ? (same ? "（缓存已先画，一致）" : "（缓存已先画，有变化，重画）") : ""}`);
-        openedAt = 0; cacheShown = null;
-      }
-      if (!same) {
-        if (!v.before) resetStream();
-        else flushStream();
-        tl.loadPage(evs, !!v.before, !!cur?.running, page.more);
-        if (retained?.events.length) tl.loadPage(retained.events, true, !!cur?.running, retained.more);
-        if (!v.before) showReturnNotes(tl, owner);
-      }
-      if (v.before) {
-        if (latestHistory) rememberOlder(v.session, owner, latestHistory, page);
-        if (historyRequests.get(tl)?.before === v.before) {
-          // 游标往前走了就解开；没走的这一格不再自动请求，失败过的仍等按钮
-          if (evs[0]?.id && evs[0].id !== v.before) autoHistory.delete(v.session);
-          else if (autoHistory.get(v.session) !== null) autoHistory.set(v.session, v.before);
-        }
-      }
-      oldestId = retained?.events[0]?.id ?? (v.before && !evs.length ? oldestId : evs[0]?.id);
-      if (!v.before && !cur?.running) tl.expireCards();
-      if (!v.before) {
-        flushSessionNotes(v.session);
-        const lastAt = evs.length ? (evs[evs.length - 1].at || 0) : 0;
-        noteIdleSession(v.session, lastAt);
-        const idleMsg = checkIdleAdvice(v.session, tl.context, !!cur?.running, cloudOn(get()), get().handoff === v.session);
-        if (idleMsg) tl.note(idleMsg, "warn", true);
-      }
-      const hasMore = retained?.more ?? page.more;
-      sync({ hasMore, ...(finishHistory(tl, v.before, oldestId, hasMore) ? { loading: false, historyError: "" } : {}) });
-      if (!v.before) namePictureChat();
-      return;
+    chatExports.consumeTranscript(v);
+  };
+
+  /** 一页历史：首页先对账交接和发件箱，再看是不是导出、摘要要的页，剩下的画到开着这个对话的分屏和主区 */
+  const onHistory = (v: HistoryReply, fromLocalPage: boolean) => {
+    const s = get();
+    if (!v.before) { onHandoffHistory(v.session, v.events || []); onHistoryUsers(s.prefs.active, v.session, v.events || []); }
+    // Local archive pages and full exports have independent IPC replies.
+    if (!fromLocalPage && chatExports.consumeHistory(v)) return;
+    const page = { events: v.events || [], more: !!v.more };
+    if (v.session === s.splitSession && splitTl && (!v.before || v.before === splitOldestId)) {
+      showSplitPage(splitTl, v, page);
+      if (v.session !== s.current) return;
     }
-    if (v.t !== "event") return;
-    const kind: string = v.kind;
+    if (v.session !== s.current || !tl || (v.before && v.before !== oldestId)) return;
+    showMainPage(tl, v, page);
+  };
+
+  const showSplitPage = (target: Timeline, v: HistoryReply, page: HistoryPage) => {
+    const s = get(), evs = page.events;
+    const running = !!s.sessions.find((c) => c.id === s.splitSession)?.running;
+    if (v.before) {
+      flushSplitStream();
+      target.loadPage(evs, true, running, page.more);
+      if (splitHead) splitOlder = { events: splitOlder ? evs.concat(splitOlder.events) : evs, more: page.more };
+    } else {
+      resetSplitStream();
+      splitOlder = olderForPage(page, splitHead && splitOlder ? { ...splitOlder, head: splitHead } : undefined);
+      splitHead = page;
+      target.loadPage(evs, false, running, page.more);
+      if (splitOlder?.events.length) target.loadPage(splitOlder.events, true, running, splitOlder.more);
+      showReturnNotes(target, s.prefs.active);
+      if (!running) target.expireCards();
+      for (const e of evs) if (e.kind === "user") removeSplitEcho(e.text, e.at);
+    }
+    if (v.before) history.olderArrived(target, v.before, evs[0]?.id);
+    splitOldestId = splitOlder?.events[0]?.id ?? (v.before && !evs.length ? splitOldestId : evs[0]?.id);
+    const hasMore = splitOlder?.more ?? page.more;
+    syncSplit({ splitHasMore: hasMore, ...(history.finish(target, v.before ?? undefined, splitOldestId, hasMore) ? { splitLoading: false, splitHistoryError: "" } : {}) });
+  };
+
+  const showMainPage = (target: Timeline, v: HistoryReply, page: HistoryPage) => {
+    const s = get(), evs = page.events;
+    const cur = s.sessions.find((c) => c.id === s.current);
+    const owner = s.prefs.active;
+    const retained = v.before ? undefined : rebaseOlder(v.session, owner, page);
+    let same = false;
+    if (!v.before) {
+      latestHistory = page;
+      savePage(v.session, evs, page.more, owner);
+      // 缓存先画的那一页和服务器的一样（对话没在跑、没新内容）：不重画，省得整列闪一下
+      same = !!cacheShown && cacheShown.session === v.session && !cur?.running && samePage(cacheShown.events, evs);
+      if (cachedNotesApplied && cachedNotesApplied.session === v.session) {
+        if (same) {
+          const shownNotes = new Set(cachedNotesApplied.notes);
+          const remaining = (pendingSessionNotes.get(v.session) || []).filter((note) => !shownNotes.has(note));
+          if (remaining.length) pendingSessionNotes.set(v.session, remaining);
+          else pendingSessionNotes.delete(v.session);
+        }
+        cachedNotesApplied = null;
+      }
+      if (openedAt) mark(`历史回来 ${evs.length} 条，点开后 ${Math.round(performance.now() - openedAt)}ms${cacheShown?.session === v.session ? (same ? "（缓存已先画，一致）" : "（缓存已先画，有变化，重画）") : ""}`);
+      openedAt = 0; cacheShown = null;
+    }
+    if (!same) {
+      if (!v.before) resetStream();
+      else flushStream();
+      target.loadPage(evs, !!v.before, !!cur?.running, page.more);
+      if (retained?.events.length) target.loadPage(retained.events, true, !!cur?.running, retained.more);
+      if (!v.before) showReturnNotes(target, owner);
+    }
+    if (v.before) {
+      if (latestHistory) rememberOlder(v.session, owner, latestHistory, page);
+      history.olderArrived(target, v.before, evs[0]?.id);
+    }
+    oldestId = retained?.events[0]?.id ?? (v.before && !evs.length ? oldestId : evs[0]?.id);
+    if (!v.before && !cur?.running) target.expireCards();
+    if (!v.before) {
+      flushSessionNotes(v.session);
+      const lastAt = evs.length ? (evs[evs.length - 1].at || 0) : 0;
+      noteIdleSession(v.session, lastAt);
+      const idleMsg = checkIdleAdvice(v.session, target.context, !!cur?.running, cloudOn(get()), get().handoff === v.session);
+      if (idleMsg) target.note(idleMsg, "warn", true);
+    }
+    const hasMore = retained?.more ?? page.more;
+    sync({ hasMore, ...(history.finish(target, v.before ?? undefined, oldestId, hasMore) ? { loading: false, historyError: "" } : {}) });
+    if (!v.before) namePictureChat();
+  };
+
+  /**
+   * 实时事件。顺序：账号求助的回执、服务回包（文件、终端、撤销……）先交出去；
+   * 再更新交接、发件箱核销（用户消息落地、回合结束）；然后是新对话、运行状态、提醒；最后画到分屏和主区。
+   */
+  const onLiveEvent = (v: LiveEvent) => {
+    const s = get();
+    const kind = v.kind;
+    // 原版 app.js:1916：管理员已收到通知；没有会话的错误说明没发成，按钮恢复可点。
+    if (kind === "account_ask_ok") { set({ acctAsk: "sent" }); return; }
+    if (kind === "error" && !v.session && s.acctAsk === "busy") set({ acctAsk: "" });
     if (consumeServiceReply(kind, v.text)) return;
     if (v.session) onHandoffEvent(v.session, kind, String(v.text ?? ""));
-    if (kind === "user") onLanded(s.prefs.active, v.session, String(v.text ?? ""));
-    if (kind === "status" && v.text === "idle") onIdle(s.prefs.active, v.session);
-    if (kind === "error" && chatExports.consumeError(v.session, v.text)) return;
-    if (kind === "created") {
-      const opened = onCreated(s.prefs.active, v.session);
-      if (!opened && wantNew && deskCreationListener) deskCreationListener(v.session);
-      deskCreationListener = undefined;
-      if (wantNew && opened) { echoText = opened.msg.text; echoAgent = opened.msg.agent || "claude"; } // 断线时连着写了几条新对话：对上是哪一条
-      if (wantNew || rewinding || !s.current) {
-        const sentHere = wantNew;
-        wantNew = false;
-        resetStream();
-        clearHistoryRequest(tl);
-        tl = new Timeline(v.session, rewinding ? undefined : null);
-        latestHistory = null;
-        rewinding = false;
-        if (echoText != null) {
-          tl.apply("user", echoText);
-          // 分叉出来的对话只画得出刚发的这句，说清楚前面的在哪
-          const from = opened?.rewind?.fork ? opened.rewind.session : null;
-          if (from) tl.note(`从「${displayTitle(s.sessions.find((c) => c.id === from)?.title)}」分出来的，前面的内容在原对话里。`, undefined, undefined, from);
-          tl.note(`正在启动 ${agentName(echoAgent)}…`, "starting");
-        }
-        oldestId = undefined;
-        openedAt = 0;
-        cacheShown = null;
-        cachedNotesApplied = null;
-        set((st) => ({
-          current: v.session,
-          hasMore: false,
-          loading: false, historyError: "",
-          panelFile: null,
-          panelTurn: null,
-          // 在原对话里又点的分叉、重来属于原对话：跟着切过来会把新对话里打的字发成原对话的分叉（字留在原对话的草稿里）
-          rewind: st.rewind && st.rewind.session !== v.session ? null : st.rewind,
-          planBy: { ...st.planBy, [v.session]: st.planBy[""] || false, "": false },
-          items: tl!.items, todos: tl!.todos, context: tl!.context, compactedFrom: tl!.compactedFrom, stats: tl!.stats,
-        }));
-        const bound = sentHere ? pendingSendSnap : null;
-        pendingSendSnap = null;
-        if (sentHere) turnSnapshots.set(v.session, bound?.snapId ?? null);
-        if (bound) void loadRewind().then((rw) => rw.bindSnapshotById(bound.folder, bound.snapId, v.session)).catch(() => {});
-        else if (!sentHere) {
-          const dir = folderOf(get());
-          if (dir) void loadRewind().then((rw) => rw.bindPendingSnapshot(dir, v.session)).catch(() => {});
-        }
-      }
-      control({ t: "chat_list" }).catch(() => {});
-      return;
+    if (kind === "user") onLanded(s.prefs.active, v.session!, String(v.text ?? ""));
+    if (kind === "status" && v.text === "idle") onIdle(s.prefs.active, v.session!);
+    if (kind === "error" && chatExports.consumeError(v.session!, v.text as string)) return;
+    if (kind === "created") { onNewSession(v as CreatedEvent); return; }
+    if (kind === "status") { onStatus(v as StatusEvent); return; }
+    if (kind === "plan" && v.text === "off") { set({ planBy: { ...s.planBy, [v.session!]: false } }); return; }
+    noteWaiting(v, s);
+    if (kind === "queued") { if (!v.session || v.session === s.current) { flushStream(); tl?.note(/restarting for an update/.test(String(v.text)) ? "服务器正在更新，你的消息已经存下，更新完会自动开始。" : "服务器繁忙，你的消息正在排队，请稍等…"); sync({ lastActivity: Date.now(), lastKind: "queued" }); } return; }
+    if (kind === "error" && !v.session) { onAccountError(String(v.text ?? "")); return; }
+    if (kind === "error") {
+      const back = onRefused(s.prefs.active, v.session!, String(v.text ?? ""));
+      if (back) queueMicrotask(() => giveBack(back, "")); // 先让下面把原因写进对话
     }
-    if (kind === "status") {
-      const target = s.sessions.find((c) => c.id === v.session);
-      const was = target?.running;
-      const nextRunning = v.text === "running";
-      const patch: Partial<C2State> = { sessions: s.sessions.map((c) => (c.id === v.session ? { ...c, running: nextRunning } : c)) };
-      if (!nextRunning && v.session) {
-        Object.assign(patch, sessionList.liveWaiting(v.session, false));
-        if (was && v.session !== s.current && v.session !== s.splitSession) {
-          patch.unreadSessions = { ...s.unreadSessions, [v.session]: true };
-        }
-      }
-      set(patch);
-      if (was && v.text === "idle") {
-        flash("happy");
-        reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`);
-        if (v.session === s.current) { flushStream(); tl?.expireCards(); sync(); namePictureChat(); }
-        // ChatGPT、Gemini 做完一轮：问一下它的额度用到哪了（服务器去问助手，照官方 setWorking）
-        if (v.session === s.current && isOtherAgent(target)) fetchAgents();
-        if (v.session === s.splitSession) { flushSplitStream(); splitTl?.expireCards(); syncSplit(); }
-        const dir = target?.folder || (v.session === s.current ? folderOf(get()) : "");
-        const snapId = turnSnapshots.get(v.session);
-        turnSnapshots.delete(v.session);
-        if (snapId !== null) {
-          if (dir) {
-            set((st) => ({ turnSaving: { ...st.turnSaving, [v.session]: true } }));
-            void loadRewind().then((rw) => rw.markTurnEnd(dir, v.session, snapId)).catch(() => {})
-              .finally(() => set((st) => ({ turnSaving: { ...st.turnSaving, [v.session]: false }, turnRev: st.turnRev + 1 })));
-          }
-        }
+    if (v.session === s.splitSession && splitTl) {
+      showInSplit(splitTl, v, s);
+      if (v.session !== s.current) return;
+    }
+    if (v.session !== s.current || !tl) {
+      if (kind === "error" && v.text !== "stopped by the user") {
+        flash("error");
+        reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"));
       }
       return;
     }
-    if (kind === "plan" && v.text === "off") { set({ planBy: { ...s.planBy, [v.session]: false } }); return; }
+    showInMain(tl, v, s);
+  };
+
+  /** 服务器开好了新对话：新建、重来、分叉发出去的那一条落在这里，主区换到它 */
+  const onNewSession = (v: CreatedEvent) => {
+    const s = get();
+    const opened = onCreated(s.prefs.active, v.session);
+    if (!opened && wantNew && deskCreationListener) deskCreationListener(v.session);
+    deskCreationListener = undefined;
+    if (wantNew && opened) { echoText = opened.msg.text; echoAgent = opened.msg.agent || "claude"; } // 断线时连着写了几条新对话：对上是哪一条
+    if (wantNew || rewinding || !s.current) {
+      const sentHere = wantNew;
+      wantNew = false;
+      resetStream();
+      clearHistoryRequest(tl);
+      tl = new Timeline(v.session, rewinding ? undefined : null);
+      latestHistory = null;
+      rewinding = false;
+      if (echoText != null) {
+        tl.apply("user", echoText);
+        // 分叉出来的对话只画得出刚发的这句，说清楚前面的在哪
+        const from = opened?.rewind?.fork ? opened.rewind.session : null;
+        if (from) tl.note(`从「${displayTitle(s.sessions.find((c) => c.id === from)?.title)}」分出来的，前面的内容在原对话里。`, undefined, undefined, from);
+        tl.note(`正在启动 ${agentName(echoAgent)}…`, "starting");
+      }
+      oldestId = undefined;
+      openedAt = 0;
+      cacheShown = null;
+      cachedNotesApplied = null;
+      set((st) => ({
+        current: v.session,
+        hasMore: false,
+        loading: false, historyError: "",
+        panelFile: null,
+        panelTurn: null,
+        // 在原对话里又点的分叉、重来属于原对话：跟着切过来会把新对话里打的字发成原对话的分叉（字留在原对话的草稿里）
+        rewind: st.rewind && st.rewind.session !== v.session ? null : st.rewind,
+        planBy: { ...st.planBy, [v.session]: st.planBy[""] || false, "": false },
+        items: tl!.items, todos: tl!.todos, context: tl!.context, compactedFrom: tl!.compactedFrom, stats: tl!.stats,
+      }));
+      const bound = sentHere ? pendingSendSnap : null;
+      pendingSendSnap = null;
+      if (sentHere) turnSnapshots.set(v.session, bound?.snapId ?? null);
+      if (bound) void loadRewind().then((rw) => rw.bindSnapshotById(bound.folder, bound.snapId, v.session)).catch(() => {});
+      else if (!sentHere) {
+        const dir = folderOf(get());
+        if (dir) void loadRewind().then((rw) => rw.bindPendingSnapshot(dir, v.session)).catch(() => {});
+      }
+    }
+    control({ t: "chat_list" }).catch(() => {});
+  };
+
+  /** 回合开始、结束：列表上的运行状态、未读、完成通知，结束时收尾两栏和这一轮的文件快照 */
+  const onStatus = (v: StatusEvent) => {
+    const s = get();
+    const target = s.sessions.find((c) => c.id === v.session);
+    const was = target?.running;
+    const nextRunning = v.text === "running";
+    const patch: Partial<C2State> = { sessions: s.sessions.map((c) => (c.id === v.session ? { ...c, running: nextRunning } : c)) };
+    if (!nextRunning && v.session) {
+      Object.assign(patch, sessionList.liveWaiting(v.session, false));
+      if (was && v.session !== s.current && v.session !== s.splitSession) {
+        patch.unreadSessions = { ...s.unreadSessions, [v.session]: true };
+      }
+    }
+    set(patch);
+    if (!was || v.text !== "idle") return;
+    flash("happy");
+    reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`);
+    if (v.session === s.current) { flushStream(); tl?.expireCards(); sync(); namePictureChat(); }
+    // ChatGPT、Gemini 做完一轮：问一下它的额度用到哪了（服务器去问助手，照官方 setWorking）
+    if (v.session === s.current && isOtherAgent(target)) fetchAgents();
+    if (v.session === s.splitSession) { flushSplitStream(); splitTl?.expireCards(); syncSplit(); }
+    const dir = target?.folder || (v.session === s.current ? folderOf(get()) : "");
+    const snapId = turnSnapshots.get(v.session);
+    turnSnapshots.delete(v.session);
+    if (snapId !== null && dir) {
+      set((st) => ({ turnSaving: { ...st.turnSaving, [v.session]: true } }));
+      void loadRewind().then((rw) => rw.markTurnEnd(dir, v.session, snapId)).catch(() => {})
+        .finally(() => set((st) => ({ turnSaving: { ...st.turnSaving, [v.session]: false }, turnRev: st.turnRev + 1 })));
+    }
+  };
+
+  /** 提问、计划、权限把对话标成等你处理并发通知；开始出字就解除 */
+  const noteWaiting = (v: LiveEvent, s: C2State) => {
+    const { kind } = v;
     if (kind === "question") {
       if (v.session) set(sessionList.liveWaiting(v.session, true));
       reportAttention("question", `${whoOf(v.session)} 向你提出了一个问题`, noticeTitle(v.session, "等你回答"));
@@ -620,64 +660,59 @@ export const useC2 = create<C2State>((set, get, api) => {
     if ((kind === "delta" || kind === "text" || kind === "thinking_delta" || kind === "tool_call") && v.session && s.awaitingSessions[v.session]) {
       set(sessionList.liveWaiting(v.session, false));
     }
-    if (kind === "queued") { if (!v.session || v.session === s.current) { flushStream(); tl?.note(/restarting for an update/.test(String(v.text)) ? "服务器正在更新，你的消息已经存下，更新完会自动开始。" : "服务器繁忙，你的消息正在排队，请稍等…"); sync({ lastActivity: Date.now(), lastKind: "queued" }); } return; }
-    if (kind === "error" && !v.session) {
-      if (agentErr(String(v.text ?? ""))) return; // 等其他助手登录或退出时的出错算那一次的
-      // C2 Cloud 设置页的出错（登录、记忆、插件、容器）：开着「云端与登录」或「插件」页就显示在页里
-      const r = onSettingsError(String(v.text ?? ""), s.accountInfo, s.settingsTab === "cloud" || s.settingsTab === "plugins");
-      if (r.clearLink && s.accountInfo) set({ accountInfo: { ...s.accountInfo, login_url: null } });
-      if (!r.handled) set({ error: serverText(String(v.text ?? "")) });
-      const back = !r.handled && onRefused(s.prefs.active, "", String(v.text ?? ""));
-      if (back) giveBack(back, "");
-      // 服务器拒绝了保存：不会再有 settings / instructions 回包，把控件放开（原版 app.js:3134）
-      if (s.ccSaving || s.instSaving) set({ ccSaving: false, instSaving: false });
-      return;
+  };
+
+  /** 不属于哪个对话的出错：其他助手登录、设置页、服务器拒收新对话 */
+  const onAccountError = (text: string) => {
+    const s = get();
+    if (agentErr(text)) return; // 等其他助手登录或退出时的出错算那一次的
+    // C2 Cloud 设置页的出错（登录、记忆、插件、容器）：开着「云端与登录」或「插件」页就显示在页里
+    const r = onSettingsError(text, s.accountInfo, s.settingsTab === "cloud" || s.settingsTab === "plugins");
+    if (r.clearLink && s.accountInfo) set({ accountInfo: { ...s.accountInfo, login_url: null } });
+    if (!r.handled) set({ error: serverText(text) });
+    const back = !r.handled && onRefused(s.prefs.active, "", text);
+    if (back) giveBack(back, "");
+    // 服务器拒绝了保存：不会再有 settings / instructions 回包，把控件放开（原版 app.js:3134）
+    if (s.ccSaving || s.instSaving) set({ ccSaving: false, instSaving: false });
+  };
+
+  const showInSplit = (target: Timeline, v: LiveEvent, s: C2State) => {
+    const { kind } = v;
+    if (kind === "delta" || kind === "thinking_delta") {
+      splitStream.enqueue(kind, v.text);
+    } else if (kind === "agent_text") {
+      splitStream.flushText();
+      target.apply(kind, v.text);
+      splitStream.queueAgentSync();
+    } else {
+      flushSplitStream();
+      target.removeStarting();
+      if (kind === "user") removeSplitEcho(String(v.text ?? ""));
+      const was = target.context;
+      target.apply(kind, v.text);
+      if (v.session !== s.current) adviseContext(target, was);
+      syncSplit();
     }
-    if (kind === "error") {
-      const back = onRefused(s.prefs.active, v.session, String(v.text ?? ""));
-      if (back) queueMicrotask(() => giveBack(back, "")); // 先让下面把原因写进对话
-    }
-    if (v.session === s.splitSession && splitTl) {
-      if (kind === "delta" || kind === "thinking_delta") {
-        splitStream.enqueue(kind, v.text);
-      } else if (kind === "agent_text") {
-        splitStream.flushText();
-        splitTl.apply(kind, v.text);
-        splitStream.queueAgentSync();
-      } else {
-        flushSplitStream();
-        splitTl.removeStarting();
-        if (kind === "user") removeSplitEcho(String(v.text ?? ""));
-        const was = splitTl.context;
-        splitTl.apply(kind, v.text);
-        if (v.session !== s.current) adviseContext(splitTl, was);
-        syncSplit();
-      }
-      if (v.session !== s.current) return;
-    }
-    if (v.session !== s.current || !tl) {
-      if (kind === "error" && v.text !== "stopped by the user") {
-        flash("error");
-        reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"));
-      }
-      return;
-    }
+  };
+
+  const showInMain = (target: Timeline, v: LiveEvent, s: C2State) => {
+    const { kind } = v;
     const prevKind = stream.lastKind || s.lastKind;
     const prevAt = stream.lastAt || s.lastActivity;
-    noteFirstToken(v.session, prevKind, prevAt, kind);
+    noteFirstToken(v.session!, prevKind, prevAt, kind);
     if (kind === "delta" || kind === "thinking_delta") {
       stream.enqueue(kind, v.text);
       return;
     }
     if (kind === "agent_text") {
       stream.flushText();
-      tl.removeStarting();
-      tl.apply(kind, v.text);
+      target.removeStarting();
+      target.apply(kind, v.text);
       stream.queueAgentSync();
       return;
     }
     flushStream();
-    tl.removeStarting();
+    target.removeStarting();
     if (kind === "user" && echoText != null && v.text === echoText) { echoText = null; sync({ lastActivity: Date.now(), lastKind: "user" }); return; }
     if (kind === "user") echoText = null;
     if (kind === "error" && v.text !== "stopped by the user") {
@@ -685,10 +720,10 @@ export const useC2 = create<C2State>((set, get, api) => {
       reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"));
     }
     if (kind === "compaction") flash("compacting", 3000);
-    const was = tl.context;
-    tl.apply(kind, v.text);
-    if (kind === "user" || kind === "text" || kind === "stats") touchIdleSession(v.session);
-    adviseContext(tl, was);
+    const was = target.context;
+    target.apply(kind, v.text);
+    if (kind === "user" || kind === "text" || kind === "stats") touchIdleSession(v.session!);
+    adviseContext(target, was);
     sync({ lastActivity: Date.now(), lastKind: kind });
   };
   /** 停在长对话里超过 1 小时未动，每 5 分钟检查一次，提前提醒带摘要开新对话。 */
@@ -776,7 +811,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       get().localNoteFor(session, "正在写交接摘要，写好后会带进新对话。");
       watchHandoff(session, endHandoff);
       try {
-        await chatSend({ session, text: HANDOFF_PROMPT, model: s.model || null, effort: s.effort || null, images: [], folder: null, plan: false }, "/handoff", "other");
+        await chatSend({ ...plainText(s, session, HANDOFF_PROMPT), folder: null }, "/handoff", "other");
       } catch (e: any) {
         dropHandoff(); set({ handoff: null });
         get().localNoteFor(session, `交接摘要没有开始写：${e?.message || e}`, "err");
@@ -974,13 +1009,8 @@ export const useC2 = create<C2State>((set, get, api) => {
     loadOlder(automatic = false) {
       const { current, loading, hasMore } = get();
       const before = oldestId;
-      if (!current || loading || !before) return false;
-      if (automatic) {
-        const last = autoHistory.get(current);
-        if (!hasMore || last === null || last === before || chatExports.hasHistoryJob(current)) return false;
-      }
-      loadHistory(current, before, automatic);
-      return true;
+      if (!current || loading || !before || (automatic && !hasMore)) return false;
+      return loadOlderOf(current, tl, before, automatic);
     },
     reloadHistory(split = false) {
       const s = get();
@@ -1082,7 +1112,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       if (!sessionId || !t) return;
       const s = get();
       await ensureOnServer(sessionId);
-      await chatSend({ session: sessionId, text: t, model: s.model || null, effort: s.effort || null, images: [], plan: false }, t, "other");
+      await chatSend(plainText(s, sessionId, t), t, "other");
       const target = displayTitle(s.sessions.find((c) => c.id === sessionId)?.title, sessionId);
       get().localNote(`已向对话「${target}」发送消息`);
     },
@@ -1145,11 +1175,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     loadOlderSplit(automatic = false) {
       const st = get();
       if (!st.splitSession || st.splitLoading || !st.splitHasMore || splitOldestId === undefined) return false;
-      // 接着往前找时还是上一次那个位置，就是上一次没翻动：停下，等人再按
-      if (automatic && splitAskedId === splitOldestId) return false;
-      splitAskedId = splitOldestId;
-      loadHistory(st.splitSession, splitOldestId);
-      return true;
+      return loadOlderOf(st.splitSession, splitTl, splitOldestId, automatic);
     },
     async sendSplit(typed) {
       const st = get();
@@ -1165,7 +1191,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       splitPending.push(pending);
       syncSplit();
       try {
-        await chatSend({ session: sid, text, model: st.model || null, effort: st.effort || null, images: [], plan: false }, text, "split");
+        await chatSend(plainText(st, sid, text), text, "split");
         return true;
       } catch (e: any) {
         if (stillHere()) {

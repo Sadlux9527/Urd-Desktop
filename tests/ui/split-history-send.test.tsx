@@ -62,6 +62,70 @@ test.each([
   }
 });
 
+test.each(["换到游标相同的另一个对话", "关掉分屏重开", "切账号"])("分屏自动翻到没进展的一页后%s：新时间线能自动翻一次，同一游标不再循环", async (how) => {
+  const a = `stall-a-${how}`, b = `stall-b-${how}`;
+  const events = seal([user("一"), user("二"), user("三")]);
+  const before = events[2].id;
+  const older = () => got("chat_history").filter((m) => m.before != null && (m.session === a || m.session === b));
+  await list(conv(a), conv(b));
+  state().openSplit(a);
+  await chat({ t: "history", session: a, events: events.slice(2), more: true });
+  expect(state().loadOlderSplit(true)).toBe(true);
+  await chat({ t: "history", session: a, before, events: [], more: true });
+  expect(state().loadOlderSplit(true)).toBe(false);
+  let next = a;
+  if (how === "换到游标相同的另一个对话") next = b;
+  else if (how === "关掉分屏重开") state().closeSplit();
+  else {
+    await state().switchAccount("c2");
+    await expect.poll(() => state().prefs.active).toBe("c2");
+    await push("c2ly-status", "online");
+    await list(conv(a), conv(b));
+  }
+  try {
+    state().openSplit(next);
+    await chat({ t: "history", session: next, events: events.slice(2), more: true });
+    expect(state().loadOlderSplit(true)).toBe(true);
+    expect(older()).toMatchObject([{ session: a, before }, { session: next, before }]);
+    await chat({ t: "history", session: next, before, events: [], more: true });
+    expect(state().loadOlderSplit(true)).toBe(false);
+    expect(older()).toHaveLength(2);
+  } finally {
+    if (state().prefs.active !== "c1") { await state().switchAccount("c1"); await push("c2ly-status", "online"); }
+  }
+});
+
+test.each(["关掉分屏", "主区切到别的对话"])("两栏共用一条翻页请求时%s：留下的一栏超时后能用原游标重试，内容只出现一次", async (how) => {
+  const id = `shared-older-${how}`;
+  const events = seal([user("最早的一页"), user("更早的一页"), user("最新的一页")]);
+  const before = events[2].id;
+  const keepSplit = how === "主区切到别的对话";
+  const older = () => got("chat_history").filter((m) => m.session === id && m.before != null);
+  const pageUp = (automatic?: boolean) => keepSplit ? state().loadOlderSplit(automatic) : state().loadOlder(automatic);
+  await list(conv(id), conv("elsewhere"));
+  state().open(id); state().openSplit(id);
+  await chat({ t: "history", session: id, events: events.slice(2), more: true });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    expect(pageUp()).toBe(true);
+    expect(state()).toMatchObject({ loading: true, splitLoading: true });
+    expect(older()).toEqual([{ t: "chat_history", session: id, before }]);
+    if (keepSplit) state().open("elsewhere"); else state().closeSplit();
+    await vi.advanceTimersByTimeAsync(60_000);
+  } finally { vi.useRealTimers(); }
+  expect(state()[keepSplit ? "splitLoading" : "loading"]).toBe(false);
+  // 超时算失败：自动翻页等手动翻成功一次
+  expect(pageUp(true)).toBe(false);
+  expect(pageUp()).toBe(true);
+  expect(older()).toMatchObject([{ before }, { before }]);
+  await chat({ t: "history", session: id, before, events: events.slice(1, 2), more: true });
+  const items = keepSplit ? state().splitItems : state().items;
+  expect(items.filter((it) => it.k === "user").map((it) => it.k === "user" && it.text)).toEqual(["更早的一页", "最新的一页"]);
+  expect(pageUp(true)).toBe(true);
+  expect(older()).toMatchObject([{ before }, { before }, { before: events[1].id }]);
+  await chat({ t: "history", session: id, before: events[1].id, events: events.slice(0, 1), more: false });
+});
+
 test("上一轮最后的分屏回答排在下一条提问之前", async () => {
   await list(conv("split", "分屏", { running: true }));
   state().openSplit("split");
