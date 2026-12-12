@@ -153,3 +153,38 @@ export async function diagnoseInteractions({ world, openTalk, expand, median, sa
   }
   return all;
 }
+
+/**
+ * 分屏打字：右栏开着长历史时，在右栏输入框打字要多久、两个消息列表有没有被改动。
+ * 同一份数据下比右栏短历史、右栏长历史和左栏打字三种情况；每种开三次、各打 30 个字。
+ */
+export async function splitTyping({ world, openTalk, expand, median, same }) {
+  const { c, s } = await world('split-typing');
+  await boot('split-typing', s); await setWindow(); await expand(); await same();
+  const lastOf = (v) => `${v.title} 第 ${v.events.filter((e) => e.kind === 'user').length} 答完`;
+  const openSplit = async (v) => {
+    await js(`app.useC2.getState().openSplit(${q(v.id)})`);
+    await until('分屏历史画完', () => js(`return [...document.querySelectorAll(".split-chat .m.ai .prose")].at(-1)?.textContent.includes(${q(lastOf(v))}) && !app.useC2.getState().splitLoading`));
+  };
+  const cases = [['split-short', 't-1'], ['split-4800', 'l-4800-1'], ['main-with-split-4800', 'l-4800-1']];
+  const all = {};
+  for (let i = 0; i < 3; i++) for (const [label, splitId] of cases) {
+    await openTalk(c.get(`l-4800-${i === 0 ? 0 : 2}`));
+    await openSplit(c.get(splitId));
+    const pane = label.startsWith('main') ? 'main' : 'split';
+    const other = pane === 'main' ? 'split' : 'main';
+    await js(`app.bench.type("另一栏的草稿", ${q(other)})`);
+    const r = await js(`return app.bench.typeSeries(${q(pane)}, 30)`);
+    const shown = await js(`return [document.querySelector(${q(pane === 'main' ? '.primary-pane .composer textarea' : '.split-dock textarea')}).value,
+      document.querySelector(${q(other === 'main' ? '.primary-pane .composer textarea' : '.split-dock textarea')}).value]`);
+    if (shown[0] !== '字'.repeat(30) || shown[1] !== '另一栏的草稿') throw new Error(`${label}：输入框显示不对 ${JSON.stringify(shown)}`);
+    await js(`app.bench.type("", "main"); app.bench.type("", "split")`);
+    await same();
+    const p95 = (l) => [...l].sort((a, b) => a - b)[Math.ceil(l.length * 0.95) - 1];
+    const summary = { work: median(r.work), workP95: p95(r.work), frame: median(r.ms), frameP95: p95(r.ms), mutations: r.mutations };
+    (all[label] ??= []).push({ ...r, summary });
+    console.log(`  ${label} #${all[label].length} ${JSON.stringify(summary)}`);
+    await js('app.useC2.getState().closeSplit()');
+  }
+  return all;
+}

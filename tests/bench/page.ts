@@ -133,8 +133,9 @@ async function traceResponse(act: () => void, selector?: string, opening?: boole
   return { hidden, dispatch, channel: await channel, raf, task, total, dom, animations, assets };
 }
 const key = (k: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true, cancelable: true }));
-function type(text: string) {
-  const el = document.querySelector<HTMLTextAreaElement>(".primary-pane .composer textarea")!;
+/** 往输入框里放字。pane 为 split 时放进右侧分屏的输入框 */
+function type(text: string, pane: "main" | "split" = "main") {
+  const el = document.querySelector<HTMLTextAreaElement>(pane === "main" ? ".primary-pane .composer textarea" : ".split-dock textarea")!;
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, text);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -240,12 +241,37 @@ function watchSplit() {
 }
 let finishSplit: ReturnType<typeof watchSplit>;
 
+/**
+ * 在某个窗格的输入框里连续打字。work：放字到 React 更新和排版做完（不等帧，窗口看不见也有效）；
+ * ms：到下一帧排完版；mutations：这期间两个消息列表的 DOM 改了几次
+ */
+async function typeSeries(pane: "main" | "split", times: number) {
+  const lists = [...document.querySelectorAll(".primary-pane .chat, .split-chat")];
+  let mutations = 0;
+  const mo = new MutationObserver((l) => { mutations += l.length; });
+  for (const el of lists) mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true });
+  const ms: number[] = [], work: number[] = [];
+  const settle = () => { layout(); void document.querySelector(".split-chat")?.scrollHeight; };
+  try {
+    for (let i = 0; i < times; i++) {
+      const t = performance.now();
+      type("字".repeat(i + 1), pane); await tick(); settle();
+      work.push(performance.now() - t);
+      await frame(); settle();
+      ms.push(performance.now() - t);
+      await new Promise((ok) => setTimeout(ok, 60));
+    }
+  } finally { mo.disconnect(); }
+  return { ms, work, mutations };
+}
+
 export const bench = {
   boot, open, timeToAnswer, respond, traceResponse, key, type, press, row, watchStream,
   measureStream: (pane: "main" | "split", session: string) => { finishMeasure = measureStream(pane, session); },
   finishMeasure: () => finishMeasure(),
   watchSplit: () => { finishSplit = watchSplit(); },
   finishSplit: () => finishSplit(),
+  typeSeries,
   stopStream: () => stopStream!(),
   visible: () => !document.hidden,
   /** 每组对话都展开，侧栏里真的有几百行 */

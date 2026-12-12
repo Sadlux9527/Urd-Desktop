@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { boot, chats, js, online, open, pid, q, run, serveAgents, server, shut, until } from '../smoke/harness.mjs';
 import { conversation, stream } from './data.mjs';
 import { footprint, watchWebkit } from './procs.mjs';
-import { beginProfile, beginResponseProfile, diagnoseInteractions, endResponseProfile, longStreams, setWindow, startup } from './mac-cases.mjs';
+import { beginProfile, beginResponseProfile, diagnoseInteractions, endResponseProfile, longStreams, setWindow, splitTyping, startup } from './mac-cases.mjs';
 
 const root = join(import.meta.dirname, '../..'), out = process.env.BENCH_OUT ?? join(root, 'tmp/bench'), baseFile = join(import.meta.dirname, 'baseline.json');
 spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' }); // 量的时候别让屏幕睡了，帧率会变
@@ -160,6 +160,14 @@ test('阶段10 长回答和长历史', async () => {
   }
   for (const metric of ['work', 'gap']) {
     if (history['history-300']?.[metric] && history['history-1200']?.[metric] != null) limit(`阶段10 流式 ${metric}，1200/300`, history['history-1200'][metric] / history['history-300'][metric], 2, ' 倍');
+  }
+});
+
+test('阶段10 分屏打字', async () => {
+  details.splitTyping = await splitTyping({ world, openTalk, expand, median, same });
+  for (const [label, rows] of Object.entries(details.splitTyping)) {
+    const range = (k) => { const l = rows.map((r) => r.summary[k]); return `${Math.min(...l).toFixed(1)}–${Math.max(...l).toFixed(1)} ms，中位 ${median(l).toFixed(1)}`; };
+    console.log(`  ${label} / 每字主线程 ${range('work')}；到下一帧 ${range('frame')}；列表 DOM 改动 ${rows.map((r) => r.mutations).join('、')}`);
   }
 });
 
