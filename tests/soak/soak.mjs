@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { conversation, rng, writer } from '../bench/data.mjs';
 import { breakdown, kind, objects, watchWebkit } from '../bench/procs.mjs';
-import { alive, boot, chats, js, online, output, pid, q, run, server, until } from '../smoke/harness.mjs';
+import { alive, boot, box, chats, js, online, output, pid, q, run, serveAgents, server, until } from '../smoke/harness.mjs';
 
 spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' });
 const minutes = Number(process.argv[3] ?? 60), seed = Number(process.env.SOAK_SEED ?? 1);
@@ -22,8 +22,22 @@ async function soak() {
   writeFileSync(csv, '分钟,内存MB,其中主进程MB,窗口看得见,操作次数,断线次数,收到的回答,问题,另有可回收MB,页面进程MB,页面图形MB,页面WebKit内部MB,页面JS MB,GPU进程MB,网络进程MB,DOM节点\n');
   const s = await server('soak'), c = chats(s, { pageSize: 400 }), talks = [];
   let made = 0;
-  const add = () => { const name = `长跑 ${++made}`, v = c.add(`s-${made}`, name, conversation(name, START, seed * 1000 + made), { folder: `/项目 ${made % 8}` }); v.turns = []; talks.push(v); return v; };
-  for (let i = 0; i < TALKS; i++) add();
+  serveAgents(s);
+  const projects = Array.from({ length: 8 }, (_, i) => {
+    const folder = join(box, 'soak/home', `项目 ${i}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'readme.md'), `# 项目 ${i} 的内容\n`);
+    return folder;
+  });
+  const link = '[项目说明](readme.md)';
+  const add = (slot) => {
+    const name = `长跑 ${++made}`, events = conversation(name, START, seed * 1000 + made);
+    events.findLast(([kind]) => kind === 'text')[1] += '\n\n' + link;
+    const agent = [undefined, 'codex', 'gemini'][slot % 3];
+    const v = c.add(`s-${made}`, name, events, { folder: projects[slot % projects.length], agent });
+    v.slot = slot; v.turns = []; talks.push(v); return v;
+  };
+  for (let i = 0; i < TALKS; i++) add(i);
 
   // ---- 服务器怎么回答：思考、一段、一次工具、再一段。kick 给了就写到一半断线，断着的时候照样往下写 ----
   let asked = 0, answered = 0, drops = 0;
@@ -45,7 +59,7 @@ async function soak() {
   const said = () => js('return app.chat.rows(".chat").filter(([who]) => who === "问" || who === "答").map(([, t]) => t)');
   const open = (v) => until(`点开「${v.title}」`, async () => { await js(`app.chat.pick(${q(v.title)})`); return true; });
   const ask = async (v, { kick = false } = {}) => {
-    const n = ++asked, t = { n, text: `提问 ${n} 号`, first: `${n} 号的第一段，${w.words(int(5, 60))}。`, second: `${w.answer()}\n\n${n} 号答完。` };
+    const n = ++asked, t = { n, text: `提问 ${n} 号`, first: `${n} 号的第一段，${w.words(int(5, 60))}。`, second: `${w.answer()}\n\n${link}\n\n${n} 号答完。` };
     t.done = new Promise((ok) => { t.end = ok; });
     if (kick) t.kick = pick([t.first, t.second]);
     plan.set(t.text, t); v.turns.push(t);
@@ -74,6 +88,26 @@ async function soak() {
   };
   const fresh = () => pick(talks);
   const acts = {
+    async 换助手看项目文件() {
+      const first = pick(talks.filter((v) => v.agent === 'codex'));
+      const second = pick(talks.filter((v) => v.agent === 'gemini' && v.folder !== first.folder));
+      for (const v of [first, second]) {
+        await open(v);
+        const pct = v === first ? 42 : 61;
+        await until(`${v.title} 的额度和文件链接`, () => js(`
+          const active = document.querySelector('.conv.cur .t')?.textContent;
+          if (active !== ${q(v.title)} || document.querySelector('.agent-quota progress')?.value !== ${pct}) return false;
+          const link = [...document.querySelectorAll('.chat .prose a')].findLast((a) => a.textContent === '项目说明');
+          if (!link) return false;
+          link.click(); return true;`));
+        await until('预览当前项目的文件', () => js(`return document.querySelector('.p-fileview')?.textContent.includes(${q('项目 ' + projects.indexOf(v.folder) + ' 的内容')})`));
+        await js(`[...document.querySelectorAll('.p-fileview .fv-bar button')].find((b) => b.textContent.trim() === '返回').click()`);
+        await until('关闭文件', () => js('return !document.querySelector(".p-fileview")'));
+        await js(`document.querySelector('.rpanel-head [aria-label="收起侧栏"]').click()`);
+        await until('收起文件侧栏', () => js('return !document.querySelector(".rpanel-head")?.offsetHeight'));
+        await check(v);
+      }
+    },
     async 看着它回答() { const v = fresh(); await open(v); const t = await ask(v); await t.done; await check(v); },
     async 回答到一半断线() { const v = fresh(); await open(v); const t = await ask(v, { kick: true }); await t.done; await online(60_000); await check(v); },
     async 回答时切走再回来() {
@@ -84,7 +118,7 @@ async function soak() {
     },
     async 连着切换() { let v; for (let i = 0; i < 12; i++) { v = fresh(); await open(v); await delay(int(5, 60)); } await check(v); },
   };
-  const order = process.env.SOAK_ONLY?.split(',') ?? ['看着它回答', '看着它回答', '回答到一半断线', '回答时切走再回来', '连着切换'];
+  const order = process.env.SOAK_ONLY?.split(',') ?? ['看着它回答', '看着它回答', '回答到一半断线', '回答时切走再回来', '连着切换', '换助手看项目文件'];
 
   const webkit = watchWebkit();
   await boot('soak', s);
@@ -131,7 +165,7 @@ async function soak() {
     // 写满的换成新的
     const full = talks.filter((v) => v.events.length >= FULL && !v.running);
     if (full.length) {
-      for (const v of full) { talks.splice(talks.indexOf(v), 1); c.all.delete(v.id); add(); }
+      for (const v of full) { talks.splice(talks.indexOf(v), 1); c.all.delete(v.id); add(v.slot); }
       s.send({ t: 'chat_sessions', sessions: s.sessions });
       await until('列表换好了', async () => { await js('return app.bench.expand()'); return js(`const l = [...document.querySelectorAll('.conv .t')].map((x) => x.textContent); return ${q(talks.map((v) => v.title))}.every((t) => l.includes(t))`); });
     }

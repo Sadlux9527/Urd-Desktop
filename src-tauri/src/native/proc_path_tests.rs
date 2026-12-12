@@ -18,6 +18,9 @@ async fn launchd(case: &str) {
     for subdir in ["profile bin", "interactive bin", "override bin", "keys"] {
         fs::create_dir(dir.join(subdir)).unwrap();
     }
+    // Keep the login and interactive files under test, but don't run the machine's
+    // /etc/zprofile (path_helper) or /etc/zshrc in every concurrent fixture.
+    fs::write(dir.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
     fs::write(
         dir.join(".zprofile"),
         "export PATH=\"$HOME/profile bin:$PATH\"\nprintf 'profile banner without a newline'",

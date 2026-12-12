@@ -1,0 +1,11 @@
+bug：「从这里重来」断线退回时盖掉发出后新贴的图（195b059）
+测试：tests/ui/fork.test.tsx
+变红：「从这里重来」断线退回时框里已经贴了张新图：新图留着，退回的图加在后面
+
+diff --git a/src/store.ts b/src/store.ts
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -187,2 +187,2 @@
+-          const all = [...prev, ...images.map(asDraftImg)];
++          const all = images.map(asDraftImg);
+           dropped = Math.max(0, all.length - IMAGE_LIMIT);

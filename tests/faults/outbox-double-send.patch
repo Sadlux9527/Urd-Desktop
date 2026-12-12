@@ -1,0 +1,11 @@
+bug：重连后等连接的消息发了两次
+测试：tests/ui/send.test.tsx
+变红：正在重连时按一次 Enter 就够：连上后自动发出，只发一次
+
+diff --git a/src/cloud/send.ts b/src/cloud/send.ts
+--- a/src/cloud/send.ts
++++ b/src/cloud/send.ts
+@@ -235,2 +235,2 @@
+-  pending.forEach(resend);
++  pending.forEach(resend); pending.forEach(resend);
+ }

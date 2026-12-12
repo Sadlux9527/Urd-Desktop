@@ -216,6 +216,15 @@ export async function boot(name, s, prefs = {}, options) {
 
 /** 只在实时里有、不进历史的事件 */
 const LIVE = new Set(['delta', 'thinking_delta', 'status', 'created', 'accepted', 'agent_text']);
+/** 两个已登录的助手，用不同的额度辨认当前账号。 */
+export function serveAgents(s) {
+  s.on.agents_get = () => {
+    const at = Math.floor(Date.now() / 1000);
+    const agent = (id, used_pct) => ({ id, signed_in: true, usage: { at, windows: [{ name: 'five_hour', used_pct, resets_at: at + 3600 }] } });
+    s.send({ t: 'agents', state: { on: true, agents: [agent('codex', 42), agent('gemini', 61)] } });
+  };
+}
+
 /** 服务器上的对话：存事件、按页给历史、收消息。顺序和字段照真服务器，pageSize 是一页几条。 */
 export function chats(s, { pageSize = 60 } = {}) {
   const all = new Map(), seen = new Set(), now = () => Math.floor(Date.now() / 1000);

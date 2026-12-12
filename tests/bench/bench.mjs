@@ -5,7 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { boot, chats, js, online, open, pid, q, run, server, shut, until } from '../smoke/harness.mjs';
+import { boot, chats, js, online, open, pid, q, run, serveAgents, server, shut, until } from '../smoke/harness.mjs';
 import { conversation, stream } from './data.mjs';
 import { footprint, watchWebkit } from './procs.mjs';
 import { beginProfile, beginResponseProfile, diagnoseInteractions, endResponseProfile, longStreams, setWindow, startup } from './mac-cases.mjs';
@@ -42,7 +42,7 @@ async function world(name) {
 }
 const last = (v) => `${v.title} 第 ${v.events.filter((e) => e.kind === 'user').length} 答完`;
 const openTalk = (v) => js(`return app.bench.open(${q(v.title)}, ${q(last(v))})`);
-const expand = () => until('列表齐了', async () => (await js('return app.bench.expand()')) >= TALKS);
+const expand = (count = TALKS) => until('列表齐了', async () => (await js('return app.bench.expand()')) >= count);
 
 test('启动', async () => {
   const { s } = await world('boot'), frames = [], lists = [];
@@ -177,6 +177,58 @@ test('阶段10 响应分解', async () => {
     console.log(`  INP：${inp} ms；分解：${JSON.stringify(medians)}`);
     if (visible) limit('阶段10 前台操作响应（INP）', inp, 200, ' 毫秒');
   }
+});
+
+test('多助手切换和分屏并发输出', async () => {
+  const s = await server('agents'), c = chats(s, { pageSize: Infinity });
+  serveAgents(s);
+  const a = c.add('gpt', '整理', conversation('整理', 300, 11), { agent: 'codex' });
+  const b = c.add('gem', '核对', conversation('核对', 300, 12), { agent: 'gemini' });
+  await boot('agents', s); await setWindow(); await expand(2); await same();
+  await openTalk(b); await openTalk(a);
+  const times = [];
+  for (let i = 0; i < 10; i++) {
+    const v = i % 2 ? a : b;
+    times.push(await openTalk(v));
+  }
+  note('两个助手间切换 300 条对话，有缓存', median(times));
+  await js(`app.chat.key('\\\\', { metaKey: true })`);
+  await until('右侧打开核对', () => js(`return app.chat.rows('.split-chat').some(([, t]) => t.includes(${q(last(b))}))`));
+  for (const v of [a, b]) { c.say(v, 'status', 'running'); c.say(v, 'user', '继续'); }
+  await until('两边都显示提问', () => js(`return ['.primary-pane .chat', '.split-chat'].every((pane) =>
+    app.chat.rows(pane).filter(([who]) => who === '问').at(-1)?.[1] === '继续')`));
+  const answers = [a, b].map((v, i) => stream(500, 6, 40 + i) + '\n\n' + v.title + '完成');
+  await js('app.bench.watchStream()');
+  await Promise.all([a, b].map((v, i) => c.write(v, answers[i], { size: 6, gap: 6 })));
+  const r = await js('return app.bench.stopStream()');
+  c.done(a); c.done(b);
+  await until('两个窗格各自显示完整回答', () => js(`
+    const end = (pane) => app.chat.rows(pane).filter(([who]) => who === '答').at(-1)?.[1];
+    return end('.primary-pane .chat')?.endsWith('整理完成') && end('.split-chat')?.endsWith('核对完成')`));
+  await same();
+  if (!r.updates) throw new Error('没有采到主窗格更新');
+  note('分屏同时输出，主窗格每次更新到排版完成', r.work / r.updates);
+  if (r.intervals.length) note('分屏同时输出，帧间隔 P95', r.intervals.sort((a, b) => a - b)[Math.ceil(r.intervals.length * 0.95) - 1]);
+});
+
+test('长对话分叉', async () => {
+  const s = await server('fork'), c = chats(s, { pageSize: Infinity });
+  const v = c.add('long', '长对话', conversation('长对话', 1200, 13));
+  await boot('fork', s); await setWindow(); await expand(1); await same(); await openTalk(v);
+  const times = [];
+  for (let i = 0; i < 10; i++) {
+    const ms = await js(`
+      const fork = [...document.querySelectorAll('.chat [aria-label="分叉"]:enabled')].at(-1);
+      const ms = await app.bench.respond(() => fork.click());
+      const bar = document.querySelector('.rewindbar');
+      if (!bar?.offsetHeight || !bar.textContent.includes('接着这条回答')) throw new Error('分叉提示没有出现');
+      await app.bench.respond(() => bar.querySelector('button').click());
+      if (document.querySelector('.rewindbar')) throw new Error('分叉提示没有收起');
+      return ms;`);
+    times.push(ms);
+  }
+  await same();
+  note('1200 条对话，点分叉到下一帧', median(times));
 });
 
 test('内存', async () => {

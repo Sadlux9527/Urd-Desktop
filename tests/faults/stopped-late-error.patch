@@ -1,0 +1,12 @@
+bug：停下后命令的报错晚到，多出一条英文红条（b225d24）
+测试：tests/unit/timeline.test.ts
+变红：停下后命令的报错晚到，记在那一步上，不另起一条英文红条（实时）
+
+diff --git a/src/timeline.ts b/src/timeline.ts
+--- a/src/timeline.ts
++++ b/src/timeline.ts
+@@ -240,3 +240,3 @@
+     // lastTool 留到下一轮再清：停下时服务器先发 error、stats 收轮，正在跑的命令的报错之后才到，要记回那一步
+-    this.thinking = null;
++    this.thinking = this.lastTool = null;
+   }

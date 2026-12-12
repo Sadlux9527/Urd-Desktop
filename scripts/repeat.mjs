@@ -6,9 +6,13 @@ import { root, step } from './coretest.mjs';
 const rounds = Number(process.argv[2] ?? 10);
 if (!Number.isInteger(rounds) || rounds < 1) throw new Error('轮数要是正整数，例如 pnpm test:repeat 20');
 const tests = [
-  ['连接和事件（node）', 'node', ['--experimental-strip-types', '--test', 'tests/smoke/core-events.test.mjs', 'tests/smoke/core-conn.test.mjs']],
+  ['连接、事件和多窗口（node）', 'node', ['--experimental-strip-types', '--test', 'tests/smoke/core-events.test.mjs', 'tests/smoke/core-conn.test.mjs',
+    'tests/smoke/popout-cloud.test.mjs', 'tests/smoke/popout-requests.test.mjs']],
   ['store', 'pnpm', ['exec', 'vitest', 'run', 'tests/unit/store.test.ts']],
-  ['发送和发件箱（两个浏览器）', 'pnpm', ['exec', 'vitest', 'run', 'tests/ui/send.test.tsx']],
+  ['发送、分叉、重连和多窗口（两个浏览器）', 'pnpm', ['exec', 'vitest', 'run',
+    'tests/ui/send.test.tsx', 'tests/ui/goal-outbox.test.tsx', 'tests/ui/fork.test.tsx',
+    'tests/ui/core-recovery.test.tsx', 'tests/ui/popout-account.test.tsx', 'tests/ui/split-history-send.test.tsx',
+    'tests/ui/account-isolation.test.tsx', 'tests/ui/agent-quota.test.tsx', 'tests/ui/turn-files.test.tsx']],
   ['内核登录和重连（Rust）', 'cargo', ['test', '--locked', '--lib', 'c2::tests'], { cwd: join(root, 'src-tauri') }],
 ];
 

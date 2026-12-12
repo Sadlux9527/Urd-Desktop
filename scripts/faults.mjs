@@ -3,6 +3,7 @@
 // 加一个：在工作区把修好的地方改坏，git diff -U1 存成 .patch，补上开头三行，再把工作区还原。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { run } from 'node:test';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { env, root, win } from './coretest.mjs';
@@ -19,7 +20,21 @@ if (!faults.length) { console.log(`没有名字含「${only}」的补丁`); proc
 const copy = mkdtempSync(join(tmpdir(), 'urd-faults-'));
 const sh = (cmd, args) => spawnSync(cmd, args, { cwd: copy, env, encoding: 'utf8', shell: win && cmd === 'pnpm', maxBuffer: 1 << 28 });
 /** 跑一个测试文件，返回 { 测试名: 每种引擎里过没过 } */
-function results(file) {
+async function results(file) {
+  // 直接读 node:test 事件，只有指定测试真的执行并失败才算认出了补丁。
+  if (file.endsWith('.test.mjs')) {
+    const by = {};
+    let stderr = '';
+    for await (const { type, data } of run({ files: [join(copy, file)], cwd: copy })) {
+      if (type === 'test:stderr') stderr += data.message;
+      if (data.details?.type === 'suite') continue;
+      if ((type === 'test:pass' || type === 'test:fail') && !data.skip && !data.todo) {
+        (by[data.name] ??= []).push(type === 'test:pass');
+      }
+    }
+    if (stderr && !Object.values(by).some(passed)) console.error(stderr.slice(-2000));
+    return by;
+  }
   rmSync(join(copy, 'out.json'), { force: true });
   const r = sh('pnpm', ['exec', 'vitest', 'run', file, '--reporter=json', '--outputFile=out.json']);
   if (!existsSync(join(copy, 'out.json'))) throw new Error(`测试没跑起来：\n${(r.stdout + r.stderr).slice(-2000)}`);
@@ -40,14 +55,15 @@ try {
   if (i.status) throw new Error(`装依赖失败：\n${(i.stdout + i.stderr).slice(-2000)}`);
 
   // 没改坏的时候要是绿的，不然后面变红说明不了什么
-  const clean = Object.fromEntries([...new Set(faults.map((x) => x.file))].map((file) => [file, results(file)]));
+  const clean = {};
+  for (const { file } of faults) clean[file] ??= await results(file);
   for (const x of faults) {
     const say = (ok, why) => { if (!ok) bad++; console.log(`${ok ? '✔' : '✖'} ${x.bug}\n    ${why}`); };
     if (!passed(clean[x.file][x.name])) { say(false, `${x.file} 里的「${x.name}」${clean[x.file][x.name] ? '没改坏就已经是红的' : '不存在'}`); continue; }
     const on = sh('git', ['apply', x.path]);
     if (on.status) { say(false, `补丁打不上了，${x.f} 要照现在的代码重做：\n${on.stderr.trim()}`); continue; }
     try {
-      const now = results(x.file)[x.name];
+      const now = (await results(x.file))[x.name];
       if (!now?.length) say(false, `改坏以后「${x.name}」没跑到，多半是整个文件报错了，不算认出来`);
       else say(!passed(now), passed(now) ? `改坏以后「${x.name}」还是绿的，这个 bug 再出现不会被发现` : `「${x.name}」变红了${now.some(Boolean) ? `（${now.length} 种引擎里的 ${now.filter((v) => !v).length} 种）` : ''}`);
     } finally {
