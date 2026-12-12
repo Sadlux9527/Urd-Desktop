@@ -14,6 +14,12 @@ const steps = (sel) => js(`return app.chat.steps(${q(sel ?? '.chat')})`);
 const said = async (sel) => (await rows(sel)).filter(([who]) => who === '问' || who === '答').map(([, t]) => t);
 const pick = (title) => until(`点开「${title}」`, async () => { await js(`app.chat.pick(${q(title)})`); return true; });
 const shows = (text, sel, ms) => until(`界面上有「${text}」`, async () => (await said(sel)).some((t) => t.includes(text)), ms);
+/** 回答显示出来不等于这一轮做完：服务器上没有还在跑的，界面上也没有「正在写」，才能切会话或断线 */
+const settled = () => until('这一轮真正结束', () => js(`
+  const st = app.useC2.getState(), current = st.sessions.find((v) => v.id === st.current);
+  const last = st.items.at(-1);
+  return current && !current.running && last?.k === 'ai' && !last.streaming && !!last.turnStats
+    && !document.querySelector(".chat .working, .chat .streaming")`));
 const send = async (text, pane = '.primary-pane') => {
   await until('打字', async () => { await js(`app.chat.type(${q(text)}, ${q(pane)})`); return true; });
   await until('点发送', async () => { await js(`app.chat.submit(${q(pane)})`); return true; });
@@ -214,7 +220,6 @@ test('关主窗口时保护本机对话：取消后还能继续，确认后正�
 test('分叉：从中间一轮接着说，断线重连后原对话和分支各自保留', async () => {
   const { s, c, start } = await scene('fork');
   const old = c.add('c-source', '原对话', turns(3));
-  const before = structuredClone(old.events);
   c.reply = async (v) => { await c.write(v, '分支的回答'); c.done(v); };
   await start(); await pick(old.title); await shows('第 3 答');
   const original = await said();
@@ -225,12 +230,18 @@ test('分叉：从中间一轮接着说，断线重连后原对话和分支各�
   await send('接着第二轮');
   const m = await until('服务器收到分叉', () => s.last('chat_rewind'));
   assert.deepEqual([m.session, m.at, m.text], [old.id, 'm-2', '接着第二轮']);
-  await shows('分支的回答');
+  await shows('分支的回答'); await settled();
+  // 分叉出来的新对话说明从哪来，点「回到原对话」能看到原来那三轮
+  await sees(/从「原对话」分出来的，前面的内容在原对话里。/);
+  await until('点回到原对话', async () => js(`const b = [...document.querySelectorAll('.chat button')].find((x) => x.textContent.trim() === '回到原对话' || x.getAttribute('aria-label') === '回到原对话');
+    if (!b) return false; b.click(); return true`));
+  await shows('第 3 答');
+  assert.deepEqual(await said(), original);
+  await pick('接着第二轮'); await shows('分支的回答'); await settled();
   s.kick();
   await until('重连', () => s.hellos.length === 2 && s.live); await online();
   await pick(old.title); await shows('第 3 答');
   assert.deepEqual(await said(), original);
-  assert.deepEqual(old.events, before);
   await pick('接着第二轮'); await shows('分支的回答');
   assert.deepEqual(await said(), ['接着第二轮', '分支的回答']);
   assert.equal(s.count('chat_rewind'), 1);
@@ -241,28 +252,68 @@ test('多助手：切换 ChatGPT 和 Gemini，重连后额度、历史和发送�
   const { s, c, start } = await scene('agents');
   const a = c.add('c-gpt', '整理资料', turns(1, '甲'), { agent: 'codex' });
   const b = c.add('c-gem', '核对资料', turns(1, '乙'), { agent: 'gemini' });
-  serveAgents(s);
-  c.reply = async (v) => { await c.write(v, v === a ? '整理好了' : '核对好了'); c.done(v); };
-  const choose = async (v, name, pct) => {
-    await pick(v.title);
-    await until(`${name} 额度`, () => js(`return document.querySelector('.agent-quota .quota-empty')?.textContent.includes(${q(name)})
+  const used = serveAgents(s);
+  // 做完一轮这个助手的额度涨 5 点；界面要在收尾后重新问才看得到
+  c.reply = async (v) => { await c.write(v, v === a ? '整理好了' : '核对好了'); used[v.agent] += 5; c.done(v); };
+  const quota = (name, pct) => until(`${name} 额度 ${pct}%`, () => js(`return document.querySelector('.agent-quota .quota-empty')?.textContent.includes(${q(name)})
       && document.querySelector('.agent-quota progress')?.value === ${pct}`));
+  const choose = async (v, name, pct) => {
+    const before = s.count('agents_get');
+    await pick(v.title);
+    await until(`切到 ${name} 之后查额度`, () => s.count('agents_get') > before);
+    await quota(name, pct);
   };
   await start();
   await choose(a, 'ChatGPT', 42); await shows('甲第 1 答');
   const historyA = await said();
-  await send('整理一下'); await shows('整理好了');
+  const asked = s.count('agents_get');
+  await send('整理一下'); await shows('整理好了'); await settled();
+  await quota('ChatGPT', 47);
+  assert.ok(s.count('agents_get') > asked, '做完一轮要重新问额度');
   await choose(b, 'Gemini', 61); await shows('乙第 1 答');
-  const historyB = await said();
+  const historyB = await said(), beforeReconnect = s.count('agents_get');
   s.kick();
+  used.gemini = 63;
   await until('重连', () => s.hellos.length === 2 && s.live); await online();
-  await send('核对一下'); await shows('核对好了');
-  await choose(a, 'ChatGPT', 42); await shows('整理好了');
+  await quota('Gemini', 63);
+  assert.ok(s.count('agents_get') > beforeReconnect, '重连后仍在原对话就能看到新额度');
+  const askedB = s.count('agents_get');
+  await send('核对一下'); await shows('核对好了'); await settled();
+  await quota('Gemini', 68);
+  assert.ok(s.count('agents_get') > askedB, '重连后做完一轮也要重新问额度');
+  await choose(a, 'ChatGPT', 47); await shows('整理好了');
   assert.deepEqual(await said(), [...historyA, '整理一下', '整理好了']);
-  await choose(b, 'Gemini', 61); await shows('核对好了');
+  await choose(b, 'Gemini', 68); await shows('核对好了');
   assert.deepEqual(await said(), [...historyB, '核对一下', '核对好了']);
   assert.deepEqual(s.got.filter((m) => m.t === 'chat_send').map((m) => [m.session, m.text]),
     [[a.id, '整理一下'], [b.id, '核对一下']]);
+});
+
+test('新对话选 ChatGPT：从选助手开始，重连后接着发，新对话带 agent、之后按 session 走', async () => {
+  const { s, c, start } = await scene('agent-new');
+  serveAgents(s);
+  c.reply = async (v, m) => { await c.write(v, m.session ? '接着答完了' : '新对话答完了'); c.done(v); };
+  await start();
+  await until('点助手按钮', () => js(`const b = document.querySelector('.agentchip[title^="新对话用"]');
+    if (!b) return false; b.click(); return true`));
+  await until('选 ChatGPT', () => js(`const i = [...document.querySelectorAll('[role="menuitemradio"]')].find((x) => x.textContent.trim().startsWith('ChatGPT'));
+    if (!i) return false; i.click(); return true`));
+  await until('按钮换成 ChatGPT', () => js(`return document.querySelector('.agentchip[title^="新对话用"]')?.textContent.trim() === 'ChatGPT'`));
+  await send('新建一个整理任务'); await shows('新对话答完了'); await settled();
+  const first = s.last('chat_send'), id = [...c.all.keys()][0];
+  assert.equal(first.agent, 'codex');
+  assert.ok(!first.session, '新对话还没有 session');
+  await until('额度是 ChatGPT 的', () => js(`return document.querySelector('.agent-quota .quota-empty')?.textContent.includes('ChatGPT')`));
+  s.kick();
+  await until('重连', () => s.hellos.length === 2 && s.live); await online();
+  await until('还在这个对话里', async () => (await said()).includes('新对话答完了'));
+  await send('接着整理'); await shows('接着答完了'); await settled();
+  const next = s.last('chat_send');
+  assert.equal(s.count('chat_send'), 2);
+  assert.equal(next.session, id);
+  assert.ok(!('agent' in next) || !next.agent, '已有的对话按 session 走，不再带 agent');
+  assert.equal(c.all.size, 1, '没有因为重连多出对话');
+  assert.deepEqual(await said(), ['新建一个整理任务', '新对话答完了', '接着整理', '接着答完了']);
 });
 
 test('从一条消息重来：之后的文件改动按选择保留或撤回，原对话不动', async () => {

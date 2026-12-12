@@ -59,12 +59,18 @@ async function soak() {
   const said = () => js('return app.chat.rows(".chat").filter(([who]) => who === "问" || who === "答").map(([, t]) => t)');
   const open = (v) => until(`点开「${v.title}」`, async () => { await js(`app.chat.pick(${q(v.title)})`); return true; });
   const ask = async (v, { kick = false } = {}) => {
-    const n = ++asked, t = { n, text: `提问 ${n} 号`, first: `${n} 号的第一段，${w.words(int(5, 60))}。`, second: `${w.answer()}\n\n${link}\n\n${n} 号答完。` };
+    const n = asked + 1, t = { n, text: `提问 ${n} 号`, first: `${n} 号的第一段，${w.words(int(5, 60))}。`, second: `${w.answer()}\n\n${link}\n\n${n} 号答完。` };
     t.done = new Promise((ok) => { t.end = ok; });
     if (kick) t.kick = pick([t.first, t.second]);
-    plan.set(t.text, t); v.turns.push(t);
     await until('打字', async () => { await js(`app.chat.type(${q(t.text)})`); return true; });
-    await until('点发送', async () => { await js('app.chat.submit()'); return true; });
+    plan.set(t.text, t);
+    try {
+      await until('点发送', async () => { await js('app.chat.submit()'); return true; });
+      asked++; v.turns.push(t);
+    } catch (e) {
+      plan.delete(t.text);
+      throw e;
+    }
     return t;
   };
   /** 这个对话最近几轮：每一句正好出现一次，顺序也对 */
@@ -87,25 +93,41 @@ async function soak() {
     await until('内容齐了', same, 30_000).catch(() => { throw new Error(`「${v.title}」的内容不对，或者没有停下来\n应该是 ${want.join('、')}\n实际是 ${got.join('、')}`); });
   };
   const fresh = () => pick(talks);
+  const closeFiles = async () => {
+    await js(`[...document.querySelectorAll('.p-fileview .fv-bar button')].find((b) => b.textContent.trim() === '返回')?.click()`);
+    await until('关闭文件', () => js('return !document.querySelector(".p-fileview")'));
+    await js(`document.querySelector('.rpanel-head [aria-label="收起侧栏"]')?.click()`);
+    await until('收起文件侧栏', () => js('return !document.querySelector(".rpanel-head")?.offsetHeight'));
+  };
   const acts = {
     async 换助手看项目文件() {
       const first = pick(talks.filter((v) => v.agent === 'codex'));
       const second = pick(talks.filter((v) => v.agent === 'gemini' && v.folder !== first.folder));
-      for (const v of [first, second]) {
-        await open(v);
-        const pct = v === first ? 42 : 61;
-        await until(`${v.title} 的额度和文件链接`, () => js(`
-          const active = document.querySelector('.conv.cur .t')?.textContent;
-          if (active !== ${q(v.title)} || document.querySelector('.agent-quota progress')?.value !== ${pct}) return false;
-          const link = [...document.querySelectorAll('.chat .prose a')].findLast((a) => a.textContent === '项目说明');
-          if (!link) return false;
-          link.click(); return true;`));
-        await until('预览当前项目的文件', () => js(`return document.querySelector('.p-fileview')?.textContent.includes(${q('项目 ' + projects.indexOf(v.folder) + ' 的内容')})`));
-        await js(`[...document.querySelectorAll('.p-fileview .fv-bar button')].find((b) => b.textContent.trim() === '返回').click()`);
-        await until('关闭文件', () => js('return !document.querySelector(".p-fileview")'));
-        await js(`document.querySelector('.rpanel-head [aria-label="收起侧栏"]').click()`);
-        await until('收起文件侧栏', () => js('return !document.querySelector(".rpanel-head")?.offsetHeight'));
-        await check(v);
+      let failure;
+      try {
+        for (const v of [first, second]) {
+          await open(v);
+          const pct = v === first ? 42 : 61;
+          await until(`${v.title} 的额度和文件链接`, () => js(`
+            const active = document.querySelector('.conv.cur .t')?.textContent;
+            return active === ${q(v.title)} && document.querySelector('.agent-quota progress')?.value === ${pct}
+              && [...document.querySelectorAll('.chat .prose a')].some((a) => a.textContent === '项目说明')`));
+          // 保持上一份文件打开，切对话本身应该清掉它。
+          await until('切换项目后旧预览消失', () => js('return !document.querySelector(".p-fileview")'));
+          if (v === second) await until('文件侧栏切到新项目', () => js(`return document.querySelector('.p-where[title]')?.title === ${q(v.folder)}`));
+          await js(`[...document.querySelectorAll('.chat .prose a')].findLast((a) => a.textContent === '项目说明').click()`);
+          const expected = `项目 ${projects.indexOf(v.folder)} 的内容`;
+          await until(`预览${expected}`, () => js(`return document.querySelector('.p-fileview')?.textContent.includes(${q(expected)})`));
+          await check(v);
+        }
+      } catch (e) {
+        failure = e;
+        throw e;
+      } finally {
+        if (alive()) await closeFiles().catch((e) => {
+          if (!failure) throw e;
+          console.error('文件预览清理也失败了', e.message);
+        });
       }
     },
     async 看着它回答() { const v = fresh(); await open(v); const t = await ask(v); await t.done; await check(v); },
@@ -151,11 +173,12 @@ async function soak() {
       f(free), f(pg.total), f(pg.graphics), f(pg.webkit), f(pg.js), f(by.GPU?.total), f(by['网络']?.total), dom].join(',') + '\n');
     if (rows.length % 5 === 1) console.log(`  ${row.min.toFixed(0)} 分钟：${mb.toFixed(0)} MB（主进程 ${by.main.total.toFixed(0)}，页面图形 ${pg.graphics.toFixed(0)}、WebKit 内部 ${pg.webkit.toFixed(0)}、JS ${pg.js.toFixed(0)}，DOM ${dom}），操作 ${n} 次，断线 ${drops} 次，收到 ${answered} 个回答${bad.length ? `，${bad.length} 个问题` : ''}`);
   };
+  const completed = {};
   let n = 0, next = t0;
   while (Date.now() < end && bad.length < 5) {
     if (Date.now() >= next) { await sample(); next += 60_000; }
     const name = pick(order);
-    try { await acts[name](); } catch (e) {
+    try { await acts[name](); completed[name] = (completed[name] ?? 0) + 1; } catch (e) {
       if (!alive()) throw new Error(`程序退出了，第 ${n} 次操作「${name}」\n${output().slice(-3000)}`);
       if (!(await js('return window.__soak === true').catch(() => false))) throw new Error(`页面重新加载过，多半是网页进程崩了，第 ${n} 次操作「${name}」：${e.message}`);
       bad.push(`第 ${n} 次操作「${name}」：${e.message}`); console.log(`  ✖ ${bad.at(-1)}`);
@@ -177,6 +200,7 @@ async function soak() {
     if (o) writeFileSync(join(out, 'objects.json'), JSON.stringify(o, null, 2));
   }
 
+  console.log(`  分项完成次数 ${q(completed)}，轮换对话 ${made - TALKS} 个`);
   const sends = s.got.filter((m) => m.t === 'chat_send'), once = new Set(sends.map((m) => m.id));
   if (once.size !== asked) bad.push(`发了 ${asked} 条消息，服务器收到 ${once.size} 条`);
   // 窗口看得见和看不见时内存不一样，只比多的那种。前四分之一是热身

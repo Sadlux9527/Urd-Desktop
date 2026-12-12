@@ -334,6 +334,19 @@ test("回答中两条同文都被接受，实时用户消息逐条收起发件�
   await expect.element(accepted.first()).not.toBeInTheDocument();
 });
 
+test("重连时确认已到但历史未到：只重发未确认的消息", async () => {
+  await inChat();
+  const { send } = useC2.getState();
+  await send("服务器已确认", []);
+  const first = got("chat_send")[0];
+  await event("", "accepted", first.id);
+  await send("还在等确认", []);
+  const second = got("chat_send")[1];
+  await push("c2ly-status", "offline|session ended; reconnecting");
+  await push("c2ly-status", "online");
+  await expect.poll(() => got("chat_send").map((m) => m.id)).toEqual([first.id, second.id, second.id]);
+});
+
 test("别处的实时用户消息不核销已确认项；一轮闲下来后正常收起", async () => {
   await inChat();
   await useC2.getState().send("等这一轮", []);

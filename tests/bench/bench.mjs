@@ -180,35 +180,42 @@ test('阶段10 响应分解', async () => {
 });
 
 test('多助手切换和分屏并发输出', async () => {
-  const s = await server('agents'), c = chats(s, { pageSize: Infinity });
-  serveAgents(s);
-  const a = c.add('gpt', '整理', conversation('整理', 300, 11), { agent: 'codex' });
-  const b = c.add('gem', '核对', conversation('核对', 300, 12), { agent: 'gemini' });
-  await boot('agents', s); await setWindow(); await expand(2); await same();
-  await openTalk(b); await openTalk(a);
+  const { s, c } = await world('agents');
+  const used = serveAgents(s);
+  const a = c.get('m-0'), b = c.get('m-1');
+  a.agent = 'codex'; b.agent = 'gemini';
+  await boot('agents', s); await setWindow(); await expand(); await same();
+  const switchTo = (v) => js(`return app.bench.open(${q(v.title)}, ${q(last(v))}, ${used[v.agent]})`);
+  await switchTo(b); await switchTo(a);
   const times = [];
-  for (let i = 0; i < 10; i++) {
-    const v = i % 2 ? a : b;
-    times.push(await openTalk(v));
-  }
-  note('两个助手间切换 300 条对话，有缓存', median(times));
-  await js(`app.chat.key('\\\\', { metaKey: true })`);
-  await until('右侧打开核对', () => js(`return app.chat.rows('.split-chat').some(([, t]) => t.includes(${q(last(b))}))`));
+  for (let i = 0; i < 10; i++) times.push(await switchTo(i % 2 ? a : b));
+  note('600 个对话，切换助手到历史和额度出现', median(times));
+  await js(`app.useC2.getState().openSplit(${q(b.id)})`);
+  await until('右侧打开第二个助手', () => js(`return app.chat.rows('.split-chat').some(([, t]) => t.includes(${q(last(b))}))`));
   for (const v of [a, b]) { c.say(v, 'status', 'running'); c.say(v, 'user', '继续'); }
   await until('两边都显示提问', () => js(`return ['.primary-pane .chat', '.split-chat'].every((pane) =>
     app.chat.rows(pane).filter(([who]) => who === '问').at(-1)?.[1] === '继续')`));
   const answers = [a, b].map((v, i) => stream(500, 6, 40 + i) + '\n\n' + v.title + '完成');
-  await js('app.bench.watchStream()');
+  await js('app.bench.watchSplit()');
   await Promise.all([a, b].map((v, i) => c.write(v, answers[i], { size: 6, gap: 6 })));
-  const r = await js('return app.bench.stopStream()');
   c.done(a); c.done(b);
+  // 计时中只看最后一条的状态，核对页面内容放到停表后。
+  await until('两栏都收到完整正文和统计', () => js(`
+    const { items, splitItems } = app.useC2.getState();
+    return [items, splitItems].every((rows, i) => {
+      const item = rows.at(-1);
+      return item?.k === 'ai' && !item.streaming && item.turnStats && item.text.length === ${q(answers.map(t => t.length))}[i];
+    })`));
+  const r = await js('return await app.bench.finishSplit()');
   await until('两个窗格各自显示完整回答', () => js(`
     const end = (pane) => app.chat.rows(pane).filter(([who]) => who === '答').at(-1)?.[1];
-    return end('.primary-pane .chat')?.endsWith('整理完成') && end('.split-chat')?.endsWith('核对完成')`));
+    return end('.primary-pane .chat')?.endsWith(${q(a.title + '完成')}) && end('.split-chat')?.endsWith(${q(b.title + '完成')})`));
   await same();
-  if (!r.updates) throw new Error('没有采到主窗格更新');
-  note('分屏同时输出，主窗格每次更新到排版完成', r.work / r.updates);
+  if (!r.updates || !r.main || !r.split) throw new Error('主窗格或分屏没有更新样本');
+  details.split = r;
+  note('分屏同时输出，每批从更新到双栏排版完成', r.work / r.updates);
   if (r.intervals.length) note('分屏同时输出，帧间隔 P95', r.intervals.sort((a, b) => a - b)[Math.ceil(r.intervals.length * 0.95) - 1]);
+  else console.log('  分屏输出期间窗口不可见或无完整帧，未测帧间隔 P95');
 });
 
 test('长对话分叉', async () => {
@@ -216,19 +223,43 @@ test('长对话分叉', async () => {
   const v = c.add('long', '长对话', conversation('长对话', 1200, 13));
   await boot('fork', s); await setWindow(); await expand(1); await same(); await openTalk(v);
   const times = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i <= 10; i++) {
     const ms = await js(`
       const fork = [...document.querySelectorAll('.chat [aria-label="分叉"]:enabled')].at(-1);
       const ms = await app.bench.respond(() => fork.click());
       const bar = document.querySelector('.rewindbar');
       if (!bar?.offsetHeight || !bar.textContent.includes('接着这条回答')) throw new Error('分叉提示没有出现');
-      await app.bench.respond(() => bar.querySelector('button').click());
+      const cancel = [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === '取消');
+      await app.bench.respond(() => cancel.click());
       if (document.querySelector('.rewindbar')) throw new Error('分叉提示没有收起');
       return ms;`);
-    times.push(ms);
+    if (i) times.push(ms);
+  }
+  note('1200 条对话，点分叉到下一帧', median(times));
+
+  // 假服务器立即回第一条正文，测提交、创建、切换和排版，不把模型思考时间混进来。
+  const submissions = [];
+  c.reply = (branch, m) => { c.say(branch, 'text', '已收到' + m.text); c.done(branch); };
+  for (let i = 0; i <= 5; i++) {
+    if (i) {
+      const histories = s.count('chat_history');
+      await js('app.bench.expand()');
+      await openTalk(v);
+      await until('原对话历史已刷新', () => s.count('chat_history') > histories &&
+        js(`const st = app.useC2.getState(); return st.current === ${q(v.id)} && !st.loading && !st.sessions.some(x => x.running)`));
+    }
+    const text = `分支第${i}次`;
+    await js(`[...document.querySelectorAll('.chat [aria-label="分叉"]:enabled')].at(-1).click()`);
+    await until('进入分叉', () => js('return !!document.querySelector(".rewindbar")'));
+    await js(`app.chat.type(${q(text)})`);
+    await until('可以发送分叉', () => js('return !!document.querySelector(".primary-pane .inline-send:enabled")'));
+    const ms = await js(`return app.bench.timeToAnswer(() => app.chat.submit(), ${q('已收到' + text)})`);
+    const m = s.last('chat_rewind');
+    if (m?.session !== v.id || m.text !== text || m.at !== v.events.findLast(e => e.kind === 'mark').text) throw new Error('没有从长对话最后一轮分叉');
+    if (i) submissions.push(ms);
   }
   await same();
-  note('1200 条对话，点分叉到下一帧', median(times));
+  note('1200 条对话，提交分叉到新对话首答排版完成', median(submissions));
 });
 
 test('内存', async () => {
@@ -269,7 +300,9 @@ test('和基准比', async () => {
   }
   if (!base) console.log(`  还没有这种情况的基准：${machine}。确认数字正常后用 pnpm bench --save 存一份`);
   else for (const [name, r] of Object.entries(results)) {
-    const b = base.results[name]; if (!r.base || !b) continue;
+    if (!r.base) continue;
+    const b = base.results[name];
+    if (!b) { console.log(`  ${name}：同机基准缺失，只记录本次测量`); continue; }
     console.log(`  ${name}：${r.value} ${r.unit}，基准 ${b.value}，${(r.value / b.value).toFixed(2)} 倍`);
     limit(name, r.value, Math.max(b.value * 1.25, b.value + 2), ` ${r.unit}`);
   }

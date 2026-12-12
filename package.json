@@ -18,6 +18,8 @@
     "faults": "node scripts/faults.mjs",
     "soak": "node scripts/soak.mjs",
     "test:repeat": "node scripts/repeat.mjs",
+    "test:path:mac": "node scripts/check-path.mjs",
+    "test:windows": "pnpm verify && pnpm test:repeat 1 && pnpm faults",
     "shots": "vitest run --config tests/shots/vitest.config.ts",
     "tauri": "tauri",
     "build:artifact-react": "vite build --config vite.artifact-react.config.ts"

@@ -30,7 +30,8 @@ pnpm exec playwright install webkit chromium
 ## 3. 跑测试
 
 ```powershell
-pnpm test          # 类型检查、node 测试、前端测试（WebKit 和 Chromium 各跑一遍）
+pnpm test          # 类型检查、Node 测试、WebKit 单元测试和两种引擎的界面测试
+pnpm test:windows  # 一次执行 verify、1 轮 test:repeat、全部 faults（含真实 Git 的快照测试）
 pnpm verify        # 全部；第一次要从头编 Rust，比较久
 pnpm test:repeat   # 连接、重连、发件箱相关的测试连跑 10 轮，抓偶发失败
 pnpm faults        # 把修过的 bug 放回去，看测试能不能发现

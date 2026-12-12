@@ -54,8 +54,10 @@ const press = (el: HTMLElement) => {
 };
 
 /** 从点击到这个对话的最后一段出现并排好版 */
-async function open(title: string, last: string) {
-  const el = row(title), t = performance.now();
+async function open(title: string, last: string, quota?: number) {
+  const el = row(title);
+  if (quota !== undefined) return timeToAnswer(() => press(el), last, quota);
+  const t = performance.now();
   press(el);
   for (;;) {
     const ai = document.querySelector(".chat .col")?.querySelectorAll(".m.ai .prose");
@@ -65,6 +67,32 @@ async function open(title: string, last: string) {
   }
   layout();
   return performance.now() - t;
+}
+
+/** 分叉提交和切助手要等服务器回包，页面有变化时才检查。 */
+async function timeToAnswer(act: () => void, last: string, quota?: number) {
+  const start = performance.now();
+  let timer: ReturnType<typeof setTimeout>;
+  const mo = new MutationObserver(check);
+  let done: () => void;
+  function check() {
+    const item = useC2.getState().items.at(-1);
+    if (item?.k !== "ai" || !item.text.includes(last)) return;
+    if (quota !== undefined && document.querySelector<HTMLProgressElement>(".agent-quota progress")?.value !== quota) return;
+    const ai = document.querySelectorAll(".primary-pane .chat .m.ai .prose");
+    if (ai[ai.length - 1]?.textContent?.includes(last)) done();
+  }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      done = resolve;
+      timer = setTimeout(() => reject(new Error(`没等到「${last}」或对应额度`)), 30_000);
+      mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["value"] });
+      act();
+      check();
+    });
+    layout();
+    return performance.now() - start;
+  } finally { mo.disconnect(); clearTimeout(timer!); }
 }
 
 /** 一次操作到下一帧画完 */
@@ -172,10 +200,52 @@ function watchStream() {
   stopStream = () => { on = false; off(); return { updates, work, intervals: visible ? intervals : [], visible }; };
 }
 
+/** 双流共用一个渲染线程。同一批只量一次排版，分别统计收到的更新。 */
+function watchSplit() {
+  let main = 0, split = 0, updates = 0, work = 0, last = 0, visible = !document.hidden;
+  let pending: Promise<void> | undefined, finished = false;
+  const intervals: number[] = [];
+  const loop = (t: number) => {
+    if (finished) return;
+    if (last) intervals.push(t - last);
+    last = t;
+    visible &&= !document.hidden;
+    requestAnimationFrame(loop);
+  };
+  const off = useC2.subscribe((s, p) => {
+    if (s.items === p.items && s.splitItems === p.splitItems) return;
+    if (!main && !split) requestAnimationFrame(loop);
+    if (s.items !== p.items) main++;
+    if (s.splitItems !== p.splitItems) split++;
+    if (!pending) {
+      const t = performance.now();
+      pending = tick().then(() => {
+        layout();
+        void document.querySelector(".split-chat")?.scrollHeight;
+        work += performance.now() - t;
+        updates++;
+        pending = undefined;
+      });
+    }
+    if ([s.items.at(-1), s.splitItems.at(-1)].every((it) => it?.k === "ai" && !it.streaming && it.turnStats)) {
+      off();
+      finished = true;
+    }
+  });
+  return async () => {
+    if (!finished) throw new Error("双流未收尾");
+    await pending;
+    return { updates, work, main, split, intervals: visible ? intervals : [] };
+  };
+}
+let finishSplit: ReturnType<typeof watchSplit>;
+
 export const bench = {
-  boot, open, respond, traceResponse, key, type, press, row, watchStream,
+  boot, open, timeToAnswer, respond, traceResponse, key, type, press, row, watchStream,
   measureStream: (pane: "main" | "split", session: string) => { finishMeasure = measureStream(pane, session); },
   finishMeasure: () => finishMeasure(),
+  watchSplit: () => { finishSplit = watchSplit(); },
+  finishSplit: () => finishSplit(),
   stopStream: () => stopStream!(),
   visible: () => !document.hidden,
   /** 每组对话都展开，侧栏里真的有几百行 */

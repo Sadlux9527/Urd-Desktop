@@ -20,10 +20,14 @@ async fn launchd(case: &str) {
     }
     // Keep the login and interactive files under test, but don't run the machine's
     // /etc/zprofile (path_helper) or /etc/zshrc in every concurrent fixture.
-    fs::write(dir.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
+    // The standalone macOS check also exercises the host's path_helper with the same temporary HOME.
+    let system_zsh = std::env::var("URD_TEST_SYSTEM_ZSH").as_deref() == Ok("1");
+    if !system_zsh {
+        fs::write(dir.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
+    }
     fs::write(
         dir.join(".zprofile"),
-        "export PATH=\"$HOME/profile bin:$PATH\"\nprintf 'profile banner without a newline'",
+        "printf '%s' \"$PATH\" > \"$HOME/login-path\"\nexport PATH=\"$HOME/profile bin:$PATH\"\nprintf 'profile banner without a newline'",
     )
     .unwrap();
     fs::write(
@@ -77,7 +81,17 @@ async fn launchd(case: &str) {
         .spawn()
         .unwrap();
     match tokio::time::timeout(Duration::from_secs(8), child.wait()).await {
-        Ok(status) => assert!(status.unwrap().success(), "{case}: launchd fixture failed"),
+        Ok(status) => {
+            assert!(status.unwrap().success(), "{case}: launchd fixture failed");
+            if system_zsh && case == "proc" {
+                // Capture before the user's .zprofile and proc.run append their own directories.
+                let login = fs::read_to_string(dir.join("login-path")).unwrap();
+                let system = fs::read_to_string("/etc/paths").unwrap();
+                for expected in system.lines().filter(|p| p.starts_with('/')) {
+                    assert!(login.split(':').any(|p| p == expected), "missing system path: {expected}");
+                }
+            }
+        }
         Err(_) => {
             if let Ok(pid) = fs::read_to_string(dir.join("shell-pid")) {
                 let pid: libc::pid_t = pid.parse().unwrap();

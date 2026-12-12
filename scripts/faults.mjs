@@ -23,23 +23,43 @@ const sh = (cmd, args) => spawnSync(cmd, args, { cwd: copy, env, encoding: 'utf8
 async function results(file) {
   // 直接读 node:test 事件，只有指定测试真的执行并失败才算认出了补丁。
   if (file.endsWith('.test.mjs')) {
-    const by = {};
-    let stderr = '';
-    for await (const { type, data } of run({ files: [join(copy, file)], cwd: copy })) {
-      if (type === 'test:stderr') stderr += data.message;
+    const by = Object.create(null);
+    const errors = [];
+    for await (const { type, data } of run({ files: [join(copy, file)], cwd: copy, timeout: 60_000 })) {
+      if (type === 'test:stderr') errors.push(data.message);
+      if (type === 'test:fail') {
+        const err = data.details?.error;
+        if (['testTimeoutFailure', 'cancelledByParent', 'hookFailed'].includes(err?.failureType)) {
+          throw new Error(`${file}「${data.name}」执行异常（${err.failureType}），不能判定补丁有效`);
+        }
+        errors.push(`${data.name}：${err?.message ?? '执行失败'}`);
+      }
       if (data.details?.type === 'suite') continue;
       if ((type === 'test:pass' || type === 'test:fail') && !data.skip && !data.todo) {
-        (by[data.name] ??= []).push(type === 'test:pass');
+        if (by[data.name]) throw new Error(`${file} 有重名测试「${data.name}」，无法确定补丁命中了哪一项`);
+        by[data.name] = [type === 'test:pass'];
       }
     }
-    if (stderr && !Object.values(by).some(passed)) console.error(stderr.slice(-2000));
+    if (errors.length && faults.some((x) => x.file === file && !by[x.name])) console.error(errors.join('\n').slice(-2000));
     return by;
   }
   rmSync(join(copy, 'out.json'), { force: true });
   const r = sh('pnpm', ['exec', 'vitest', 'run', file, '--reporter=json', '--outputFile=out.json']);
+  if (r.error || r.signal) throw r.error ?? new Error(`${file} 被信号 ${r.signal} 中断`);
   if (!existsSync(join(copy, 'out.json'))) throw new Error(`测试没跑起来：\n${(r.stdout + r.stderr).slice(-2000)}`);
-  const by = {};
-  for (const f of JSON.parse(readFileSync(join(copy, 'out.json'), 'utf8')).testResults) for (const t of f.assertionResults) (by[t.title] ??= []).push(t.status === 'passed');
+  const by = Object.create(null);
+  for (const f of JSON.parse(readFileSync(join(copy, 'out.json'), 'utf8')).testResults) {
+    const titles = new Set();
+    for (const t of f.assertionResults) {
+      if (titles.has(t.title)) throw new Error(`${file} 有重名测试「${t.title}」`);
+      titles.add(t.title);
+      const failure = t.failureMessages?.join('\n') ?? '';
+      if (/(?:Test|Hook) timed out in |VITEST_BROWSER_CONNECTION_CLOSED|Target page, context or browser has been closed|Browser connection was closed/.test(failure)) {
+        throw new Error(`${file}「${t.title}」执行中断：${failure.slice(0, 300)}`);
+      }
+      if (t.status === 'passed' || t.status === 'failed') (by[t.title] ??= []).push(t.status === 'passed');
+    }
+  }
   return by;
 }
 const passed = (l) => l?.length > 0 && l.every(Boolean);
@@ -65,7 +85,10 @@ try {
     try {
       const now = (await results(x.file))[x.name];
       if (!now?.length) say(false, `改坏以后「${x.name}」没跑到，多半是整个文件报错了，不算认出来`);
+      else if (now.length !== clean[x.file][x.name].length) say(false, `「${x.name}」执行次数和原来不同，检查跳过和浏览器错误`);
       else say(!passed(now), passed(now) ? `改坏以后「${x.name}」还是绿的，这个 bug 再出现不会被发现` : `「${x.name}」变红了${now.some(Boolean) ? `（${now.length} 种引擎里的 ${now.filter((v) => !v).length} 种）` : ''}`);
+    } catch (e) {
+      say(false, e.message);
     } finally {
       const off = sh('git', ['apply', '-R', x.path]);
       if (off.status) throw new Error(`${x.f} 撤不回来：${off.stderr}`);

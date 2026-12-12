@@ -1,11 +1,12 @@
-bug：重连后等连接的消息发了两次
+bug：服务器确认后还没收到历史，重连又发送了一次
 测试：tests/ui/send.test.tsx
-变红：正在重连时按一次 Enter 就够：连上后自动发出，只发一次
+变红：重连时确认已到但历史未到：只重发未确认的消息
 
 diff --git a/src/cloud/send.ts b/src/cloud/send.ts
 --- a/src/cloud/send.ts
 +++ b/src/cloud/send.ts
-@@ -235,2 +235,2 @@
--  pending.forEach(resend);
-+  pending.forEach(resend); pending.forEach(resend);
- }
+@@ -227,3 +227,3 @@
+ export function resendUnacked(account: string, refreshing: ReadonlySet<string> = new Set()) {
+-  const pending = all().filter((u) => u.account === account && !u.accepted && !u.rewind && !u.sending && !expired(u));
++  const pending = all().filter((u) => u.account === account && !u.rewind && !u.sending && !expired(u));
+   if (isCoreMode) {

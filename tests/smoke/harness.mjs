@@ -216,13 +216,14 @@ export async function boot(name, s, prefs = {}, options) {
 
 /** 只在实时里有、不进历史的事件 */
 const LIVE = new Set(['delta', 'thinking_delta', 'status', 'created', 'accepted', 'agent_text']);
-/** 两个已登录的助手，用不同的额度辨认当前账号。 */
-export function serveAgents(s) {
+/** 两个已登录的助手，用不同的额度辨认当前账号。返回当前额度表，改它就是服务器上的额度变了，下一次 agents_get 回新的；默认 42 和 61。 */
+export function serveAgents(s, used = { codex: 42, gemini: 61 }) {
   s.on.agents_get = () => {
     const at = Math.floor(Date.now() / 1000);
-    const agent = (id, used_pct) => ({ id, signed_in: true, usage: { at, windows: [{ name: 'five_hour', used_pct, resets_at: at + 3600 }] } });
-    s.send({ t: 'agents', state: { on: true, agents: [agent('codex', 42), agent('gemini', 61)] } });
+    const agent = (id) => ({ id, signed_in: true, usage: { at, windows: [{ name: 'five_hour', used_pct: used[id], resets_at: at + 3600 }] } });
+    s.send({ t: 'agents', state: { on: true, agents: Object.keys(used).map(agent) } });
   };
+  return used;
 }
 
 /** 服务器上的对话：存事件、按页给历史、收消息。顺序和字段照真服务器，pageSize 是一页几条。 */
@@ -267,7 +268,7 @@ export function chats(s, { pageSize = 60 } = {}) {
     c.say(v, 'status', 'running'); c.say(v, 'user', m.text);
     void c.reply(v, m);
   };
-  const fresh = (m) => c.add(`00000000-0000-0000-0000-${String(all.size + 1).padStart(12, '0')}`, m.text.slice(0, 20), [], { folder: m.folder ?? undefined, updated_at: now() });
+  const fresh = (m) => c.add(`00000000-0000-0000-0000-${String(all.size + 1).padStart(12, '0')}`, m.text.slice(0, 20), [], { folder: m.folder ?? undefined, updated_at: now(), ...(m.agent ? { agent: m.agent } : {}) });
   s.on.chat_send = (m) => {
     s.event('accepted', m.id);
     if (seen.has(m.id)) return; // 没收到确认会再发一次，同一个 id 只算一条
