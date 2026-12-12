@@ -201,6 +201,34 @@ test("展开项目命令时取消了分叉：这条不发，字还在", async ()
   } finally { g.release(); disk.clear(); }
 });
 
+test("展开项目命令时切到了别的对话：哪边都不发，回到原对话能看到说明", async () => {
+  const g = gate();
+  useDisk({
+    "fs.stat": ({ path }) => ["/cmds2", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+  });
+  put("/cmds2/.claude/commands/go.md", "接着说：$ARGUMENTS");
+  const read = fake.on.read_text!;
+  let asked = false;
+  fake.on.read_text = async (a: any) => { asked = true; await g.open; return read(a); };
+  try {
+    await open("f19", undefined, { folder: "/cmds2", on_computer: true });
+    await userEvent.fill(box, "/go 原对话");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(asked).toBe(true));
+    state().open("f19-other");
+    await history("f19-other", seal([user("别的")]));
+    await userEvent.fill(box, "别处的字");
+    g.release();
+    // 原来那次发送收尾了，发送键才会亮
+    await expect.element(page.getByRole("button", { name: "发送" })).toBeEnabled();
+    state().open("f19");
+    await history("f19", seal([...turn(1), ...turn(2), ...turn(3)]));
+    await expect.element(page.getByText("发送准备期间切换了对话，已取消本次发送以免发错对话")).toBeVisible();
+    expect(got("chat_send")).toHaveLength(0);
+  } finally { g.release(); fake.on.read_text = read; disk.clear(); }
+});
+
 test("第一个分叉还没建好时又点了一个分叉：新对话建好后，在新对话里打的字发到新对话", async () => {
   await open("f14");
   await forks.nth(1).click();

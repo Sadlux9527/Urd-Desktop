@@ -23,21 +23,19 @@ import { attachCaret } from "../caret";
 import { contextScale } from "../ctx-stats";
 import { AgentChip, AgentChoicePicker, ContextRing, EffortPicker, FolderPicker, MODELS, ModelPicker, PermPicker, PlaceChip, PlusMenu } from "./ComposerControls";
 import * as native from "../native";
-import { ACCEPT_EXTS, IMAGE_LIMIT, SEND_LIMIT, books, decks, extract, kindOf, newId, ocrPending, ocrTodo, pageList, pagesToAttach, renderPages, runOcr, slideImages, unsupportedHint, type Att } from "../attach/extract";
+import { ACCEPT_EXTS, IMAGE_LIMIT, SEND_LIMIT, books, decks, extract, kindOf, newId, ocrPending, pageList, pagesToAttach, renderPages, runOcr, slideImages, unsupportedHint, type Att } from "../attach/extract";
 import { IMAGE_BYTES, IMAGE_MIME, IMAGE_TYPES, shrinkToSend } from "../attach/image";
 import { atPath, baseName, extOf, keys } from "../paths";
 import { buildBlock, isQuote, joinMessage, splitMessage, type SentAttachment } from "../attach/format";
+import { attachmentBlocks, blindPages, composeMessage, ownPictures } from "../attach/outgoing";
+import { RewindBar, useRewindRestore } from "./RewindRestore";
 import { AttachCard, PickedCard, SentAttachments, fmtChars } from "./Attach";
 import { useProjectCards } from "../project/cards";
-import { buildPickBlock, pickScopeKey, removePickedCard, updatePickedCard, usePickedCards } from "../pick";
-import type { RestoreJournal, SnapshotRecord } from "../rewind";
+import { pickScopeKey, removePickedCard, updatePickedCard, usePickedCards } from "../pick";
 import { hasRichMarkdown, md } from "../markdown";
 import { fuzzy } from "../fuzzy";
 import { useEscStop } from "../esc-stop";
 import { agentFixedTip, agentForNew, agentName, isOtherAgent, useAgents } from "../cloud/agents";
-
-let rewindModP: Promise<typeof import("../rewind")> | null = null;
-const loadRewind = () => (rewindModP ??= import("../rewind"));
 
 const dropData = (id: string) => { books.delete(id); decks.delete(id); };
 
@@ -183,7 +181,7 @@ export function Composer({ home }: { home?: boolean }) {
   })));
   const { setComposerMdFolded } = useUiPrefs.getState();
   const {
-    send, stop, setPick, togglePlan, localNote, runShell, dropShell, cancelRewind, changesSince, restoreSince,
+    send, stop, setPick, togglePlan, localNote, runShell, dropShell, cancelRewind,
     createWorktree, pickWorkspace,
   } = useC2.getState();
   const attn = useAttentionPrefs();
@@ -231,9 +229,7 @@ export function Composer({ home }: { home?: boolean }) {
   const [drop, setDrop] = useState(false);
   const fileDragDepth = useRef(0);
   const [sending, setSending] = useState(false);
-  const [rwSnap, setRwSnap] = useState<{ rec: SnapshotRecord; skipSummary: string } | null>(null);
-  const [rwInterrupted, setRwInterrupted] = useState<RestoreJournal | null>(null);
-  const [rwBusy, setRwBusy] = useState(false);
+  const rr = useRewindRestore({ current: s.current, account: s.prefs.active, where: s.where, rewind: s.rewind });
   // 发出去到清空之间：草稿已经交给飞行替身，输入框里那份字先藏起来
   // 准备得久（存快照、送回云端）就放出来，不然像是字没了
   const [launching, setLaunching] = useState(false);
@@ -241,7 +237,6 @@ export function Composer({ home }: { home?: boolean }) {
   const popBox = useRef<HTMLDivElement>(null);
   // 方向键、Ctrl+R 换了选中项：列表跟着滚，选中的那项留在眼前
   useEffect(() => { popBox.current?.querySelector(".opt.cur")?.scrollIntoView({ block: "nearest" }); }, [pop?.idx, pop?.items]);
-  const [restoreFiles, setRestoreFiles] = useState(false);
   /** 从这里重来时从那条消息里带回来的卡；取消时只去掉它们 */
   const rwCarried = useRef<Set<SentAttachment>>(new Set());
   /** 点「从这里重来」之前输入框里没发的字：取消、或重来发出去以后放回原处 */
@@ -301,10 +296,10 @@ export function Composer({ home }: { home?: boolean }) {
   // 点了「从这里重来」：把那条消息放进输入框，并重置恢复文件勾选 + 查找该轮对应的工作区快照
   // 带附件的消息：附件块变回卡片，输入框里只放打的字
   useEffect(() => {
-    if (!s.rewind) { rwOn.current = false; setRwSnap(null); setRwInterrupted(null); restoreRwDraft(); return; }
+    if (!s.rewind) { rwOn.current = false; rr.clear(); restoreRwDraft(); return; }
     // 分叉：框里的字和图不动，只收掉重来那几样。先点了重来再点分叉：带回来的旧提问换回原来的草稿
     if (s.rewind.fork) {
-      setRestoreFiles(false); setRwSnap(null); setRwInterrupted(null);
+      rr.reset();
       if (rwOn.current) {
         const saved = rwDraft.current;
         rwOn.current = false; rwDraft.current = null;
@@ -316,30 +311,13 @@ export function Composer({ home }: { home?: boolean }) {
     // 重来里又换了一条：框里已经是带回来的字，还留最早那份草稿
     if (!rwOn.current) rwDraft.current = { scope: draftScopeRef.current, text };
     rwOn.current = true;
-    setRestoreFiles(false); setRwSnap(null); setRwInterrupted(null);
+    rr.reset();
     const sp = splitMessage(s.rewind.text);
     // 换掉上一次重来带回来的，刚引用进来的留着
     const mine = (l: SentAttachment[]) => l.filter((c) => isQuote(c) && !rwCarried.current.has(c));
     rwCarried.current = new Set(sp.attachments);
     setCarried((l) => [...sp.attachments, ...mine(l)]); put([sp.rest, sp.tail].filter(Boolean).join("\n\n")); ta.current?.focus();
-    let dead = false;
-    const dir = s.where;
-    if (dir) {
-      const rw = s.rewind;
-      void loadRewind().then((m) => {
-        if (dead) return;
-        m.findSnapshotForRewind(dir, rw.session, rw.atMs, rw.at)
-          .then((snap) => { if (!dead) setRwSnap(snap ? { rec: snap, skipSummary: m.formatSnapshotSkipSummary(snap) } : null); })
-          .catch(() => { if (!dead) setRwSnap(null); });
-        m.readInterruptedRestore(dir)
-          .then((j) => { if (!dead) setRwInterrupted(j); })
-          .catch(() => { if (!dead) setRwInterrupted(null); });
-      });
-    } else {
-      setRwSnap(null);
-      setRwInterrupted(null);
-    }
-    return () => { dead = true; };
+    return rr.lookup(s.where, s.rewind);
   }, [s.rewind?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   // 放进来的字的说明：字清掉（发出）或换了对话就没了
   const [tip, setTip] = useState<{ scope: string; text: string } | null>(null);
@@ -610,7 +588,7 @@ export function Composer({ home }: { home?: boolean }) {
   const go = async () => {
     const sentRaw = text;
     const t = sentRaw.trim();
-    if (!hasContent || sending || rwBusy) return;
+    if (!hasContent || sending || rr.busy) return;
     if (s.conn !== "ready") { localNote("还没连上 C2，这条没有发。连上后再按一次发送。", "warn"); return; }
     setPop(null);
     if (ups.length && holdForUploads()) return;
@@ -671,114 +649,53 @@ export function Composer({ home }: { home?: boolean }) {
       localNote((arg && !ok ? `没有「${arg}」这个模型。` : "") + `当前模型：${MODELS.find((x) => x.id === (ok ? m : s.model))?.name || "默认模型"}`);
       done(); return;
     }
-    const startSession = useC2.getState().current;
-    const startFolder = folderOf(useC2.getState());
-    const startRewind = useC2.getState().rewind;
-    const startDraftScope = draftScopeRef.current;
+    const to = sendTarget();
     const sentImgs = imgs;
     const sentUpIds = ups.map((u) => u.id);
     setSending(true);
     try {
-      if (!await restoreIfAsked()) { setSending(false); return; }
+      if (!await rr.restoreIfAsked()) return;
       let out = t;
-      if (t.startsWith("/")) { try { out = (await expandCustom(t, startFolder)) ?? t; } catch { /* 读不了命令文件就原样发 */ } }
-      const curSt = useC2.getState();
-      if (curSt.prefs.active !== s.prefs.active) return;
-      if (curSt.current !== startSession || folderOf(curSt) !== startFolder) {
-        disarmFlight();
-        curSt.localNoteFor(startSession, "发送准备期间切换了对话，已取消本次发送以免发错对话", "warn");
-        return;
-      }
-      if (curSt.rewind !== startRewind) { disarmFlight(); curSt.localNoteFor(startSession, REWIND_MOVED, "warn"); return; }
+      if (t.startsWith("/")) { try { out = (await expandCustom(t, to.folder)) ?? t; } catch { /* 读不了命令文件就原样发 */ } }
+      if (!stillOn(to)) { disarmFlight(); return; }
       if (!sentImgs.length && useUiPrefs.getState().messageEnter === "flight") { armFlight(ta.current?.closest<HTMLElement>(".input-box") ?? null, out); setLaunching(true); setTimeout(() => setLaunching(false), 600); }
       if (projBlocks.length) {
         const full = joinMessage(out, projBlocks);
         if (full.length > SEND_LIMIT) { localNote(`加上项目卡片一共 ${fmtChars(full.length)}，超过一次 10 万字的上限。去掉几张卡片再发。`); disarmFlight(); return; }
         out = full;
       }
-      await send(withUploads(out), sentImgs.map(({ media_type, data }) => ({ media_type, data })), startSession);
+      await send(withUploads(out), ownPictures(sentImgs, []), to.session);
       remember(t);
-      useDrafts.getState().clearSent(startDraftScope, { text: sentRaw, imgs: sentImgs });
+      useDrafts.getState().clearSent(to.draftScope, { text: sentRaw, imgs: sentImgs });
       restoreRwDraft();
       sentUpIds.forEach(dropUpload);
-      if (useC2.getState().current === startSession && useC2.getState().prefs.active === s.prefs.active) {
-        setPop(null); setRestoreFiles(false); pc.reset();
-      }
+      if (stillHere(to)) { setPop(null); rr.setRestoreFiles(false); pc.reset(); }
     } catch { disarmFlight(); /* store 已经提示 */ } finally { setSending(false); setLaunching(false); }
   };
 
-  // 预览和确认都可能跨过一次切换。用发起操作的渲染快照核对，不能等写完文件才看。
-  const sameTarget = () => {
+  /** 发送开始时的目标：账号、会话、目录、重来对象和草稿桶。准备期间（恢复文件、展开命令、画页图）都拿它核对 */
+  const sendTarget = () => {
+    const st = useC2.getState();
+    return { account: s.prefs.active, session: st.current, folder: folderOf(st), rewind: st.rewind, draftScope: draftScopeRef.current };
+  };
+  type SendTarget = ReturnType<typeof sendTarget>;
+  /** 还停在发起时的目标上才发。换了账号不提示（提示会落到别的账号里）；换了对话、目录或重来对象，在原对话里说明 */
+  const stillOn = (to: SendTarget) => {
     const now = useC2.getState();
-    return now.current === s.current && now.prefs.active === s.prefs.active && folderOf(now) === s.where && now.rewind === s.rewind;
-  };
-  const canRestore = () => {
-    if (sameTarget()) return true;
-    localNote("重来目标已变化，未恢复文件", "warn");
-    return false;
-  };
-
-  /** 按快照预览 diff 并让用户确认后执行恢复（与 chat_rewind 状态独立：失败就停在此步）。 */
-  const runSnapshotRestore = async (target: SnapshotRecord, onlyFiles: boolean): Promise<boolean> => {
-    if (!s.where || !s.rewind || !canRestore()) return false;
-    setRwBusy(true);
-    try {
-      const rwSession = s.rewind.session;
-      const rwAtMs = s.rewind.atMs;
-      const [rwMod, actions] = await Promise.all([loadRewind(), import("../rewind/actions")]);
-      const preview = await actions.prepareSnapshotRestore(s.where, rwSession, rwAtMs, target.id);
-      if (!canRestore()) return false;
-      if (preview.protectedConflicts.length > 0) {
-        useC2.getState().localNoteFor(rwSession, rwMod.formatRestoreConfirmBody(preview), "err");
-        return false;
-      }
-      const ok = await ask({
-        title: onlyFiles ? "仅恢复工作区文件到该轮快照？" : "重来前恢复工作区文件？",
-        body: rwMod.formatRestoreConfirmBody(preview),
-        ok: onlyFiles ? "仅恢复文件" : "恢复并重来",
-        danger: true,
-      });
-      if (!ok || !canRestore()) return false;
-      if (!await actions.applySnapshotRestore(s.where, rwSession, preview)) {
-        const journal = await rwMod.readInterruptedRestore(s.where).catch(() => null);
-        if (sameTarget()) setRwInterrupted(journal);
-        return false;
-      }
-      if (sameTarget()) setRwInterrupted(null);
-      return true;
-    } catch (e: any) {
-      useC2.getState().localNoteFor(s.rewind?.session ?? null, `准备文件恢复失败：${e?.message || String(e)}（未重发对话）`, "err");
+    if (now.prefs.active !== to.account) return false;
+    if (now.current !== to.session || folderOf(now) !== to.folder) {
+      now.localNoteFor(to.session, "发送准备期间切换了对话，已取消本次发送以免发错对话", "warn");
       return false;
-    } finally {
-      setRwBusy(false);
     }
+    if (now.rewind !== to.rewind) { now.localNoteFor(to.session, REWIND_MOVED, "warn"); return false; }
+    return true;
   };
-
-  /** 重来时勾了「同时恢复改动」：优先走快照恢复（覆盖命令与脚本改的文件），无快照时回退到改动记录。点了取消或失败返回 false。 */
-  const restoreIfAsked = async () => {
-    if (!s.rewind || !restoreFiles) return true;
-    if (rwSnap && s.where) {
-      return runSnapshotRestore(rwSnap.rec, false);
-    }
-    if (!canRestore()) return false;
-    const list = changesSince(s.rewind.session, s.rewind.atMs);
-    if (!list.length) return true;
-    const files = [...new Set(list.map((a) => a.path).filter(Boolean))];
-    const ok = await ask({
-      title: "重来前恢复文件？",
-      body: `将按倒序撤销之后的 ${list.length} 处改动（涉及 ${files.length} 个文件）：\n${files.slice(0, 8).join("\n")}${files.length > 8 ? "\n…" : ""}`,
-      ok: "恢复并重来",
-      danger: true,
-    });
-    return ok && canRestore() && restoreSince(s.rewind.session, s.rewind.atMs);
-  };
+  /** 发完还在原对话、原账号：才收掉弹出列表、恢复勾选和项目卡 */
+  const stillHere = (to: SendTarget) => useC2.getState().current === to.session && useC2.getState().prefs.active === to.account;
 
   // 带文件附件的发送：不走斜杠命令和 ! 命令，附件块在前、打的字在后
   const goWithFiles = async (t: string, sentRaw: string) => {
-    const startSession = useC2.getState().current;
-    const startFolder = folderOf(useC2.getState());
-    const startRewind = useC2.getState().rewind;
-    const startDraftScope = draftScopeRef.current;
+    const to = sendTarget();
     const sentImgs = imgs;
     const sentAtts = atts;
     const sentCarried = carried;
@@ -786,7 +703,7 @@ export function Composer({ home }: { home?: boolean }) {
     const sentUpIds = ups.map((u) => u.id);
     if (sentAtts.some((a) => a.status === "reading")) { holdFor.current = { scope: draftScope, ocr: false }; localNote("附件还在提取，提取完会自动发送。"); return; }
     // 没识别完、也没附图的页，Claude 什么都看不到
-    const blind = sentAtts.filter(ocrPending).map((a) => ({ a, ns: ocrTodo(a).filter((n) => !picPlan.pages[a.id]?.includes(n)) })).filter((x) => x.ns.length);
+    const blind = blindPages(sentAtts, picPlan);
     if (blind.length) {
       const v = await choose({
         title: "还有页没识别完",
@@ -795,14 +712,14 @@ export function Composer({ home }: { home?: boolean }) {
       });
       if (v === "cancel") return;
       if (v === "ok") {
-        if (draftScopeRef.current === startDraftScope) {
-          holdFor.current = { scope: startDraftScope, ocr: true };
+        if (draftScopeRef.current === to.draftScope) {
+          holdFor.current = { scope: to.draftScope, ocr: true };
           setHeld((n) => n + 1);
         }
         return;
       }
     }
-    let built = sentAtts.map((a) => ({ a, b: buildBlock(a, picPlan.pages[a.id]) }));
+    let built = attachmentBlocks(sentAtts, picPlan);
     const empty = built.filter((x) => !x.b.text);
     const otherContent = !!t || !!(sentCarried.length || sentPicked.length || sentImgs.length || sentUpIds.length || projBlocks.length);
     if (empty.length) {
@@ -813,22 +730,14 @@ export function Composer({ home }: { home?: boolean }) {
       });
       if (!ok || (empty.length === sentAtts.length && !otherContent)) return;
     }
-    const compose = () => joinMessage(t, [
-      ...projBlocks,
-      ...sentCarried.map((c) => ({ text: c.raw })),
-      ...sentPicked.map((p) => ({ text: buildPickBlock(p).raw })),
-      ...built.map((x) => x.b),
-    ]);
+    const compose = () => composeMessage(t, { cards: projBlocks, carried: sentCarried, picked: sentPicked, blocks: built.map((x) => x.b) });
     const chars = compose().length;
     if (chars > SEND_LIMIT) { localNote(`这次一共 ${fmtChars(chars)}，超过一次 10 万字的上限。点附件卡片缩小范围（页码、段落或区域），或者改成只给路径。`); return; }
     setSending(true);
     try {
-      if (!await restoreIfAsked()) return;
+      if (!await rr.restoreIfAsked()) return;
       // 「同时附上这几页的图」：和输入框里的图片、点选截图共用 6 张的上限
-      const pics = sentImgs.map(({ media_type, data }) => ({ media_type, data }));
-      for (const p of sentPicked) {
-        if (p.withImage && p.png && pics.length < IMAGE_LIMIT) pics.push({ media_type: "image/png", data: p.png });
-      }
+      const pics = ownPictures(sentImgs, sentPicked);
       const skipped: string[] = [];
       for (const x of built) {
         const want = picPlan.pages[x.a.id], slides = picPlan.slides[x.a.id];
@@ -845,29 +754,21 @@ export function Composer({ home }: { home?: boolean }) {
           built = built.map((y) => (y.a === x.a ? { a: y.a, b: buildBlock(y.a, r.pages) } : y)); // 文字里别说附了没附上的图
         }
       }
-      const curSt = useC2.getState();
-      if (curSt.prefs.active !== s.prefs.active) return;
-      if (curSt.current !== startSession || folderOf(curSt) !== startFolder) {
-        curSt.localNoteFor(startSession, "发送准备期间切换了对话，已取消本次发送以免发错对话", "warn");
-        return;
-      }
-      if (curSt.rewind !== startRewind) { curSt.localNoteFor(startSession, REWIND_MOVED, "warn"); return; }
-      await send(withUploads(compose()), pics, startSession);
+      if (!stillOn(to)) return;
+      await send(withUploads(compose()), pics, to.session);
       remember(t);
       sentUpIds.forEach(dropUpload);
-      if (skipped.length) useC2.getState().localNoteFor(startSession, `有图片没附上（超出 ${IMAGE_LIMIT} 张上限、太小或格式不支持）：${skipped.join("；")}`);
+      if (skipped.length) useC2.getState().localNoteFor(to.session, `有图片没附上（超出 ${IMAGE_LIMIT} 张上限、太小或格式不支持）：${skipped.join("；")}`);
       sentAtts.forEach((a) => dropData(a.id));
       sentPicked.forEach((p) => removePickedCard(p.id, pickScope));
-      useDrafts.getState().clearSent(startDraftScope, {
+      useDrafts.getState().clearSent(to.draftScope, {
         text: sentRaw,
         imgs: sentImgs,
         attIds: sentAtts.map((a) => a.id),
         carried: sentCarried,
       });
       restoreRwDraft();
-      if (useC2.getState().current === startSession && useC2.getState().prefs.active === s.prefs.active) {
-        setPop(null); setRestoreFiles(false); pc.reset();
-      }
+      if (stillHere(to)) { setPop(null); rr.setRestoreFiles(false); pc.reset(); }
     } catch { /* store 已经提示 */ } finally { setSending(false); }
   };
 
@@ -989,76 +890,9 @@ export function Composer({ home }: { home?: boolean }) {
             <button type="button" className="act" onClick={cancelRewind}>取消</button>
           </div>
         )}
-        {s.rewind && !s.rewind.fork && (() => {
-          const rwChanges = changesSince(s.rewind.session, s.rewind.atMs);
-          const rwFiles = [...new Set(rwChanges.map((a) => a.path).filter(Boolean))];
-          const skipSummary = rwSnap?.skipSummary || "";
-          return (
-            <div className="cbar rewindbar">
-              <span>↶ 发送后会开一个新对话，从这条消息重新开始；原对话保持不变。</span>
-              {rwSnap ? (
-                <>
-                  <label className="rwcheck" title={skipSummary || "包含命令与脚本修改的文件"}>
-                    <input type="checkbox" checked={restoreFiles} disabled={rwBusy || sending} onChange={(e) => setRestoreFiles(e.target.checked)} />
-                    <span>同时恢复工作区快照（含脚本改动{rwSnap.rec.skippedLarge.length ? ` · 跳过 ${rwSnap.rec.skippedLarge.length} 个大文件` : ""}{rwSnap.rec.skippedRepos?.length ? ` · 跳过 ${rwSnap.rec.skippedRepos.length} 个里面的 Git 仓库` : ""}）</span>
-                  </label>
-                  <button type="button" className="act" disabled={rwBusy || sending} onClick={() => runSnapshotRestore(rwSnap.rec, true)}>
-                    {rwBusy ? "计算差异…" : "仅恢复文件"}
-                  </button>
-                  {rwInterrupted && (
-                    <button type="button" className="act" disabled={rwBusy || sending} onClick={async () => {
-                      if (!s.where) return;
-                      setRwBusy(true);
-                      try {
-                        const rwMod = await loadRewind();
-                        const preview = await rwMod.previewRestore(s.where, rwInterrupted.targetId);
-                        if (!canRestore()) return;
-                        if (preview.protectedConflicts.length > 0) {
-                          localNote(rwMod.formatRestoreConfirmBody(preview), "err");
-                          return;
-                        }
-                        const ok = await ask({
-                          title: "继续完成上次中断的文件恢复？",
-                          body: rwMod.formatRestoreConfirmBody(preview),
-                          ok: "确认继续恢复",
-                          danger: true,
-                        });
-                        if (!ok || !canRestore()) return;
-                        const r = await rwMod.restoreToSnapshot(s.where, rwInterrupted.targetId, { expectedCurrentTree: preview.currentTree });
-                        if (r.ok) {
-                          if (sameTarget()) setRwInterrupted(null);
-                          localNote(`已继续完成上次中断的文件恢复（还原 ${r.restoredCount ?? 0} 个文件，清理 ${r.removedCount ?? 0} 个新增文件）`);
-                        } else {
-                          localNote(`继续恢复失败（${r.stage}）：${r.error || "未知错误"}`, "err");
-                        }
-                      } finally { setRwBusy(false); }
-                    }}>继续上次中断的恢复</button>
-                  )}
-                </>
-              ) : rwChanges.length > 0 && (
-                <>
-                  <label className="rwcheck">
-                    <input type="checkbox" checked={restoreFiles} disabled={rwBusy || sending} onChange={(e) => setRestoreFiles(e.target.checked)} />
-                    <span>同时恢复之后的 {rwChanges.length} 处改动（{rwFiles.length} 个文件）</span>
-                  </label>
-                  <button type="button" className="act" disabled={rwBusy || sending} onClick={async () => {
-                    const ok = await ask({
-                      title: "仅恢复这些文件？",
-                      body: `将按倒序撤销 ${rwChanges.length} 处改动（${rwFiles.length} 个文件），不重发对话：\n${rwFiles.slice(0, 8).join("\n")}${rwFiles.length > 8 ? "\n…" : ""}`,
-                      ok: "仅恢复文件",
-                      danger: true,
-                    });
-                    if (!ok || !canRestore()) return;
-                    setRwBusy(true);
-                    try { await restoreSince(s.rewind!.session, s.rewind!.atMs); }
-                    finally { setRwBusy(false); }
-                  }}>仅恢复文件</button>
-                </>
-              )}
-              <button className="act" onClick={() => { cancelRewind(); setRestoreFiles(false); dropRwCarried(); }}>取消</button>
-            </div>
-          );
-        })()}
+        {s.rewind && !s.rewind.fork && (
+          <RewindBar rewind={s.rewind} r={rr} sending={sending} onCancel={() => { cancelRewind(); rr.setRestoreFiles(false); dropRwCarried(); }} />
+        )}
         {tip && tip.scope === draftScope && <div className="cbar tipbar" role="status" data-cloud="draft-tip"><span>{tip.text}</span></div>}
         {!!curDraft.lost && (
           <div className="cbar tipbar" role="status">
@@ -1073,7 +907,7 @@ export function Composer({ home }: { home?: boolean }) {
           </div>
         )}
         {hasCards && (() => {
-          const total = joinMessage(text.trim(), [...projBlocks, ...carried.map((c) => ({ text: c.raw })), ...picked.map((p) => ({ text: buildPickBlock(p).raw })), ...atts.map((a) => buildBlock(a, picPlan.pages[a.id]))]).length;
+          const total = composeMessage(text.trim(), { cards: projBlocks, carried, picked, blocks: attachmentBlocks(atts, picPlan).map((x) => x.b) }).length;
           // 最长的那份最可能是该改的
           const [longest] = cloudConv ? [] : atts.filter((a) => a.path).sort((x, y) => buildBlock(y, picPlan.pages[y.id]).chars - buildBlock(x, picPlan.pages[x.id]).chars);
           return total > SEND_LIMIT ? (
@@ -1168,7 +1002,7 @@ export function Composer({ home }: { home?: boolean }) {
                 <button
                   type="button"
                   className={"inline-send" + (bang ? " run" : "")}
-                  disabled={!hasContent || sending || rwBusy || s.conn !== "ready"}
+                  disabled={!hasContent || sending || rr.busy || s.conn !== "ready"}
                   onClick={go}
                   title={bang ? "运行（Enter）" : s.running ? "排到后面（Enter）" : s.rewind?.fork ? "分叉（Enter）" : s.rewind ? "从这里重来（Enter）" : "发送（Enter）"}
                   aria-label="发送"

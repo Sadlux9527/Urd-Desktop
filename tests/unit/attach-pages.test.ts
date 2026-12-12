@@ -1,6 +1,8 @@
 // 6 张图的名额给哪几页：看不清的先占。
 import { expect, test } from "vitest";
 import { pagesToAttach, type Att, type PdfPage } from "../../src/attach/extract";
+import { blindPages, composeMessage, ownPictures } from "../../src/attach/outgoing";
+import type { PickedElement } from "../../src/pick";
 
 const text = (page: number): PdfPage => ({ page, text: "一页正常的文字", chars: 7 });
 const scan = (page: number): PdfPage => ({ page, text: "", chars: 0 });
@@ -65,4 +67,34 @@ test("PPT 里的图片接着用剩下的名额", () => {
   const ppt: Att = { id: "p", name: "p", kind: "pptx", size: 1, notes: [], status: "ok", pageSpec: "", pageCount: 1, withImages: true,
     slides: [{ n: 1, title: "", md: "", chars: 0, notes: "", noteChars: 0, images: nums(9).map((i) => ({ path: `i${i}.png`, ext: "png" })) } as unknown as NonNullable<Att["slides"]>[number]] };
   expect(pagesToAttach([scanned("a", [none(1), none(2)]), ppt], 1)).toEqual({ pages: { a: [1, 2] }, slides: { p: 3 } });
+});
+
+// ---- 发出去之前：看不到的页、拼消息的顺序、图的名额 ----
+const pickedEl = (id: string, png?: string): PickedElement => ({
+  id, scope: "s", url: "http://localhost:5173/", title: "", tag: "button", text: id, selector: "", src: "", file: "", line: 0, col: 0,
+  inspTag: "", shared: false, hasBridge: false, note: "", withImage: !!png, png,
+});
+const img = (data: string) => ({ media_type: "image/png", data });
+
+test("没识别完又没附图的页才算看不到；附了图的页不算", () => {
+  const a = scanned("a", [read(1, 1), scan(2), scan(3)], { ocrRun: true });
+  expect(blindPages([a], { pages: { a: [2] }, slides: {} }).map((x) => x.ns)).toEqual([[3]]);
+  expect(blindPages([a], { pages: { a: [2, 3] }, slides: {} })).toEqual([]);
+});
+
+test("拼消息：项目卡、带回来的卡、点选的元素、附件依次在前，打的字最后", () => {
+  const carried = { name: "旧", type: "quote", range: "", chars: 1, body: "", raw: "带回来的卡" };
+  const msg = composeMessage("打的字", { cards: [{ text: "项目卡" }], carried: [carried], picked: [pickedEl("点选")], blocks: [{ text: "" }, { text: "附件块" }] });
+  const parts = msg.split("\n\n");
+  expect(parts[0]).toBe("项目卡");
+  expect(parts[1]).toBe("带回来的卡");
+  expect(parts.at(-2)).toBe("附件块");
+  expect(parts.at(-1)).toBe("打的字");
+  expect(msg).toContain("元素文字：点选");
+});
+
+test("输入框的图和点选截图共用 6 张，满了不再加截图", () => {
+  expect(ownPictures([img("1"), img("2")], [pickedEl("x", "p1"), pickedEl("y")]).map((p) => p.data)).toEqual(["1", "2", "p1"]);
+  const six = ["1", "2", "3", "4", "5", "6"].map(img);
+  expect(ownPictures(six, [pickedEl("x", "p1")])).toHaveLength(6);
 });
