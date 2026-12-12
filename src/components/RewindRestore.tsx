@@ -153,6 +153,7 @@ export type RewindRestore = ReturnType<typeof useRewindRestore>;
 
 /** 输入框上沿的重来条：说明会开新对话，能勾同时恢复、只恢复文件、继续中断的恢复、取消 */
 export function RewindBar({ rewind, r, sending, onCancel }: { rewind: Rewind; r: RewindRestore; sending: boolean; onCancel(): void }) {
+  useC2((s) => s.activities); // 条开着时又改了文件，数字跟着变
   const changes = useC2.getState().changesSince(rewind.session, rewind.atMs);
   const files = [...new Set(changes.map((a) => a.path).filter((p): p is string => !!p))];
   const skipSummary = r.snap?.skipSummary || "";

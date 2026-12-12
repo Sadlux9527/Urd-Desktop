@@ -362,3 +362,15 @@ test("「重来」勾了同时恢复、走旧活动记录恢复时撤销失败�
     await expect.element(box).toHaveValue("问2");
   } finally { useC2.setState({ activities: [] }); delete fake.on.undo_change; disk.clear(); }
 });
+
+test("「重来」条开着时又改了文件：条上的改动数跟着变", async () => {
+  const edit = (id: string, path: string, at: number) => ({ id, tool: "fs_write", root: "/work", path, old: "旧", new: "新", ok: true, at, conv: "r2" });
+  useC2.setState({ activities: [edit("edit-a", "a.txt", 1_700_000_100_000)] });
+  try {
+    await open("r2", undefined, { folder: "/work", on_computer: true });
+    await page.getByRole("button", { name: "从这里重来" }).nth(1).click();
+    await expect.element(page.getByText("同时恢复之后的 1 处改动（1 个文件）")).toBeVisible();
+    useC2.setState((s) => ({ activities: [...s.activities, edit("edit-b", "b.txt", 1_700_000_200_000)] }));
+    await expect.element(page.getByText("同时恢复之后的 2 处改动（2 个文件）")).toBeVisible();
+  } finally { useC2.setState({ activities: [] }); disk.clear(); }
+});

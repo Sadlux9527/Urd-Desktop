@@ -48,8 +48,11 @@ const mathBlockExt = {
   level: "block" as const,
   start(src: string) {
     // Marked 传的是 src.slice(1)。段落里的块只从真实换行后开始。
+    // 只认这一段里的：隔着空行的公式不用截段落；截了 Marked 会当这段被截断，把下一段并进来
     const next = /\n(?= {0,3}(?:\$\$|\\\[))/.exec(src);
-    return next ? next.index + 1 : undefined;
+    if (!next) return undefined;
+    const blank = /\n[ \t]*\n/.exec(src);
+    return blank && blank.index < next.index ? undefined : next.index + 1;
   },
   tokenizer(src: string) {
     const m1 = /^ {0,3}\$\$[ \t]*\n([\s\S]+?)\n\$\$(?:[ \t]*(?:\n|$))/.exec(src);
@@ -198,26 +201,37 @@ export function mdStreamParts(text: string): { stable: string[]; tail: string } 
     return { plainHtml: plainMd(text) };
   }
   if (tokens.links && Object.keys(tokens.links).length > 0) return null;
-  const blocks = base ? [...base.stable] : [];
-  for (const tok of tokens) {
-    if (tok.type === "space") continue;
-    if (tok.raw) blocks.push(tok.raw);
-  }
+  const fresh = tokens.filter((tok) => tok.type !== "space" && tok.raw);
+  const blocks = [...(base?.stable ?? []), ...fresh.map((tok) => tok.raw)];
   if (blocks.length <= 1) return null;
   const stable = blocks.slice(0, -1), tail = blocks[blocks.length - 1];
-  rememberCut(text, from, stable, tail);
+  rememberCut(text, from, stable, fresh);
   return { stable, tail };
 }
 
 /** 最近几段流式回答的切点：head 是最后一块之前的原文，stable 是那之前已写完的块 */
 const cuts: { head: string; at: number; stable: string[] }[] = [];
 /**
- * 最后一块在原文里的起点能对上才记：后面只剩空白，且不早于这次解析的起点。
- * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记，下次从头解析。
+ * 还没合上的公式：$$ 或 \[ 没配上结尾时，那一块按普通段落、标题等解析；合上以后公式从那里起，
+ * 跨空行把后面几块并进来。块的第一行这样开头，或段落中间有一行这样开头（段落会在那里断开）都算。
  */
-function rememberCut(text: string, from: number, stable: string[], tail: string) {
-  const at = text.lastIndexOf(tail);
-  if (at < from || at === 0 || text.slice(at + tail.length).trim()) return;
+const MATH_OPEN = /^ {0,3}(?:\$\$|\\\[)/, MATH_OPEN_LINE = new RegExp(MATH_OPEN.source, "m");
+const mayOpenMath = (tok: { type: string; raw: string }) => tok.type !== "mathBlock" &&
+  (MATH_OPEN.test(tok.raw) || ((tok.type === "paragraph" || tok.type === "text") && MATH_OPEN_LINE.test(tok.raw)));
+/**
+ * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用：
+ * - 最后一块前面隔着空行。不隔空行时，后面的字能让它并进前一块（懒续行、Setext 标题、# 变普通字、* 变粗体）。
+ * - 前一块不是列表。后面的编号或列表项会接上同一个列表。
+ * - 已写完的块里没有没合上的公式（mayOpenMath）。
+ * 最后一块还得能在原文里对上：后面只剩空白，且在这次解析的起点之后。
+ * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记。
+ * 不记新切点时，旧切点照样有效。
+ */
+function rememberCut(text: string, from: number, stable: string[], fresh: { type: string; raw: string }[]) {
+  if (fresh.length < 2 || fresh[fresh.length - 2].type === "list") return;
+  if (fresh.slice(0, -1).some(mayOpenMath)) return;
+  const tail = fresh[fresh.length - 1].raw, at = text.lastIndexOf(tail);
+  if (at <= from || text.slice(at + tail.length).trim() || !/\n[ \t]*\n$/.test(text.slice(0, at))) return;
   // 同一段回答以前的切点都是这次的前缀，换成新的
   for (let i = cuts.length - 1; i >= 0; i--) if (text.startsWith(cuts[i].head)) cuts.splice(i, 1);
   cuts.unshift({ head: text.slice(0, at), at, stable });
