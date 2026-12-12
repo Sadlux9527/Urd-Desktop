@@ -156,3 +156,25 @@ test.each([
   await userEvent.fill(box, "");
   await expect.poll(() => el.getBoundingClientRect().height).toBe(one);
 });
+
+test("分屏长回答继续输出时，已写完的段落保留选区", async () => {
+  const id = "split-stream-selection";
+  await list(conv(id));
+  state().openSplit(id);
+  await history(id, seal([user("问题")]));
+  await show(<SplitPane />);
+  const delta = (text: string) => chat({ t: "event", session: id, kind: "delta", text });
+  await chat({ t: "event", session: id, kind: "status", text: "running" });
+  const first = "先选中这里，" + "这是第一段。".repeat(25);
+  await delta(first + "\n\n下一段");
+  const prose = () => document.querySelector(".split-chat .m.ai.streaming .prose");
+  await expect.poll(() => prose()?.textContent).toContain("下一段");
+  const selection = window.getSelection()!;
+  selection.selectAllChildren(prose()!.querySelector("p")!);
+  try {
+    expect(selection.toString()).toBe(first);
+    await delta("继续写");
+    await expect.poll(() => prose()?.textContent).toContain("继续写");
+    expect(selection.toString()).toBe(first);
+  } finally { selection.removeAllRanges(); }
+});

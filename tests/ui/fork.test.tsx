@@ -118,11 +118,7 @@ test("先点「从这里重来」再点「分叉」：框里是原来的草稿�
 
 test("「重来」勾了同时恢复，再点分叉发出去：不弹恢复文件的框", async () => {
   // 第二轮开头有一张快照，「从这里重来」才给「同时恢复」的勾
-  const pid = projectSnapId("/work");
-  put(`/data/snapshots/${pid}.meta.json`, JSON.stringify({ snapshots: [{
-    id: "s2", tree: "before", turnMark: "m1", atMs: (1_700_000_000 + 3) * 1000, projectId: pid, folder: "/work", session: "f7", kind: "turn", commit: "c",
-    skippedLarge: [], skippedIgnoredCount: 0, skippedIgnoredSample: [],
-  }] }));
+  snapMeta("f7");
   try {
     await open("f7", undefined, { folder: "/work", on_computer: true });
     await page.getByRole("button", { name: "从这里重来" }).nth(1).click();
@@ -280,4 +276,61 @@ test("分叉出来的新对话：刚发的那句下面说明是从哪分出来�
   await expect.element(page.getByText("从「标题f11」分出来的，前面的内容在原对话里。", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "回到原对话" }).click();
   await vi.waitFor(() => expect(state().current).toBe("f11"));
+});
+
+const snapMeta = (session: string) => {
+  const pid = projectSnapId("/work");
+  put(`/data/snapshots/${pid}.meta.json`, JSON.stringify({ snapshots: [{
+    id: "s2", tree: "before", turnMark: "m1", atMs: (1_700_000_000 + 3) * 1000, projectId: pid, folder: "/work", session, kind: "turn", commit: "c",
+    skippedLarge: [], skippedIgnoredCount: 0, skippedIgnoredSample: [],
+  }] }));
+};
+
+test.each([
+  ["切到别的对话", () => state().open("r1-other")],
+  ["取消重来", () => state().cancelRewind()],
+])("「重来」勾了同时恢复、确认框开着时%s再点恢复：不动文件、不发重来，提示目标已变化", async (_name, away) => {
+  const ran: string[][] = [];
+  useDisk({
+    "fs.stat": ({ path }) => ["/work", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+    "fs.large": () => ({ files: [] }),
+    "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
+    "proc.run": ({ args }: { args: string[] }) => {
+      ran.push(args);
+      const stdout = args[0] === "write-tree" ? "current" : args.includes("--name-status") && args.at(-2) === "before" ? "M\0a.txt\0" : "";
+      return { code: 0, stdout, stderr: "", truncated: false };
+    },
+  });
+  snapMeta("r1");
+  try {
+    await open("r1", undefined, { folder: "/work", on_computer: true });
+    await page.getByRole("button", { name: "从这里重来" }).nth(1).click();
+    await page.getByRole("checkbox", { name: /同时恢复/ }).click();
+    await box.click();
+    await userEvent.keyboard("{Enter}");
+    const go = page.getByRole("button", { name: "恢复并重来", exact: true });
+    await expect.element(go).toBeVisible();
+    const before = ran.length;
+    away();
+    await go.click();
+    await expect.element(page.getByText("重来目标已变化，未恢复文件")).toBeVisible();
+    expect(ran.slice(before)).toEqual([]);
+    expect(got("chat_rewind")).toHaveLength(0);
+  } finally { disk.clear(); }
+});
+
+test("「重来」勾了同时恢复、走旧活动记录恢复时撤销失败：不重发，字还在输入框", async () => {
+  fake.on.undo_change = () => { throw "文件已被改过"; };
+  useC2.setState({ activities: [{ id: "edit-r2", tool: "fs_write", root: "/work", path: "a.txt", old: "旧", new: "新", ok: true, at: 1_700_000_100_000, conv: "r2" }] });
+  try {
+    await open("r2", undefined, { folder: "/work", on_computer: true });
+    await page.getByRole("button", { name: "从这里重来" }).nth(1).click();
+    await page.getByRole("checkbox", { name: /同时恢复/ }).click();
+    await box.click();
+    await userEvent.keyboard("{Enter}");
+    await page.getByRole("button", { name: "恢复并重来", exact: true }).click();
+    await expect.element(page.getByText(/遇到冲突停下/)).toBeVisible();
+    expect(got("chat_rewind")).toHaveLength(0);
+    await expect.element(box).toHaveValue("问2");
+  } finally { useC2.setState({ activities: [] }); delete fake.on.undo_change; disk.clear(); }
 });

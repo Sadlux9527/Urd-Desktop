@@ -7,7 +7,8 @@ import { baseName, keys } from "../paths";
 import { useC2 } from "../store";
 import { useUiPrefs } from "../ui-prefs";
 import { draftBucketOf, useDrafts } from "../drafts";
-import { codeWrap, md } from "../markdown";
+import { codeWrap } from "../markdown";
+import { AnswerBody } from "./AnswerBody";
 import { Outbox } from "./Outbox";
 import { Steps } from "./Steps";
 import { Sweep } from "./Motion";
@@ -233,7 +234,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
                 </div>
               );
             }
-            if (it.k === "ai") return <div key={it.id} className={"m ai" + (it.streaming ? " streaming" : "")}><div className="prose" dangerouslySetInnerHTML={{ __html: md(it.text, it.streaming) }} /></div>;
+            if (it.k === "ai") return <div key={it.id} className={"m ai" + (it.streaming ? " streaming" : "")}><AnswerBody text={it.text} streaming={it.streaming} /></div>;
             if (it.k === "steps") return <Steps key={it.id} item={it} find={findRequest && findStep?.item.id === it.id ? findStep : undefined} />;
             if (it.k === "card") return <CardView key={it.id} item={it} />;
             if (it.k === "file") return <FileCard key={it.id} item={it} />;

@@ -1,5 +1,5 @@
 // 项目资料、项目记忆、设计规范（计划阶段 3）。全部存在 C2Refresh 数据目录下 projects/<项目 id>/，经原生通道 fs.*：
-//   project.json         项目文件夹真实路径、账号、名称
+//   project.json         项目文件夹真实路径、名称
 //   notes.md             项目约定：新对话第一条消息前自动带上
 //   sources/index.json   固定资料清单：原文件路径、修改时间、大小、哈希、块数、状态
 //   sources/<sid>.json   一份资料切好的块（复用附件提取）
@@ -7,7 +7,7 @@
 //   design/meta.json     设计规范的版本清单
 //   design/v<n>.json     一版规范：tokens（Design Tokens 格式）、使用说明、参考组件（成品源码快照）
 //   design/tokens.json   当前版的 tokens，方便别的工具直接读
-// 项目 id = 「C2 账号 + 文件夹真实路径」的 SHA-256 前 16 位：同名文件夹、换账号都分得开。
+// 项目 id = 文件夹真实路径的 SHA-256 前 16 位，换账号仍然共享。
 import { create } from "zustand";
 import * as native from "../native";
 import { books, decks, extract, kindOf, newId as attId, ocrPage, officeNow, unsupportedHint, type Att } from "../attach/extract";
@@ -150,7 +150,17 @@ export interface Decision {
 export async function listDecisions(pid: string): Promise<Decision[]> {
   const files = (await listDir(rel(pid, "memory"))).filter((e) => e.type === "file" && /^d[0-9a-z]+\.json$/.test(e.name));
   const all = await Promise.all(files.map((e) => readJson<Decision>(rel(pid, "memory", e.name)).catch(() => null)));
-  return all.filter((d): d is Decision => !!d).sort((a, b) => b.created - a.created);
+  const records = all.filter((d): d is Decision => !!d).sort((a, b) => b.created - a.created);
+  // 以新版的替换关系为准。旧文件可能没来得及更新，删除新版也不能让上一版重新生效。
+  const replaced = new Map<string, string>();
+  for (const d of records) {
+    if (d.replaces && d.replaces !== d.id && !replaced.has(d.replaces)) replaced.set(d.replaces, d.id);
+  }
+  for (const d of records) {
+    const next = replaced.get(d.id);
+    if (next && d.status === "active") { d.status = "corrected"; d.replacedBy = next; }
+  }
+  return records;
 }
 
 export async function addDecision(folder: string, d: { text: string; sample?: Decision["sample"]; session: string | null; sessionTitle?: string; replaces?: string }): Promise<Decision> {
@@ -166,9 +176,10 @@ export async function addDecision(folder: string, d: { text: string; sample?: De
 /** 改一条决定：旧的标成「已更正」，另存一条新的（记着替换关系），历史不丢。 */
 export async function correctDecision(folder: string, old: Decision, text: string, sample?: Decision["sample"]): Promise<Decision> {
   const p = (await getProject(folder, true))!;
+  const path = rel(p.id, "memory", checkSub(old.id) + ".json");
   const next = await addDecision(folder, { text, sample, session: old.session, sessionTitle: old.sessionTitle, replaces: old.id });
-  await writeJson(rel(p.id, "memory", checkSub(old.id) + ".json"), { ...old, status: "corrected", replacedBy: next.id, updated: Date.now() } satisfies Decision);
-  changed();
+  // 新记录已提交。旧文件的反向链接只为兼容旧版，写失败也不要提示重试、再建一份新版。
+  await writeJson(path, { ...old, status: "corrected", replacedBy: next.id, updated: Date.now() } satisfies Decision).catch(() => {});
   return next;
 }
 
@@ -549,46 +560,56 @@ export async function contextBlock(folder: string): Promise<SentAttachment | nul
   if (!notes && !active.length && !design) return null;
   const cut: string[] = [];
   const head = `这是项目「${p.name}」（${p.folder}）的约定和已记住的决定，C2 自动附在新对话的第一条消息前。请照着做；和这次的要求冲突时以这次为准，并指出冲突。`;
-  const parts: string[] = [head];
-  if (notes) {
-    parts.push("## 项目约定\n" + (notes.length > NOTES_MAX ? notes.slice(0, NOTES_MAX) + "\n…（后面略）" : notes));
-    if (notes.length > NOTES_MAX) cut.push(`约定只带了前 ${NOTES_MAX} 字`);
-  }
-  let designText = "";
-  if (design) {
-    const css = tokensToCss(design.tokens);
-    const lines = [`## 设计规范 v${design.n}`];
-    if (css.vars.length) {
-      lines.push("在 C2 里预览的成品页面（HTML、SVG、Markdown、JSX、TSX）会自动在 :root 上注入下面这些 CSS 变量。写样式时直接用 var(--名字)，不要再另写一遍这些值：");
-      lines.push(css.vars.map((v) => `${v.name}: ${v.value}`).join("\n"));
+  // 每个段落连标题和分隔符一起计费。设计变量、决定和组件只能整条加入。
+  const parts: string[] = [];
+  let room = CONTEXT_MAX;
+  const append = (prefix: string, value: string) => {
+    if (prefix.length + value.length > room) return false;
+    parts.push(prefix, value);
+    room -= prefix.length + value.length;
+    return true;
+  };
+  const appendText = (prefix: string, value: string, label: string, cap = room) => {
+    const n = Math.min(cap, room - prefix.length);
+    if (n >= value.length) return append(prefix, value);
+    cut.push(`${label}过长，已省略部分内容`);
+    if (n < 2) return false;
+    return append(prefix, value.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, "") + "…");
+  };
+  appendText("", head, "项目路径");
+  const hasNotes = notes && appendText("\n\n## 项目约定\n", notes, "约定", NOTES_MAX);
+  const designStart = parts.length;
+  const hasDesign = design && append("\n\n## 设计规范 v", String(design.n));
+  if (design && !hasDesign) cut.push("没有空间附上设计规范");
+  if (design && hasDesign) {
+    const { vars } = tokensToCss(design.tokens);
+    let count = 0;
+    for (const v of vars) {
+      const prefix = count ? "\n" : "\n在 C2 里预览的成品页面（HTML、SVG、Markdown、JSX、TSX）会自动在 :root 上注入下面这些 CSS 变量。请直接用 var(--名字)，不要再另写一遍这些值。\n";
+      if (append(prefix, `${v.name}: ${v.value}`)) count++;
     }
-    if (design.usage.trim()) lines.push("使用说明：\n" + design.usage.trim());
-    designText = lines.join("\n\n");
+    if (count < vars.length) cut.push(`设计变量只带了 ${count}/${vars.length} 条`);
+    if (design.usage.trim()) appendText("\n使用说明：\n", design.usage.trim(), "使用说明");
   }
-  const decLines = active.map((d) => {
+  // 先给规范留好位置，正文仍按约定、决定、规范的顺序排列。
+  const designParts = parts.splice(designStart);
+  let kept = 0;
+  for (const d of active) {
     const src = d.sessionTitle ? `，来自「${d.sessionTitle}」` : "";
-    return `- ${d.text}（${day(d.created)}${src}）` + (d.sample ? `\n  样本：\n${fence(d.sample.lang, d.sample.code)}` : "");
-  });
-  const fixed = parts.join("\n\n").length + designText.length + 40;
-  let room = CONTEXT_MAX - fixed;
-  const kept: string[] = [];
-  for (const l of decLines) { if (l.length + 1 > room) break; kept.push(l); room -= l.length + 1; }
-  if (kept.length < decLines.length) cut.push(`决定只带了较新的 ${kept.length}/${decLines.length} 条`);
-  if (kept.length) parts.push(`## 已记住的决定（${kept.length} 条，新的在前）\n` + kept.join("\n"));
-  if (designText) parts.push(designText);
-  // 参考组件放最后，剩多少放多少
-  if (design?.components.length) {
-    let left = CONTEXT_MAX - parts.join("\n\n").length - 30;
-    const comps: string[] = [];
-    let dropped = 0;
+    const line = `- ${d.text}（${day(d.created)}${src}）` + (d.sample ? `\n  样本：\n${fence(d.sample.lang, d.sample.code)}` : "");
+    if (!append(kept ? "\n" : "\n\n## 已记住的决定（新的在前）\n", line)) break;
+    kept++;
+  }
+  if (kept < active.length) cut.push(`决定只带了较新的 ${kept}/${active.length} 条`);
+  parts.push(...designParts);
+  if (design && hasDesign) {
+    let count = 0;
     for (const c of design.components) {
       const t = `### ${c.title}\n${fence(c.kind === "markdown" ? "md" : c.kind, c.source)}`;
-      if (t.length > left) { dropped++; continue; }
-      comps.push(t); left -= t.length + 2;
+      if (append(count ? "\n\n" : "\n\n参考组件（照这个样子做）：\n\n", t)) count++;
     }
-    if (comps.length) parts.push("参考组件（照这个样子做）：\n\n" + comps.join("\n\n"));
-    if (dropped) cut.push(`有 ${dropped} 个参考组件太长没带`);
+    if (count < design.components.length) cut.push(`有 ${design.components.length - count} 个参考组件太长没带`);
   }
-  const range = [notes ? "约定" : "", kept.length ? `${kept.length} 条决定` : "", design ? `规范 v${design.n}` : ""].filter(Boolean).join(" · ");
-  return rawBlock({ name: `项目：${p.name}`, type: "project", path: p.folder, range, truncated: cut.join("；") || undefined, key: "project" }, parts.join("\n\n"));
+  const range = [hasNotes ? "约定" : "", kept ? `${kept} 条决定` : "", hasDesign ? `规范 v${design.n}` : ""].filter(Boolean).join(" · ");
+  return rawBlock({ name: `项目：${p.name}`, type: "project", path: p.folder, range, truncated: cut.join("；") || undefined, key: "project" }, parts.join(""));
 }

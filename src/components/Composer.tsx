@@ -316,7 +316,7 @@ export function Composer({ home }: { home?: boolean }) {
     // 重来里又换了一条：框里已经是带回来的字，还留最早那份草稿
     if (!rwOn.current) rwDraft.current = { scope: draftScopeRef.current, text };
     rwOn.current = true;
-    setRestoreFiles(false);
+    setRestoreFiles(false); setRwSnap(null); setRwInterrupted(null);
     const sp = splitMessage(s.rewind.text);
     // 换掉上一次重来带回来的，刚引用进来的留着
     const mine = (l: SentAttachment[]) => l.filter((c) => isQuote(c) && !rwCarried.current.has(c));
@@ -610,7 +610,7 @@ export function Composer({ home }: { home?: boolean }) {
   const go = async () => {
     const sentRaw = text;
     const t = sentRaw.trim();
-    if (!hasContent || sending) return;
+    if (!hasContent || sending || rwBusy) return;
     if (s.conn !== "ready") { localNote("还没连上 C2，这条没有发。连上后再按一次发送。", "warn"); return; }
     setPop(null);
     if (ups.length && holdForUploads()) return;
@@ -683,6 +683,7 @@ export function Composer({ home }: { home?: boolean }) {
       let out = t;
       if (t.startsWith("/")) { try { out = (await expandCustom(t, startFolder)) ?? t; } catch { /* 读不了命令文件就原样发 */ } }
       const curSt = useC2.getState();
+      if (curSt.prefs.active !== s.prefs.active) return;
       if (curSt.current !== startSession || folderOf(curSt) !== startFolder) {
         disarmFlight();
         curSt.localNoteFor(startSession, "发送准备期间切换了对话，已取消本次发送以免发错对话", "warn");
@@ -700,21 +701,33 @@ export function Composer({ home }: { home?: boolean }) {
       useDrafts.getState().clearSent(startDraftScope, { text: sentRaw, imgs: sentImgs });
       restoreRwDraft();
       sentUpIds.forEach(dropUpload);
-      if (useC2.getState().current === startSession) {
+      if (useC2.getState().current === startSession && useC2.getState().prefs.active === s.prefs.active) {
         setPop(null); setRestoreFiles(false); pc.reset();
       }
     } catch { disarmFlight(); /* store 已经提示 */ } finally { setSending(false); setLaunching(false); }
   };
 
+  // 预览和确认都可能跨过一次切换。用发起操作的渲染快照核对，不能等写完文件才看。
+  const sameTarget = () => {
+    const now = useC2.getState();
+    return now.current === s.current && now.prefs.active === s.prefs.active && folderOf(now) === s.where && now.rewind === s.rewind;
+  };
+  const canRestore = () => {
+    if (sameTarget()) return true;
+    localNote("重来目标已变化，未恢复文件", "warn");
+    return false;
+  };
+
   /** 按快照预览 diff 并让用户确认后执行恢复（与 chat_rewind 状态独立：失败就停在此步）。 */
   const runSnapshotRestore = async (target: SnapshotRecord, onlyFiles: boolean): Promise<boolean> => {
-    if (!s.where || !s.rewind) return false;
+    if (!s.where || !s.rewind || !canRestore()) return false;
     setRwBusy(true);
     try {
       const rwSession = s.rewind.session;
       const rwAtMs = s.rewind.atMs;
       const [rwMod, actions] = await Promise.all([loadRewind(), import("../rewind/actions")]);
       const preview = await actions.prepareSnapshotRestore(s.where, rwSession, rwAtMs, target.id);
+      if (!canRestore()) return false;
       if (preview.protectedConflicts.length > 0) {
         useC2.getState().localNoteFor(rwSession, rwMod.formatRestoreConfirmBody(preview), "err");
         return false;
@@ -725,12 +738,13 @@ export function Composer({ home }: { home?: boolean }) {
         ok: onlyFiles ? "仅恢复文件" : "恢复并重来",
         danger: true,
       });
-      if (!ok) return false;
+      if (!ok || !canRestore()) return false;
       if (!await actions.applySnapshotRestore(s.where, rwSession, preview)) {
-        setRwInterrupted(await rwMod.readInterruptedRestore(s.where).catch(() => null));
+        const journal = await rwMod.readInterruptedRestore(s.where).catch(() => null);
+        if (sameTarget()) setRwInterrupted(journal);
         return false;
       }
-      setRwInterrupted(null);
+      if (sameTarget()) setRwInterrupted(null);
       return true;
     } catch (e: any) {
       useC2.getState().localNoteFor(s.rewind?.session ?? null, `准备文件恢复失败：${e?.message || String(e)}（未重发对话）`, "err");
@@ -746,6 +760,7 @@ export function Composer({ home }: { home?: boolean }) {
     if (rwSnap && s.where) {
       return runSnapshotRestore(rwSnap.rec, false);
     }
+    if (!canRestore()) return false;
     const list = changesSince(s.rewind.session, s.rewind.atMs);
     if (!list.length) return true;
     const files = [...new Set(list.map((a) => a.path).filter(Boolean))];
@@ -755,9 +770,7 @@ export function Composer({ home }: { home?: boolean }) {
       ok: "恢复并重来",
       danger: true,
     });
-    if (!ok) return false;
-    await restoreSince(s.rewind.session, s.rewind.atMs);
-    return true;
+    return ok && canRestore() && restoreSince(s.rewind.session, s.rewind.atMs);
   };
 
   // 带文件附件的发送：不走斜杠命令和 ! 命令，附件块在前、打的字在后
@@ -833,6 +846,7 @@ export function Composer({ home }: { home?: boolean }) {
         }
       }
       const curSt = useC2.getState();
+      if (curSt.prefs.active !== s.prefs.active) return;
       if (curSt.current !== startSession || folderOf(curSt) !== startFolder) {
         curSt.localNoteFor(startSession, "发送准备期间切换了对话，已取消本次发送以免发错对话", "warn");
         return;
@@ -851,7 +865,7 @@ export function Composer({ home }: { home?: boolean }) {
         carried: sentCarried,
       });
       restoreRwDraft();
-      if (useC2.getState().current === startSession) {
+      if (useC2.getState().current === startSession && useC2.getState().prefs.active === s.prefs.active) {
         setPop(null); setRestoreFiles(false); pc.reset();
       }
     } catch { /* store 已经提示 */ } finally { setSending(false); }
@@ -985,19 +999,20 @@ export function Composer({ home }: { home?: boolean }) {
               {rwSnap ? (
                 <>
                   <label className="rwcheck" title={skipSummary || "包含命令与脚本修改的文件"}>
-                    <input type="checkbox" checked={restoreFiles} disabled={rwBusy} onChange={(e) => setRestoreFiles(e.target.checked)} />
+                    <input type="checkbox" checked={restoreFiles} disabled={rwBusy || sending} onChange={(e) => setRestoreFiles(e.target.checked)} />
                     <span>同时恢复工作区快照（含脚本改动{rwSnap.rec.skippedLarge.length ? ` · 跳过 ${rwSnap.rec.skippedLarge.length} 个大文件` : ""}{rwSnap.rec.skippedRepos?.length ? ` · 跳过 ${rwSnap.rec.skippedRepos.length} 个里面的 Git 仓库` : ""}）</span>
                   </label>
-                  <button type="button" className="act" disabled={rwBusy} onClick={() => runSnapshotRestore(rwSnap.rec, true)}>
+                  <button type="button" className="act" disabled={rwBusy || sending} onClick={() => runSnapshotRestore(rwSnap.rec, true)}>
                     {rwBusy ? "计算差异…" : "仅恢复文件"}
                   </button>
                   {rwInterrupted && (
-                    <button type="button" className="act" disabled={rwBusy} onClick={async () => {
+                    <button type="button" className="act" disabled={rwBusy || sending} onClick={async () => {
                       if (!s.where) return;
                       setRwBusy(true);
                       try {
                         const rwMod = await loadRewind();
                         const preview = await rwMod.previewRestore(s.where, rwInterrupted.targetId);
+                        if (!canRestore()) return;
                         if (preview.protectedConflicts.length > 0) {
                           localNote(rwMod.formatRestoreConfirmBody(preview), "err");
                           return;
@@ -1008,10 +1023,10 @@ export function Composer({ home }: { home?: boolean }) {
                           ok: "确认继续恢复",
                           danger: true,
                         });
-                        if (!ok) return;
+                        if (!ok || !canRestore()) return;
                         const r = await rwMod.restoreToSnapshot(s.where, rwInterrupted.targetId, { expectedCurrentTree: preview.currentTree });
                         if (r.ok) {
-                          setRwInterrupted(null);
+                          if (sameTarget()) setRwInterrupted(null);
                           localNote(`已继续完成上次中断的文件恢复（还原 ${r.restoredCount ?? 0} 个文件，清理 ${r.removedCount ?? 0} 个新增文件）`);
                         } else {
                           localNote(`继续恢复失败（${r.stage}）：${r.error || "未知错误"}`, "err");
@@ -1023,17 +1038,20 @@ export function Composer({ home }: { home?: boolean }) {
               ) : rwChanges.length > 0 && (
                 <>
                   <label className="rwcheck">
-                    <input type="checkbox" checked={restoreFiles} onChange={(e) => setRestoreFiles(e.target.checked)} />
+                    <input type="checkbox" checked={restoreFiles} disabled={rwBusy || sending} onChange={(e) => setRestoreFiles(e.target.checked)} />
                     <span>同时恢复之后的 {rwChanges.length} 处改动（{rwFiles.length} 个文件）</span>
                   </label>
-                  <button type="button" className="act" onClick={async () => {
+                  <button type="button" className="act" disabled={rwBusy || sending} onClick={async () => {
                     const ok = await ask({
                       title: "仅恢复这些文件？",
                       body: `将按倒序撤销 ${rwChanges.length} 处改动（${rwFiles.length} 个文件），不重发对话：\n${rwFiles.slice(0, 8).join("\n")}${rwFiles.length > 8 ? "\n…" : ""}`,
                       ok: "仅恢复文件",
                       danger: true,
                     });
-                    if (ok) await restoreSince(s.rewind!.session, s.rewind!.atMs);
+                    if (!ok || !canRestore()) return;
+                    setRwBusy(true);
+                    try { await restoreSince(s.rewind!.session, s.rewind!.atMs); }
+                    finally { setRwBusy(false); }
                   }}>仅恢复文件</button>
                 </>
               )}
@@ -1150,7 +1168,7 @@ export function Composer({ home }: { home?: boolean }) {
                 <button
                   type="button"
                   className={"inline-send" + (bang ? " run" : "")}
-                  disabled={!hasContent || sending || s.conn !== "ready"}
+                  disabled={!hasContent || sending || rwBusy || s.conn !== "ready"}
                   onClick={go}
                   title={bang ? "运行（Enter）" : s.running ? "排到后面（Enter）" : s.rewind?.fork ? "分叉（Enter）" : s.rewind ? "从这里重来（Enter）" : "发送（Enter）"}
                   aria-label="发送"

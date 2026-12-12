@@ -7,12 +7,12 @@ import { convCloud, folderOf, MOVE_TO_MODEL, overtimeMargin, useC2 } from "../st
 import { useUiPrefs } from "../ui-prefs";
 import { parseReviewFindings } from "../devflow";
 import type { Item } from "../timeline";
-import { codeWrap, md, mdStreamParts } from "../markdown";
+import { codeWrap } from "../markdown";
 import { Steps } from "./Steps";
 import { Arrive, SwapText, useArrive } from "./Motion";
 import { CardView } from "./Cards";
 import { ask, choose, pageZoom, tell } from "./ui";
-import { revealScan } from "../reveal";
+import { AnswerBody } from "./AnswerBody";
 import { hydrateLocalImages } from "../localpath";
 import { useLocalLinks } from "./LocalLinks";
 import { motionMs, motionReduced } from "../motion";
@@ -228,14 +228,6 @@ const UserMsg = memo(function UserMsg({
   );
 });
 
-/** 流式回答里已经写完的前置顶层 Markdown 块：只解析、高亮、消毒、挂载一次，后续吐字不再动它的 DOM。 */
-const StableMdBlock = memo(function StableMdBlock({ raw }: { raw: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => md(raw, false), [raw]);
-  useLayoutEffect(() => { hydrateLocalImages(ref.current); }, [html]);
-  return <div className="prose-blk" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
-});
-
 const AiMsg = memo(function AiMsg({
   item,
   turnUser,
@@ -255,26 +247,7 @@ const AiMsg = memo(function AiMsg({
   const canRerun = rewindable && !!session && !!turnUser && turnUser.mark !== undefined && !item.streaming;
   const canFork = rewindable && !!session && !!item.mark && !item.streaming;
   const prose = useRef<HTMLDivElement>(null);
-  const tailRef = useRef<HTMLDivElement>(null);
-  const parts = useMemo(() => (item.streaming ? mdStreamParts(item.text) : null), [item.streaming, item.text]);
-  const streamParts = parts && "tail" in parts ? parts : null;
-  const fullHtml = useMemo(() => {
-    if (parts && "plainHtml" in parts) return parts.plainHtml;
-    return parts ? "" : md(item.text, item.streaming);
-  }, [parts, item.text, item.streaming]);
-  const tailHtml = useMemo(() => (streamParts ? md(streamParts.tail, true) : ""), [streamParts]);
-  // innerHTML 刚换完、还没画：新长出来的字排进逐字淡入（分块模式下只扫描末尾活跃块，省去整段遍历和对齐）
   const revealOn = useUiPrefs((s) => s.chatReveal);
-  useLayoutEffect(() => {
-    if (streamParts) {
-      revealScan(prose.current, false);
-      revealScan(tailRef.current, item.streaming && revealOn);
-      hydrateLocalImages(tailRef.current);
-    } else {
-      revealScan(prose.current, item.streaming && revealOn);
-      hydrateLocalImages(prose.current);
-    }
-  }, [streamParts, fullHtml, tailHtml, item.streaming, revealOn]);
 
   const [checking, setChecking] = useState(false);
   const rerun = async () => {
@@ -283,7 +256,13 @@ const AiMsg = memo(function AiMsg({
     const source = { ...useC2.getState(), current: session }, folder = folderOf(source);
     const atMs = turnUser.at * 1000;
     // 检查文件要等一会儿，确认框开着时也可能被带去别的对话：不在这个对话了就不动文件、不重跑
-    const here = () => useC2.getState().current === session || (source.localNoteFor(session, "切到了别的对话，这一轮没有重跑，文件也没动。", "warn"), false);
+    const here = () => {
+      const now = useC2.getState();
+      if (now.prefs.active !== source.prefs.active) return false;
+      if (now.current === session && folderOf(now) === folder) return true;
+      source.localNoteFor(session, "切到了别的对话，这一轮没有重跑，文件也没动。", "warn");
+      return false;
+    };
     setChecking(true);
     try {
       const preview = folder && !convCloud(source) ? await (async () => {
@@ -326,14 +305,7 @@ const AiMsg = memo(function AiMsg({
 
   return (
     <div className={"m ai" + useArrive() + (item.streaming ? " streaming" : "")} data-item={item.id}>
-      {streamParts ? (
-        <div key="split" className="prose" ref={prose}>
-          {streamParts.stable.map((raw, i) => <StableMdBlock key={i} raw={raw} />)}
-          <div key={`t-${streamParts.stable.length}`} className="prose-blk" ref={tailRef} dangerouslySetInnerHTML={{ __html: tailHtml }} />
-        </div>
-      ) : (
-        <div key="full" className="prose" ref={prose} dangerouslySetInnerHTML={{ __html: fullHtml }} />
-      )}
+      <AnswerBody text={item.text} streaming={item.streaming} prose={prose} reveal={revealOn} />
       {findings.length > 0 && (
         <div className="review-card" role="region" aria-label="代码审查结果卡片">
           <div className="review-head">
