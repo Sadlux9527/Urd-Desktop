@@ -278,7 +278,7 @@ test('内存', async () => {
   // 原基准是在广播内存压力后量的，不能和自然占用比。
   note('来回切 10 轮之后的内存（不主动回收）', median(used.slice(-3)), { unit: 'MB' });
   // 后 5 轮的涨幅只记数、不设线：不主动回收时这 30 秒里 WebKit 的缓存一直在攒，
-  // 0.4.2 和现在同样涨 11%～12%，量不出泄漏。泄漏交给长跑（pnpm soak）判，见决策记录「bench 的内存只记数」
+  // 0.4.2 和现在同样涨 11%～12%，量不出泄漏。泄漏交给长跑（pnpm soak）判，见 docs/决策/0028-bench的内存只记数.md
   const late = used.slice(5), avg = (l) => l.reduce((a, b) => a + b) / l.length;
   note('后 5 轮内存涨幅（不主动回收）', (avg(late.slice(-2)) / avg(late.slice(0, 2)) - 1) * 100, { unit: '%', base: false });
 });
