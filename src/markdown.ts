@@ -188,21 +188,43 @@ export function hasRichMarkdown(text: string): boolean {
  */
 export function mdStreamParts(text: string): { stable: string[]; tail: string } | { plainHtml: string } | null {
   if (!text || text.length < 120) return null;
+  // 接着上次的切点：切点前的块已经写完，只从最后一块的开头往后解析。主区和分屏可能同时在流，各留各的
+  const base = text.includes("\r") ? undefined : cuts.find((c) => text.length > c.at && text.startsWith(c.head));
+  const from = base?.at ?? 0;
   let tokens: ReturnType<typeof marked.lexer>;
   try {
-    tokens = marked.lexer(text);
+    tokens = marked.lexer(from ? text.slice(from) : text);
   } catch {
     return { plainHtml: plainMd(text) };
   }
   if (tokens.links && Object.keys(tokens.links).length > 0) return null;
-  const blocks: string[] = [];
+  const blocks = base ? [...base.stable] : [];
   for (const tok of tokens) {
     if (tok.type === "space") continue;
     if (tok.raw) blocks.push(tok.raw);
   }
   if (blocks.length <= 1) return null;
-  return { stable: blocks.slice(0, -1), tail: blocks[blocks.length - 1] };
+  const stable = blocks.slice(0, -1), tail = blocks[blocks.length - 1];
+  rememberCut(text, from, stable, tail);
+  return { stable, tail };
 }
+
+/** 最近几段流式回答的切点：head 是最后一块之前的原文，stable 是那之前已写完的块 */
+const cuts: { head: string; at: number; stable: string[] }[] = [];
+/**
+ * 最后一块在原文里的起点能对上才记：后面只剩空白，且不早于这次解析的起点。
+ * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记，下次从头解析。
+ */
+function rememberCut(text: string, from: number, stable: string[], tail: string) {
+  const at = text.lastIndexOf(tail);
+  if (at < from || at === 0 || text.slice(at + tail.length).trim()) return;
+  // 同一段回答以前的切点都是这次的前缀，换成新的
+  for (let i = cuts.length - 1; i >= 0; i--) if (text.startsWith(cuts[i].head)) cuts.splice(i, 1);
+  cuts.unshift({ head: text.slice(0, at), at, stable });
+  cuts.length = Math.min(cuts.length, 4);
+}
+/** 测试用：忘掉所有切点，下一次从头解析 */
+export function forgetStreamCuts() { cuts.length = 0; }
 
 // 网页链接都在系统浏览器里开；本机链接（local-link，没有 href）由点击委托处理
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
