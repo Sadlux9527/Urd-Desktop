@@ -40,7 +40,7 @@ export interface Prefs {
   filesPlace: "pc" | "cloud" | "";
   /** 导出账号数据时带上云端的工作文件（原版 prefs.exportWork） */
   exportWork: boolean;
-  /** macOS 上允许 Claude 操作鼠标和键盘 */
+  /** 允许 Claude 操作鼠标和键盘（macOS、Windows；没关过就是开，跟官方 prefs.desktop !== false） */
   desktop: boolean;
   /** 当前账号在 Cloud 服务器上的成员 id（原版记的），本机对话按它分文件夹 */
   me: string;

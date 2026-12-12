@@ -3,14 +3,17 @@ import { expect } from "vitest";
 import { PRIVACY_VERSION } from "../../src/core/privacy-text";
 
 // 开关存在核心设置里，进程级的开关在核心那边默认是关的：每次启动都要推一次。
-// initCore 一个文件只能跑一次，macOS 和 Windows 各用一个测试文件。
-export async function bootWithDesktopOn(platform: string) {
+// 没存过就是开（跟官方 0.1.59：没关过就开），存了 false 才是关。
+// initCore 一个文件只能跑一次，每种情况各用一个测试文件。
+export async function bootWithDesktop(platform: string, stored: boolean | undefined) {
   const was = Object.getOwnPropertyDescriptor(navigator, "platform");
   Object.defineProperty(navigator, "platform", { configurable: true, value: platform });
   const pushed: unknown[] = [];
   fake.on.core_prefs = ({ patch }) => {
     if (patch) fake.prefs = { ...fake.prefs, ...patch };
-    return { ...fake.prefs, privacy: PRIVACY_VERSION, desktop: true };
+    const prefs: Record<string, unknown> = { ...fake.prefs, privacy: PRIVACY_VERSION };
+    if (stored === undefined) delete prefs.desktop; else prefs.desktop = stored;
+    return prefs;
   };
   fake.on.is_running = () => false;
   fake.on.start = () => {};
@@ -26,4 +29,3 @@ export async function bootWithDesktopOn(platform: string) {
     if (was) Object.defineProperty(navigator, "platform", was); else delete (navigator as { platform?: string }).platform;
   }
 }
-

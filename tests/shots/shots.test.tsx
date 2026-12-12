@@ -263,6 +263,7 @@ const desktopAsk = async () => {
 shots["desktop-ask"] = desktopAsk;
 shots["desktop-ask-narrow"] = async () => { await page.viewport(560, 820); await desktopAsk(); };
 shots["desktop-set"] = async () => { settings("general")(); await expect.element(page.getByRole("switch", { name: "让 Claude 使用鼠标和键盘" })).toBeVisible(); };
+shots["desktop-set-win"] = async () => { Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" }); await shots["desktop-set"](); };
 shots["desktop-set-narrow"] = async () => { await page.viewport(560, 820); await shots["desktop-set"](); };
 /** 有本机对话在跑时关窗口：退出前问一句 */
 shots["exit-confirm"] = async () => { await talking(); await emit("urd-exit-requested", "close"); await expect.element(page.getByRole("dialog", { name: "退出 Urd？" })).toBeVisible(); };
@@ -409,6 +410,7 @@ shots["fork-note"] = async () => {
 const only = new RegExp(import.meta.env.SHOTS_ONLY || ".");
 
 test("拍图", { timeout: 300_000 }, async () => {
+  const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
   const initConns = [...fake.prefs.connections];
   const initAccounts = initConns.map((c: any) => ({ id: c.id, name: c.name }));
   fake.prefs = { ...fake.prefs, folders: [F, G] };
@@ -430,6 +432,7 @@ test("拍图", { timeout: 300_000 }, async () => {
     for (const [name, go] of Object.entries(shots)) {
       if (!only.test(`${mode}-${name}`)) continue;
       await page.viewport(1280, 820);
+      if (platform) Object.defineProperty(navigator, "platform", platform); else delete (navigator as { platform?: string }).platform; // desktop-set-win 盖上的要拿掉
       st().setPanelWidth(400);
       fake.on.native = native;
       closeAllPopovers();

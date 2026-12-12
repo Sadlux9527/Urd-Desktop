@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { bootWithDesktopOn } from "./core-boot-desktop";
+import { bootWithDesktop } from "./core-boot-desktop";
 
-test("Windows 上存着的开关是开的，启动时也推关", async () => {
-  expect(await bootWithDesktopOn("Win32")).toEqual({ on: false });
+// 官方 0.1.59 起 Windows 也能用鼠标键盘（SendInput），Urd 跟上：Windows 上存着开就推开
+test("Windows 上存着的开关是开的，启动时推开", async () => {
+  expect(await bootWithDesktop("Win32", true)).toEqual({ on: true });
 });

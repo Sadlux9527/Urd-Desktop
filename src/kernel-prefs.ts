@@ -26,5 +26,5 @@ export const officialPrefs = (p: any): Pick<Prefs, PrefKey> => ({
   askFirst: !!p.askFirst,
   filesPlace: p.filesPlace === "cloud" ? "cloud" : p.filesPlace === "pc" ? "pc" : "",
   exportWork: !!p.exportWork,
-  desktop: !!p.desktop,
+  desktop: p.desktop !== false,
 });

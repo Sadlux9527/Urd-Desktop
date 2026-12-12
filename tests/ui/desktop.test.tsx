@@ -6,7 +6,6 @@ import { useC2 } from "../../src/store";
 import { desktopText } from "../../src/desktop-text";
 import { toolKind, toolLine } from "../../src/step-display";
 import { GeneralTab } from "../../src/components/settings/GeneralTab";
-import { SETTINGS_INDEX } from "../../src/settings-index";
 import { isMac } from "../../src/paths";
 import { officialPrefs } from "../../src/kernel-prefs";
 import { Steps } from "../../src/components/Steps";
@@ -147,15 +146,16 @@ test("在设置里关闭开关或连接停下时提示条立即收起", async ()
   await expect.element(page.getByRole("button", { name: "停止并关闭" })).not.toBeInTheDocument();
 });
 
-test("开关只在 macOS 设置页出现，变更写入偏好并发送核心命令", async () => {
+test("macOS 设置页有开关，说明写 macOS 的授权；变更写入偏好并发送核心命令", async () => {
   const commands: Record<string, unknown>[] = [];
   fake.on.set_desktop = (args) => { commands.push(args); return null; };
   setPlatform("MacIntel");
   expect(isMac()).toBe(true);
-  expect(SETTINGS_INDEX.find((item) => item.title === "让 Claude 使用鼠标和键盘")?.macOnly).toBe(true);
   await show(<div><GeneralTab /></div>);
   const toggle = page.getByRole("switch", { name: "让 Claude 使用鼠标和键盘" });
   await expect.element(toggle).toBeVisible();
+  await expect.element(page.getByText(/辅助功能/)).toBeVisible();
+  await expect.element(page.getByText(/以管理员身份运行/)).not.toBeInTheDocument();
   await toggle.click();
   await expect.poll(() => commands).toEqual([{ on: true }]);
   expect(fake.prefs.desktop).toBe(true);
@@ -165,14 +165,24 @@ test("开关只在 macOS 设置页出现，变更写入偏好并发送核心命�
   expect(fake.prefs.desktop).toBe(false);
 });
 
-test("Windows 不显示鼠标键盘开关", async () => {
+// 官方 0.1.59 起 Windows 也能用鼠标键盘：原来这条断言 Windows 没有开关，需求变了
+test("Windows 设置页也有开关，说明写 Windows 够不着的地方", async () => {
+  const commands: Record<string, unknown>[] = [];
+  fake.on.set_desktop = (args) => { commands.push(args); return null; };
   setPlatform("Win32");
-  expect(isMac()).toBe(false);
   await show(<div><GeneralTab /></div>);
-  await expect.element(page.getByRole("switch", { name: "让 Claude 使用鼠标和键盘" })).not.toBeInTheDocument();
+  const toggle = page.getByRole("switch", { name: "让 Claude 使用鼠标和键盘" });
+  await expect.element(toggle).toBeVisible();
+  await expect.element(page.getByText(/以管理员身份运行/)).toBeVisible();
+  await expect.element(page.getByText(/辅助功能/)).not.toBeInTheDocument();
+  await toggle.click();
+  await expect.poll(() => commands).toEqual([{ on: true }]);
+  expect(fake.prefs.desktop).toBe(true);
 });
 
-test("从官方设置载入桌面开关", () => {
+// 默认开：没存过就是开，只有存了 false 才是关（跟官方 0.1.59 的 prefs.desktop !== false）
+test("从官方设置载入桌面开关：没存过是开，关过才是关", () => {
   expect(officialPrefs({ desktop: true }).desktop).toBe(true);
-  expect(officialPrefs({}).desktop).toBe(false);
+  expect(officialPrefs({}).desktop).toBe(true);
+  expect(officialPrefs({ desktop: false }).desktop).toBe(false);
 });

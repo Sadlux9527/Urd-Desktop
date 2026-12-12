@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { SearchPalette } from "../../src/components/SearchPalette";
 import { SettingsModal } from "../../src/components/Settings";
 import { loadAttentionPrefs, saveAttentionPrefs } from "../../src/attention";
-import { isMac } from "../../src/paths";
+import { hasDesktop } from "../../src/paths";
 import { SETTINGS_INDEX } from "../../src/settings-index";
 import { useC2 } from "../../src/store";
 
@@ -142,6 +142,20 @@ test("搜索发出去了服务器一直不回：到时间不再等，说没有�
   } finally { vi.useRealTimers(); }
 });
 
+test("Windows 上 ⌘K 也搜得到鼠标键盘开关，点了滚到那一项", async ({ onTestFinished }) => {
+  const was = Object.getOwnPropertyDescriptor(navigator, "platform");
+  Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
+  onTestFinished(() => { if (was) Object.defineProperty(navigator, "platform", was); else delete (navigator as { platform?: string }).platform; });
+  hide();
+  await show(<><SearchPalette /><SettingsModal /></>);
+  await userEvent.fill(input, "鼠标");
+  const item = page.getByRole("option", { name: /让 Claude 使用鼠标和键盘/ });
+  await expect.element(item).toBeVisible();
+  await userEvent.click(item);
+  const dlg = page.getByRole("dialog", { name: "设置中心" });
+  await expect.element(dlg.getByRole("switch", { name: "让 Claude 使用鼠标和键盘" })).toBeInViewport();
+});
+
 test("⌘K 搜索设置项（支持别名），选中后打开对应设置页并切到对应子页且滚到可见", async () => {
   hide();
   await show(<><SearchPalette /><SettingsModal /></>);
@@ -186,7 +200,7 @@ test("设置搜索清单防过期：清单里每一项打开对应设置页都�
   const dlg = page.getByRole("dialog", { name: "设置中心" });
   const main = dlg.element().querySelector(".set-main")!;
 
-  for (const item of SETTINGS_INDEX.filter((it) => !it.macOnly || isMac())) {
+  for (const item of SETTINGS_INDEX.filter((it) => !it.desktopOnly || hasDesktop())) {
     useC2.getState().openSettings(item.tab, item.page ? undefined : { title: item.title, sub: item.sub, fallback: item.fallback });
     await expect.element(dlg.getByRole("heading", { level: 2, name: item.tabLabel, exact: true })).toBeVisible();
     // 整页的结果只开页；指到某一项的要真的滚到那一项并标出来，光是页面上有这几个字不算

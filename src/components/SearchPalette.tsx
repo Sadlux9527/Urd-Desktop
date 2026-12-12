@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { isCoreMode, isShell } from "../bridge";
 import { customCommands, type Custom } from "../cli";
 import { fuzzy } from "../fuzzy";
-import { baseName, isMac, keys } from "../paths";
+import { baseName, hasDesktop, keys } from "../paths";
 import { SETTINGS_INDEX } from "../settings-index";
 import { cloudOn, folderOf, useC2, type SearchTab } from "../store";
 import { useUiPrefs } from "../ui-prefs";
@@ -174,7 +174,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
 
     if ((s.tab === "all" || s.tab === "actions") && kw) {
       const visibleSettings = SETTINGS_INDEX.filter((it) =>
-        (!it.cloudOnly || s.cloud) && (!it.coreOnly || isCoreMode) && (!it.shellOnly || isShell) && (!it.macOnly || isMac())
+        (!it.cloudOnly || s.cloud) && (!it.coreOnly || isCoreMode) && (!it.shellOnly || isShell) && (!it.desktopOnly || hasDesktop())
       );
       for (const it of fuzzy(kw, visibleSettings, (x) => x.title, (x) => `${x.aliases.join(" ")} ${x.tabLabel}`)) {
         out.push({

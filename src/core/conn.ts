@@ -11,7 +11,7 @@ import { importFromOfficial, officialInfo, openOfficial, quitOfficial } from "./
 import { altOf, isCardKey, parseKey } from "./invite";
 import { PRIVACY_VERSION } from "./privacy-text";
 import { readCorePrefs, writeCorePrefs } from "./transport";
-import { isMac } from "../paths";
+import { hasDesktop } from "../paths";
 
 /** 内置核心只有主窗口能管连接 */
 export const ownsCore = isCoreMode && isEmbedded;
@@ -89,7 +89,7 @@ async function pushLocal(background = false) {
   const p = prefs();
   await invoke("set_keep_running", { on: !!p.keepRunning });
   await invoke("set_hooks", { on: !!p.hooks });
-  await invoke("set_desktop", { on: isMac() && !!p.desktop });
+  await invoke("set_desktop", { on: hasDesktop() && p.desktop !== false });
   await loadOwnMcp().catch((e) => { void tell({ title: "MCP 设置未载入", body: msg(e) }); });
   const list = coreMcp();
   await prepareMcp(list).catch((e) => console.warn("[core] MCP 脚本", e));

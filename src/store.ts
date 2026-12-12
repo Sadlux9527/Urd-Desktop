@@ -746,7 +746,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     items: [], todos: [], context: 0, compactedFrom: null, stats: emptyStats(), hasMore: false, historyError: "",
     prefs: {
       folders: [], lastFolder: "", model: "", effort: "", name: "", accounts: [], active: "", snippets: [], editor: "vscode",
-      consent: "skip", denyAsk: false, writesInFolder: false, net: true, hooks: false, keepRunning: false, mcp: [], askFirst: false, filesPlace: "", exportWork: false, desktop: false, me: "",
+      consent: "skip", denyAsk: false, writesInFolder: false, net: true, hooks: false, keepRunning: false, mcp: [], askFirst: false, filesPlace: "", exportWork: false, desktop: true, me: "",
     },
     model: "", effort: "", folder: "", newPlace: "computer",
     filter: "",

@@ -20,7 +20,8 @@ export interface SettingIndexItem {
   coreOnly?: boolean;
   /** 仅在桌面壳下显示 */
   shellOnly?: boolean;
-  macOnly?: boolean;
+  /** 仅在核心能用鼠标键盘的平台（macOS、Windows）显示 */
+  desktopOnly?: boolean;
   /** 整页的结果：只打开那一页，页里没有同名的一项可指 */
   page?: boolean;
   /** 本项被条件隐藏时，滚动定位退回到的标题（如天鹅隐藏时的「天鹅」区块） */
@@ -32,7 +33,7 @@ export const SETTINGS_INDEX: SettingIndexItem[] = [
   { title: "执行前确认方式", aliases: ["权限", "权限确认", "自动同意", "跳过确认", "全确认", "安全", "consent"], tab: "general", tabLabel: "通用与权限" },
   { title: "写文件仅限项目文件夹", aliases: ["权限", "目录限制", "安全"], tab: "general", tabLabel: "通用与权限" },
   { title: "允许本机工具访问网络", aliases: ["联网", "网络权限", "本机联网"], tab: "general", tabLabel: "通用与权限" },
-  { title: "让 Claude 使用鼠标和键盘", aliases: ["桌面控制", "鼠标", "键盘"], tab: "general", tabLabel: "通用与权限", macOnly: true },
+  { title: "让 Claude 使用鼠标和键盘", aliases: ["桌面控制", "鼠标", "键盘"], tab: "general", tabLabel: "通用与权限", desktopOnly: true },
   { title: "思考过程显示", aliases: ["思考", "思维链", "折叠思考", "逐步", "连续", "thinking"], tab: "general", tabLabel: "通用与权限" },
   { title: "消息导航位置", aliases: ["轮次刻度", "导航", "目录"], tab: "general", tabLabel: "通用与权限" },
   { title: "默认外部编辑器", aliases: ["编辑器", "VS Code", "Cursor", "Zed", "Windsurf", "IDEA", "editor"], tab: "general", tabLabel: "通用与权限" },
