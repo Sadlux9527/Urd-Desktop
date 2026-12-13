@@ -46,6 +46,9 @@ async function openCloud(id: string) {
   state().open(id);
   await history(id, seal([user("跑一下")]));
   await show(<RightPanel />);
+  // 预览页是懒加载的：先等它挂上，reply() 的等待只算挂上之后 200ms 的首次查找。
+  // 两段挤在一个默认等待里，慢机器上第一条用例要先加载 Preview 整棵模块，会超时
+  await expect.element(address).toBeVisible();
 }
 
 test("在跑的端口自动出现，点一下就转发并预览", async () => {
