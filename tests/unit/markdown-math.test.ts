@@ -39,3 +39,16 @@ test.each([
   const before = (source: string) => [...render(source).querySelectorAll("p")].map((p) => p.textContent).slice(0, 2);
   expect(before(head + tail)).toEqual(before(head + "后文"));
 });
+
+// 没合上的 $$ 不截段落：截开以后公式又认不出来，Marked 会从 $$ 那行重新开始，把它和下面的 === 认成标题
+test.each(["#a\n$$oops\n===", "a\n    b\n$$oops\n==="])("没合上的公式标记留在段落里：%j", (source) => {
+  const root = render(source);
+  expect(root.querySelector("h1, h2")).toBeNull();
+  expect(root.querySelector("p")?.textContent).toContain("$$oops");
+});
+
+test("段落里先有没合上的 $$，后面独占一行的公式照样是块级公式", () => {
+  const root = render("#a\n$$oops\nb\n$$x^2$$");
+  expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
+  expect(root.querySelector("p")?.textContent).toContain("$$oops");
+});

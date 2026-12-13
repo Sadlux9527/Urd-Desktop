@@ -88,7 +88,7 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
     "$$", "$$x$$", "\\[", "\\]", "x = 1", fence, "~~~", "    缩进", "  续行", "| a | b |", "|---|---|", "===", "---", "<div>", "</div>",
     "<!--", "-->", "[1]: https://e.com", "[甲][1]", "普通的一句话", "", "", "", "", "",
     // 几行连在一起才会出事的组合
-    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ",
+    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ", "    \u00a0", "a\n[x\n|-|\nx]: u\n",
     "1. 一\n\n2. 二", "- 项\n\n  续段", "$$\nx\n\ny\n$$", "\\[\na\n\nb\n\\]", "> 引用\n续行", "段落\n===", "| a |\n|---|\n| 1 |", "- a\n**粗**"];
   // 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼
   const docs = new Set<string>();
@@ -114,7 +114,7 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
 test("随机拼出来的 1000 对回答：后一段和前一段共用开头几行，接着前一段的切点解析也和从头解析一样", () => {
   const bits = ["- 项", "1. 一", "2", "*", "#", "#tag", "**粗**", "> 引用", "$$", "$$x$$", "\\[", "\\]", "x = 1", fence,
     "    代码", "  续行", "\t", " ", "| a | b |", "|---|---|", "===", "---", "<!--", "-->", "[x", "y]: https://e.com", "[甲][x y]",
-    "</span", "<span", ">", "\u00a0", "# h",
+    "</span", "<span", ">", "\u00a0", "# h", "    \u00a0", "a\n[x\n|-|\nx]: u\n",
     "普通的一句话", "", "", "", ""];
   const rand = lcg(5);
   const doc = (head: string[]) => { const l = [...head]; while (l.length < 14) l.push(bits[rand(bits.length)]); return l; };
@@ -169,7 +169,16 @@ test("另一段回答只和上一段共用开头几行：不沿用那段的切�
   // 缩进代码隔着空行还能接着写
   const code = LONG + "\n\n    code\n\n";
   mdStreamParts(code + "z");
-  expect(mdStreamParts(code + "    more")).toEqual(fresh(code + "    more"));
+  expect(mdStreamParts(code + "    more")).toEqual(fresh(code + "    more"));  // 链接定义并进上一段，连后面的空行一起吃掉：后文还能接进这一段
+  const merged = LONG + "\n\na\n[x\n|-|\nx]: u\n\n";
+  for (const [a, b] of [[merged + "[y", merged + "[y]: v"], [merged + "z", merged + "    x"], [merged + "z", merged + "[y]: v"]]) {
+    mdStreamParts(a);
+    expect(mdStreamParts(b), JSON.stringify(b.slice(LONG.length))).toEqual(fresh(b));
+  }
+  // 四个空格加一个不换行空格是一段缩进代码，不是空行
+  const nbsp = LONG + "\n\n# h\n    \u00a0\n\n";
+  mdStreamParts(nbsp + "z");
+  expect(mdStreamParts(nbsp + "    x")).toEqual(fresh(nbsp + "    x"));
 });
 
 test("样例都够长：引用定义出现前能拆块，出现后整段渲染", () => {

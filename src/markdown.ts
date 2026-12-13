@@ -44,28 +44,40 @@ function hydrateMath(html: string): string {
 }
 
 const GFM_PARAGRAPH = Lexer.rules.block.gfm.paragraph;
+/** 块公式：$$ 换行 … 换行 $$、$$…$$ 一行、\[ … \]，后面只能跟空白到行尾。sticky：只从 at 处量（at 在行首） */
+const MATH_BLOCK = [
+  / {0,3}\$\$[ \t]*\n([\s\S]+?)\n\$\$(?:[ \t]*(?:\n|$))/y,
+  / {0,3}\$\$([^\n]+?)\$\$(?:[ \t]*(?:\n|$))/y,
+  / {0,3}\\\[([\s\S]+?)\\\](?:[ \t]*(?:\n|$))/y,
+];
+function matchMathBlock(src: string, at: number) {
+  for (const re of MATH_BLOCK) {
+    re.lastIndex = at;
+    const m = re.exec(src);
+    if (m) return m;
+  }
+  return null;
+}
 const mathBlockExt = {
   name: "mathBlock",
   level: "block" as const,
   start(src: string) {
     // Marked 传的是 src.slice(1)。段落里的块只从真实换行后开始。
-    const next = /\n(?= {0,3}(?:\$\$|\\\[))/.exec(src);
-    if (!next) return undefined;
     // 只截走得到公式那一行的段落。这一段自己先停了（空行、标题、表格……）还去截的话，
     // Marked 会当它被截断，把下一段并进来，后文有没有公式就改了前面的排法。
     // 用 Marked 自己的 GFM 段落规则量；第一个字被切掉了，补一个占位
     const para = GFM_PARAGRAPH.exec("x" + src);
-    if (para && para[0].length <= next.index + 1) return undefined;
-    return next.index + 1;
+    const open = /\n(?= {0,3}(?:\$\$|\\\[))/g;
+    for (let next; (next = open.exec(src)); ) {
+      if (para && para[0].length <= next.index + 1) return undefined;
+      // 没合上的 $$ 不截：截开后公式认不出，Marked 会从那一行重新认，$$oops 加下一行 === 就成了标题
+      if (matchMathBlock(src, next.index + 1)) return next.index + 1;
+    }
+    return undefined;
   },
   tokenizer(src: string) {
-    const m1 = /^ {0,3}\$\$[ \t]*\n([\s\S]+?)\n\$\$(?:[ \t]*(?:\n|$))/.exec(src);
-    if (m1) return { type: "mathBlock", raw: m1[0], tex: m1[1] };
-    const m2 = /^ {0,3}\$\$([^\n]+?)\$\$(?:[ \t]*(?:\n|$))/.exec(src);
-    if (m2) return { type: "mathBlock", raw: m2[0], tex: m2[1] };
-    const m3 = /^ {0,3}\\\[([\s\S]+?)\\\](?:[ \t]*(?:\n|$))/.exec(src);
-    if (m3) return { type: "mathBlock", raw: m3[0], tex: m3[1] };
-    return undefined;
+    const m = matchMathBlock(src, 0);
+    return m ? { type: "mathBlock", raw: m[0], tex: m[1] } : undefined;
   },
   renderer(tok: { tex?: string }) {
     return mathPlaceholder(true, tok.tex || "") + "\n";
@@ -211,7 +223,7 @@ export function mdStreamParts(text: string): { stable: string[]; tail: string } 
   const blocks = [...(base?.stable ?? []), ...fresh.map((tok) => tok.raw)];
   if (blocks.length <= 1) return null;
   const stable = blocks.slice(0, -1), tail = blocks[blocks.length - 1];
-  rememberCut(text, from, stable, fresh);
+  rememberCut(text, from, stable, tokens);
   return { stable, tail };
 }
 
@@ -228,29 +240,40 @@ const DEF_OPEN = /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/;
  * 写完的块里还有能跨空行长大的东西：没合上的公式（任何一行以 $$ 或 \[ 开头）、没写完的链接定义、
  * 以 < 开头却还不是 HTML 块的（标签的 > 和属性都能隔着空行才来）。合上的公式、围栏代码、HTML 块不算
  */
-const mayGrow = (tok: { type: string; raw: string; codeBlockStyle?: string }) =>
+const mayGrow = (tok: Block) =>
   tok.type !== "mathBlock" && tok.type !== "html" && !(tok.type === "code" && tok.codeBlockStyle !== "indented") &&
   (MATH_OPEN_LINE.test(tok.raw) || DEF_OPEN.test(tok.raw) || /^ {0,3}</.test(tok.raw));
-/** 隔着空行还能接上的块：列表接后面的项，缩进代码接后面的缩进行 */
-const mayContinue = (tok: { type: string; codeBlockStyle?: string }) => tok.type === "list" || (tok.type === "code" && tok.codeBlockStyle === "indented");
+type Block = { type: string; raw: string; codeBlockStyle?: string };
+/** 后面隔着一个单独的空行块（space）就接不上了的块。段落、表格停在空行处，空行自成一块 */
+const SHUT_BY_SPACE = new Set(["paragraph", "table", "code", "mathBlock"]);
+/** 自己把后面的空行吃进 raw 的块：标题、分隔线、公式；围栏代码后面只空一行时空行也并进它 */
+const SHUT_WITH_BLANK = new Set(["heading", "hr", "code", "mathBlock"]);
 /**
- * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用：
- * - 最后一块前面隔着空行（空的或只有空格；只有制表符的一行 Marked 还算在段落里）。不隔空行时，后面的字能让它并进前一块（懒续行、Setext 标题、# 变普通字、* 变粗体）。
- * - 前一块隔着空行接不上（mayContinue）：列表会接上后面的编号或列表项，缩进代码会接上后面的缩进行。
+ * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用。
+ * 规则是白名单，只看紧挨着最后一块的那一块（prev），不跳过任何块：
+ * - prev 和最后一块之间有单独的空行块，prev 是段落、表格、围栏代码或公式；
+ *   或者 prev 是标题、分隔线、围栏代码、公式，原文里它后面有空行。
+ *   单独的空行块挡住了 Marked 往上一块里并东西（链接定义、缩进代码、被截断的段落都只并进紧挨着的段落），
+ *   段落把链接定义并进来时会连空行一起吃掉，那时就没有空行块，不切。
+ * - 列表、缩进代码、引用、HTML 不在白名单：隔着空行还能接上后面的项、缩进行、懒续行。
+ *   只有空白的块（比如一行不换行空格，列表把它当空行）也不切。
  * - 已写完的块里没有还能跨空行长大的东西（mayGrow）：没合上的公式、没写完的链接定义、没写完的 HTML 标签。
- * 最后一块还得能在原文里对上：后面只剩空白，且在这次解析的起点之后。
- * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记。
+ * 最后一块还得能在原文里对上：后面只剩空白，在这次解析的起点之后，前面是空行。
  * 不记新切点时，旧切点照样有效。
  */
-function rememberCut(text: string, from: number, stable: string[], fresh: { type: string; raw: string; codeBlockStyle?: string }[]) {
-  // 只有空白的块（比如一行不换行空格）跳过不算：列表按 JS 的 trim() 认空行，隔着它照样接得上
-  const prev = fresh.slice(0, -1).filter((tok) => tok.raw.trim()).at(-1);
-  if (!prev || mayContinue(prev)) return;
-  if (fresh.slice(0, -1).some(mayGrow)) return;
-  const tail = fresh[fresh.length - 1].raw, at = text.lastIndexOf(tail);
+function rememberCut(text: string, from: number, stable: string[], all: Block[]) {
+  const blocks = all.filter((tok) => tok.raw);
+  let i = blocks.length - 1;
+  while (i >= 0 && blocks[i].type === "space") i--;
+  const spaced = blocks[i - 1]?.type === "space";
+  const prev = blocks[spaced ? i - 2 : i - 1];
+  if (!prev || !prev.raw.trim() || (prev.type === "code" && prev.codeBlockStyle === "indented")) return;
+  if (!(spaced ? SHUT_BY_SPACE : SHUT_WITH_BLANK).has(prev.type)) return;
+  if (blocks.slice(0, i).some(mayGrow)) return;
+  const tail = blocks[i].raw, at = text.lastIndexOf(tail);
   if (at <= from || text.slice(at + tail.length).trim() || !/\n *\n$/.test(text.slice(0, at))) return;
   // 同一段回答以前的切点都是这次的前缀，换成新的
-  for (let i = cuts.length - 1; i >= 0; i--) if (text.startsWith(cuts[i].head)) cuts.splice(i, 1);
+  for (let j = cuts.length - 1; j >= 0; j--) if (text.startsWith(cuts[j].head)) cuts.splice(j, 1);
   cuts.unshift({ head: text.slice(0, at), at, stable });
   cuts.length = Math.min(cuts.length, 4);
 }
