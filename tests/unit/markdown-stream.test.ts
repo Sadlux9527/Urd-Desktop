@@ -14,12 +14,12 @@ const samples: Record<string, string> = {
     "> 引用一行", "懒惰续行", "", "$$", "x = \\frac{1}{2}", "$$", "", "---", "", "最后一段，写到一半",
   ].join("\n"),
   嵌套列表: [
-    "开头的段落写得长一点，免得整段不到一百二十个字就不拆块了。这里再多写几个字凑够长度，看看后面怎么拆。", "",
+    LONG, "", "开头的段落写得长一点，免得整段不到一百二十个字就不拆块了。这里再多写几个字凑够长度，看看后面怎么拆。", "",
     "- 外层一", "", "  外层一的第二段", "", "  - 内层甲", "  - 内层乙", "", "- 外层二", "", "    缩进代码还是列表续行", "",
     "后面的段落", "", "    真正的缩进代码", "    第二行", "", "结尾",
   ].join("\n"),
   标题和HTML: [
-    "Setext 标题", "===", "", "段落一，下面接着一行横线会变成二级标题", "---", "", "<div>", "html 块", "</div>", "",
+    LONG, "", "Setext 标题", "===", "", "段落一，下面接着一行横线会变成二级标题", "---", "", "<div>", "html 块", "</div>", "",
     "段落里有 $$x$$ 和 \\(y\\)，还有 \\[z\\]。", "", "文字", "$$", "a^2", "$$", "接着文字", "", "~~~", `${fence}`, "里面的反引号", "~~~", "", "完",
   ].join("\n"),
   引用定义: [
@@ -31,7 +31,7 @@ const samples: Record<string, string> = {
     "| a | b |", "|---|---|", "| 1 | 2 |", "紧跟的一行", "", "## 小节", "内容", "", "* 星号列表", "* 第二项", "", "结束语。",
   ].join("\n"),
   长代码: [
-    "下面是一段很长的代码，里面有空行，也有看起来像 Markdown 的东西，围栏没关之前都算同一块，关上以后才拆开。", "",
+    LONG, "", "下面是一段很长的代码，里面有空行，也有看起来像 Markdown 的东西，围栏没关之前都算同一块，关上以后才拆开。", "",
     `${fence}md`, "# 不是标题", "", "- 不是列表", "", "| 不 | 是 |", "|---|---|", "", fence, "", "围栏关上了。", "",
     "~~~~", "长围栏", "~~~", "还没关", "~~~~", "", "收尾。",
   ].join("\n"),
@@ -42,6 +42,11 @@ const samples: Record<string, string> = {
   无序列表空行后续项: [LONG, "", "- 一", "", "- 二", "", "  二的续段", "", "后文"].join("\n"),
   // $$ 没合上时是普通段落，合上以后跨空行并成一个公式
   公式跨空行: [LONG, "", "$$", "x", "", "y", "$$", "", "后文", "", "\\[", "a", "", "b", "\\]", "", "完"].join("\n"),
+  // 链接定义的标签能跨空行，后面补上 ]: 地址 才成定义
+  链接定义跨空行: [LONG, "", "[甲][x y]", "", "[x", "", "y]: https://e.com", "", "后文"].join("\n"),
+  定义标题跨空行: [LONG, "", "[乙][z]", "", "[z]: https://e.com \"标题", "", "第二行\"", "", "后文"].join("\n"),
+  // 只有制表符的一行不算空行，段落接着往下；下一行的 $$ 截在段落里
+  制表符行接公式: [LONG, "", "a", "\t", "$$", "x", "$$", "", "后文"].join("\n"),
   // 同样的段落反复出现：最后一块的字在前文里也有，切点不能认到前面那一处
   重复段落: Array.from({ length: 4 }, () => ["同一句话写了好几遍。", "", "- 一", "- 二", "", "文字", "$$", "a^2", "$$", "", "同一句话写了好几遍。", ""].join("\n")).join("\n"),
 };
@@ -74,6 +79,7 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
     "$$", "$$x$$", "\\[", "\\]", "x = 1", fence, "~~~", "    缩进", "  续行", "| a | b |", "|---|---|", "===", "---", "<div>", "</div>",
     "<!--", "-->", "[1]: https://e.com", "[甲][1]", "普通的一句话", "", "", "", "", "",
     // 几行连在一起才会出事的组合
+    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码",
     "1. 一\n\n2. 二", "- 项\n\n  续段", "$$\nx\n\ny\n$$", "\\[\na\n\nb\n\\]", "> 引用\n续行", "段落\n===", "| a |\n|---|\n| 1 |", "- a\n**粗**"];
   // 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼
   for (const start of [7, 1, 2, 99]) {
@@ -91,6 +97,24 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
       forgetStreamCuts();
       ends.forEach((n, i) => expect(mdStreamParts(text.slice(0, n)), `种子 ${start} 第 ${doc} 段前 ${n} 个字：${JSON.stringify(text.slice(LONG.length))}`).toEqual(want[i]));
     }
+  }
+});
+
+test("随机拼出来的 1000 对回答：后一段和前一段共用开头几行，接着前一段的切点解析也和从头解析一样", () => {
+  const bits = ["- 项", "1. 一", "2", "*", "#", "#tag", "**粗**", "> 引用", "$$", "$$x$$", "\\[", "\\]", "x = 1", fence,
+    "    代码", "  续行", "\t", " ", "| a | b |", "|---|---|", "===", "---", "<!--", "-->", "[x", "y]: https://e.com", "[甲][x y]",
+    "普通的一句话", "", "", "", ""];
+  let seed = 5;
+  const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  const doc = (head: string[]) => { const l = [...head]; while (l.length < 14) l.push(bits[rand(bits.length)]); return l; };
+  for (let pair = 0; pair < 1000; pair++) {
+    const a = doc([LONG, ""]);
+    const b = doc(a.slice(0, 2 + rand(12))).join("\n");
+    const ends = (t: string) => Array.from({ length: t.length - LONG.length + 1 }, (_, i) => LONG.length + i);
+    const want = ends(b).map((n) => fresh(b.slice(0, n)));
+    forgetStreamCuts();
+    for (const n of ends(a.join("\n"))) mdStreamParts(a.join("\n").slice(0, n));
+    ends(b).forEach((n, i) => expect(mdStreamParts(b.slice(0, n)), `第 ${pair} 对前 ${n} 个字：${JSON.stringify(b.slice(LONG.length))}`).toEqual(want[i]));
   }
 });
 
@@ -115,6 +139,10 @@ test("另一段回答只和上一段共用开头几行：不沿用那段的切�
   mdStreamParts(LONG + "\n\n1. 一\n\n2");
   const list = LONG + "\n\n1. 一\n\n2. 二";
   expect(mdStreamParts(list)).toEqual(fresh(list));
+  // 缩进代码隔着空行还能接着写
+  const code = LONG + "\n\n    code\n\n";
+  mdStreamParts(code + "z");
+  expect(mdStreamParts(code + "    more")).toEqual(fresh(code + "    more"));
 });
 
 test("样例都够长：引用定义出现前能拆块，出现后整段渲染", () => {

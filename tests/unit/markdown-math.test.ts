@@ -24,3 +24,13 @@ test.each(["$$x^2$$", "$$\nx^2\n$$", String.raw`\[x^2\]`])("独占一行的公�
   expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
   expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["上文", "下文"]);
 });
+
+test.each(["$$\nx^2\n$$", "$$x^2$$", String.raw`\[x^2\]`])("只有制表符的一行不算空行，下一行的公式仍是块级公式：%s", (formula) => {
+  const root = render(`上文\n\t\n${formula}`);
+  expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
+});
+
+test("后面隔着空行的公式不改变前面段落的排法：和后文是普通字时一样", () => {
+  const paras = (source: string) => [...render(source).querySelectorAll("p")].map((p) => p.textContent);
+  expect(paras("a\n    b\n|-|\n\n$$x^2$$")).toEqual(paras("a\n    b\n|-|\n\n后文").slice(0, -1));
+});

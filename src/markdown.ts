@@ -48,10 +48,11 @@ const mathBlockExt = {
   level: "block" as const,
   start(src: string) {
     // Marked 传的是 src.slice(1)。段落里的块只从真实换行后开始。
-    // 只认这一段里的：隔着空行的公式不用截段落；截了 Marked 会当这段被截断，把下一段并进来
+    // 只认这一段里的：隔着空行的公式不用截段落；截了 Marked 会当这段被截断，把下一段并进来。
+    // 空行照 Marked 的段落规则：空的或只有空格（只有制表符的一行还算本段）
     const next = /\n(?= {0,3}(?:\$\$|\\\[))/.exec(src);
     if (!next) return undefined;
-    const blank = /\n[ \t]*\n/.exec(src);
+    const blank = /\n *\n/.exec(src);
     return blank && blank.index < next.index ? undefined : next.index + 1;
   },
   tokenizer(src: string) {
@@ -218,20 +219,24 @@ const cuts: { head: string; at: number; stable: string[] }[] = [];
 const MATH_OPEN = /^ {0,3}(?:\$\$|\\\[)/, MATH_OPEN_LINE = new RegExp(MATH_OPEN.source, "m");
 const mayOpenMath = (tok: { type: string; raw: string }) => tok.type !== "mathBlock" &&
   (MATH_OPEN.test(tok.raw) || ((tok.type === "paragraph" || tok.type === "text") && MATH_OPEN_LINE.test(tok.raw)));
+/** 可能还没写完的链接定义：以 [ 开头，标签没合上或已经写到 ]:。标签和带引号的标题都能跨空行 */
+const mayOpenDef = (tok: { raw: string }) => /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/.test(tok.raw);
+/** 隔着空行还能接上的块：列表接后面的项，缩进代码接后面的缩进行 */
+const mayContinue = (tok: { type: string; codeBlockStyle?: string }) => tok.type === "list" || (tok.type === "code" && tok.codeBlockStyle === "indented");
 /**
  * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用：
- * - 最后一块前面隔着空行。不隔空行时，后面的字能让它并进前一块（懒续行、Setext 标题、# 变普通字、* 变粗体）。
- * - 前一块不是列表。后面的编号或列表项会接上同一个列表。
- * - 已写完的块里没有没合上的公式（mayOpenMath）。
+ * - 最后一块前面隔着空行（空的或只有空格；只有制表符的一行 Marked 还算在段落里）。不隔空行时，后面的字能让它并进前一块（懒续行、Setext 标题、# 变普通字、* 变粗体）。
+ * - 前一块隔着空行接不上（mayContinue）：列表会接上后面的编号或列表项，缩进代码会接上后面的缩进行。
+ * - 已写完的块里没有没合上的公式（mayOpenMath），也没有可能还没写完的链接定义（mayOpenDef）。
  * 最后一块还得能在原文里对上：后面只剩空白，且在这次解析的起点之后。
  * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记。
  * 不记新切点时，旧切点照样有效。
  */
-function rememberCut(text: string, from: number, stable: string[], fresh: { type: string; raw: string }[]) {
-  if (fresh.length < 2 || fresh[fresh.length - 2].type === "list") return;
-  if (fresh.slice(0, -1).some(mayOpenMath)) return;
+function rememberCut(text: string, from: number, stable: string[], fresh: { type: string; raw: string; codeBlockStyle?: string }[]) {
+  if (fresh.length < 2 || mayContinue(fresh[fresh.length - 2])) return;
+  if (fresh.slice(0, -1).some((tok) => mayOpenMath(tok) || mayOpenDef(tok))) return;
   const tail = fresh[fresh.length - 1].raw, at = text.lastIndexOf(tail);
-  if (at <= from || text.slice(at + tail.length).trim() || !/\n[ \t]*\n$/.test(text.slice(0, at))) return;
+  if (at <= from || text.slice(at + tail.length).trim() || !/\n *\n$/.test(text.slice(0, at))) return;
   // 同一段回答以前的切点都是这次的前缀，换成新的
   for (let i = cuts.length - 1; i >= 0; i--) if (text.startsWith(cuts[i].head)) cuts.splice(i, 1);
   cuts.unshift({ head: text.slice(0, at), at, stable });

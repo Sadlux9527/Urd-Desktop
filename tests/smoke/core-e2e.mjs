@@ -381,7 +381,8 @@ test('定时任务：到点发一次，刷新后不重复', async () => {
   C.on.chat_send = (m) => { C.event('accepted', m.id); C.event('started', '', '00000000-0000-0000-0000-00000000000b'); };
   const now = new Date(), at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   await js(`await app.auto.editSchedules(() => [{ id: "s1", n: "日报", v: "写一份日报", folder: "", at: ${q(at)}, days: "daily", on: true, last: "" }])`);
-  await until('到点触发', () => C.count('chat_send') === 1, 50_000);
+  const sends = () => C.got.filter((m) => m.t === 'chat_send').map((m) => `${m.id} ${m.text}`);
+  await until('到点触发', () => { const n = sends().length; if (n > 1) throw new Error(`服务器 C 收到 ${n} 次：${sends().join(' / ')}`); return n === 1; }, 50_000);
   assert.equal(C.last('chat_send').text, '写一份日报');
   assert.match(corePrefs(home1).schedules[0].last, /^\d{4}-\d\d-\d\d$/);
   await js('setTimeout(() => location.reload(), 50)'); await delay(1500); await until('刷新回来', () => page); await online();

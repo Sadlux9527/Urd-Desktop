@@ -372,5 +372,9 @@ test("「重来」条开着时又改了文件：条上的改动数跟着变", as
     await expect.element(page.getByText("同时恢复之后的 1 处改动（1 个文件）")).toBeVisible();
     useC2.setState((s) => ({ activities: [...s.activities, edit("edit-b", "b.txt", 1_700_000_200_000)] }));
     await expect.element(page.getByText("同时恢复之后的 2 处改动（2 个文件）")).toBeVisible();
+    // 都撤销了：勾选和「仅恢复文件」一起消失
+    useC2.setState((s) => ({ activities: s.activities.map((x) => ({ ...x, undone: true })) }));
+    await expect.element(page.getByRole("checkbox", { name: /同时恢复/ })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "仅恢复文件" })).not.toBeInTheDocument();
   } finally { useC2.setState({ activities: [] }); disk.clear(); }
 });
