@@ -29,7 +29,11 @@ export function toolLine(raw: string) {
   const p = a.path || "";
   switch (m[1]) {
     case "desktop_apps": return "查看打开的窗口";
-    case "desktop_click": return `${a.button === "right" ? "右键点击" : a.double ? "双击" : "点击"} ${Math.round(a.x || 0)},${Math.round(a.y || 0)}`;
+    case "desktop_read": return `读取${a.app ? ` ${a.app} 的` : "窗口里的"}控件${a.find ? `（找“${a.find}”）` : ""}`;
+    case "desktop_click": {
+      const how = a.button === "right" ? "右键点击" : a.double ? "双击" : "点击";
+      return a.ref != null ? `${how}控件 [${a.ref}]` : `${how} ${Math.round(a.x || 0)},${Math.round(a.y || 0)}`;
+    }
     case "desktop_type": return `输入“${String(a.text || "").slice(0, 40)}”`;
     case "desktop_key": return `按键 ${a.keys || ""}`;
     case "desktop_scroll": return `${({ up: "向上", left: "向左", right: "向右" } as Record<string, string>)[a.direction] || "向下"}滚动`;

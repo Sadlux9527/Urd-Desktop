@@ -3,10 +3,26 @@
 // 认不出的原样返回。
 const DIR: Record<string, string> = { up: "向上", down: "向下", left: "向左", right: "向右" };
 const NUM = String.raw`(-?\d+)`;
+const HOW: Record<string, string> = { click: "点击", "double-click": "双击", "right-click": "右键点击" };
+// 核心把 AX/UIA 的角色转成小写英文（plain_role），常见的翻一下，其余原样
+const ROLE: Record<string, string> = {
+  button: "按钮", link: "链接", text: "文字", "text field": "输入框", "text area": "文本框", "search field": "搜索框",
+  "secure text field": "密码框", "check box": "复选框", "radio button": "单选按钮", "pop up button": "下拉按钮",
+  "combo box": "下拉框", "menu item": "菜单项", "menu bar item": "菜单", "menu button": "菜单按钮", tab: "标签",
+  "tab item": "标签", "list item": "列表项", cell: "单元格", row: "行", image: "图片", document: "文档",
+};
+const role = (r: string) => ROLE[r] ?? ` ${r}`;
 
 export function desktopText(raw: string): string {
   let m = raw.match(new RegExp(String.raw`^(click|double-click|right-click) at ${NUM}, ${NUM}$`));
-  if (m) return `${m[1] === "double-click" ? "双击" : m[1] === "right-click" ? "右键点击" : "点击"} ${m[2]}, ${m[3]}`;
+  if (m) return `${HOW[m[1]]} ${m[2]}, ${m[3]}`;
+  // 按 desktop_read 的编号点（0.1.60）：`click button "Save" in TextEdit`、`click text field in Notes`、读不到时 `click [n]`
+  m = raw.match(/^(click|double-click|right-click) ([a-z][a-z ]*) "([\s\S]*)" in ([\s\S]+)$/);
+  if (m) return `${HOW[m[1]]} ${m[4]} 里的${role(m[2])}“${m[3]}”`;
+  m = raw.match(/^(click|double-click|right-click) ([a-z][a-z ]*) in ([\s\S]+)$/);
+  if (m) return `${HOW[m[1]]} ${m[3]} 里的${role(m[2])}`;
+  m = raw.match(/^(click|double-click|right-click) \[(\d+)\]$/);
+  if (m) return `${HOW[m[1]]}控件 [${m[2]}]`;
   m = raw.match(/^type "([\s\S]*)"$/);
   if (m) return `输入“${m[1]}”`;
   m = raw.match(/^press (.+)$/);

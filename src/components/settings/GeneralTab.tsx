@@ -15,7 +15,7 @@ const EDITORS: [string, string][] = [
   ["vscode", "VS Code"], ["cursor", "Cursor"], ["zed", "Zed"], ["windsurf", "Windsurf"], ["idea", "IntelliJ IDEA"], ["system", "默认应用"],
 ];
 
-const DESKTOP_DESC = "本机对话里，Claude 可以看屏幕、点鼠标、打字、按快捷键、切换应用和读写剪贴板。每一步都会先问你（可选 10 分钟内都允许）。它不会操作系统密码和权限弹窗、钥匙串、密码管理器、系统设置和 Urd 自己的窗口。";
+const DESKTOP_DESC = "本机对话里，Claude 可以看屏幕（也能读出窗口里的按钮和文字，密码框除外）、点鼠标、打字、按快捷键、切换应用和读写剪贴板。每一步都会先问你（可选 10 分钟内都允许）。它不会操作系统密码和权限弹窗、钥匙串、密码管理器、系统设置和 Urd 自己的窗口。";
 const DESKTOP_MAC = "第一次使用时 macOS 会请你在「隐私与安全性」的「辅助功能」和「屏幕与系统录音」里允许 Urd。";
 const DESKTOP_WIN = "以管理员身份运行的程序（如任务管理器）和 Windows 的安全提示，Windows 不让它操作，需要你自己来。";
 

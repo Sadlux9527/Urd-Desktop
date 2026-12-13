@@ -122,6 +122,17 @@ test("桌面动作摘要与步骤名可读，未知英文原样保留", () => {
   expect(toolKind("desktop_click")).toBe("desktop");
 });
 
+test("按控件编号点击（核心 0.1.60）：确认摘要和步骤名都说清点的是哪个", () => {
+  expect(desktopText('click button "Save" in TextEdit')).toBe("点击 TextEdit 里的按钮“Save”");
+  expect(desktopText('right-click text field in 备忘录')).toBe("右键点击 备忘录 里的输入框");
+  expect(desktopText('double-click slider "音量 "大"" in Music')).toBe("双击 Music 里的 slider“音量 \"大\"”");
+  expect(desktopText("click [7]")).toBe("点击控件 [7]");
+  expect(toolLine('desktop_click({"ref":3})')).toBe("点击控件 [3]");
+  expect(toolLine('desktop_click({"ref":3,"button":"right"})')).toBe("右键点击控件 [3]");
+  expect(toolLine('desktop_read({})')).toBe("读取窗口里的控件");
+  expect(toolLine('desktop_read({"app":"Notes","find":"保存"})')).toBe("读取 Notes 的控件（找“保存”）");
+});
+
 test("20 秒没有新动作时提示条收起", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await show(<div><Consents /></div>);
