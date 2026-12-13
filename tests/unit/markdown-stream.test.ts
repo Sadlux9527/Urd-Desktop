@@ -1,6 +1,6 @@
 // 长回答流式拆块：接着上一次的切点往后解析，结果必须和每次从头解析一模一样。
 import { beforeEach, expect, test } from "vitest";
-import { forgetStreamCuts, mdStreamParts } from "../../src/markdown";
+import { forgetStreamCuts, mdStreamParts, streamCutsAt } from "../../src/markdown";
 
 const fence = "```";
 /** 开头一段够长，后面的写法出现之前就已经开始拆块 */
@@ -88,7 +88,7 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
     "$$", "$$x$$", "\\[", "\\]", "x = 1", fence, "~~~", "    缩进", "  续行", "| a | b |", "|---|---|", "===", "---", "<div>", "</div>",
     "<!--", "-->", "[1]: https://e.com", "[甲][1]", "普通的一句话", "", "", "", "", "",
     // 几行连在一起才会出事的组合
-    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ", "    \u00a0", "a\n[x\n|-|\nx]: u\n",
+    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ", "    \u00a0", "a\n[x\n|-|\nx]: u\n", "a\n[x\n|-|\nx]: u", "\"标", "(标", "题)",
     "1. 一\n\n2. 二", "- 项\n\n  续段", "$$\nx\n\ny\n$$", "\\[\na\n\nb\n\\]", "> 引用\n续行", "段落\n===", "| a |\n|---|\n| 1 |", "- a\n**粗**"];
   // 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼
   const docs = new Set<string>();
@@ -114,7 +114,7 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
 test("随机拼出来的 1000 对回答：后一段和前一段共用开头几行，接着前一段的切点解析也和从头解析一样", () => {
   const bits = ["- 项", "1. 一", "2", "*", "#", "#tag", "**粗**", "> 引用", "$$", "$$x$$", "\\[", "\\]", "x = 1", fence,
     "    代码", "  续行", "\t", " ", "| a | b |", "|---|---|", "===", "---", "<!--", "-->", "[x", "y]: https://e.com", "[甲][x y]",
-    "</span", "<span", ">", "\u00a0", "# h", "    \u00a0", "a\n[x\n|-|\nx]: u\n",
+    "</span", "<span", ">", "\u00a0", "# h", "    \u00a0", "a\n[x\n|-|\nx]: u\n", "a\n[x\n|-|\nx]: u", "\"t", "t\"", "(t", "t)",
     "普通的一句话", "", "", "", ""];
   const rand = lcg(5);
   const doc = (head: string[]) => { const l = [...head]; while (l.length < 14) l.push(bits[rand(bits.length)]); return l; };
@@ -175,6 +175,14 @@ test("另一段回答只和上一段共用开头几行：不沿用那段的切�
     mdStreamParts(a);
     expect(mdStreamParts(b), JSON.stringify(b.slice(LONG.length))).toEqual(fresh(b));
   }
+  // 并进段落中间的链接定义，标题可以写在下一行，隔着空行才合上引号或括号
+  for (const [open, close] of [['"', '"'], ["(", ")"]]) {
+    const titled = LONG + "\n\na\n[x\n|-|\nx]: u\n" + open + "title\n\n";
+    for (const [a, b] of [[titled + "z", titled + "z" + close], [titled + "z", titled + "q" + close]]) {
+      mdStreamParts(a);
+      expect(mdStreamParts(b), JSON.stringify(b.slice(LONG.length))).toEqual(fresh(b));
+    }
+  }
   // 四个空格加一个不换行空格是一段缩进代码，不是空行
   const nbsp = LONG + "\n\n# h\n    \u00a0\n\n";
   mdStreamParts(nbsp + "z");
@@ -195,4 +203,10 @@ test("前面的字被改掉（不是接着写）：不沿用旧切点", () => {
   mdStreamParts(text.slice(0, 400));
   const changed = "# 换了标题" + text.slice(5, 420);
   expect(mdStreamParts(changed)).toEqual(fresh(changed));
+});
+
+test("普通段落写过去以后真的记下切点，下一批从那里接着解析", () => {
+  const text = LONG + "\n\n第二段。\n\n第三段还在写";
+  for (let n = LONG.length; n <= text.length; n++) mdStreamParts(text.slice(0, n));
+  expect(streamCutsAt()).toContain(text.indexOf("第三段"));
 });

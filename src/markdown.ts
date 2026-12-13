@@ -66,10 +66,10 @@ const mathBlockExt = {
     // 只截走得到公式那一行的段落。这一段自己先停了（空行、标题、表格……）还去截的话，
     // Marked 会当它被截断，把下一段并进来，后文有没有公式就改了前面的排法。
     // 用 Marked 自己的 GFM 段落规则量；第一个字被切掉了，补一个占位
-    const para = GFM_PARAGRAPH.exec("x" + src);
-    const open = /\n(?= {0,3}(?:\$\$|\\\[))/g;
-    for (let next; (next = open.exec(src)); ) {
-      if (para && para[0].length <= next.index + 1) return undefined;
+    // 段落总能量出至少一行（占位的 x）；候选的换行得在段落里面，后面的公式开头最多 5 个字
+    const end = GFM_PARAGRAPH.exec("x" + src)![0].length - 1;
+    const open = /\n(?= {0,3}(?:\$\$|\\\[))/g, head = src.slice(0, end + 5);
+    for (let next; (next = open.exec(head)) && next.index < end; ) {
       // 没合上的 $$ 不截：截开后公式认不出，Marked 会从那一行重新认，$$oops 加下一行 === 就成了标题
       if (matchMathBlock(src, next.index + 1)) return next.index + 1;
     }
@@ -234,8 +234,11 @@ const cuts: { head: string; at: number; stable: string[] }[] = [];
  * 跨空行把后面几块并进来。块的第一行这样开头，或段落中间有一行这样开头（段落会在那里断开）都算。
  */
 const MATH_OPEN_LINE = /^ {0,3}(?:\$\$|\\\[)/m;
-/** 可能还没写完的链接定义：以 [ 开头，标签没合上或已经写到 ]:。标签和带引号的标题都能跨空行 */
-const DEF_OPEN = /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/;
+/**
+ * 可能还没写完的链接定义：某一行以 [ 开头，标签没合上或已经写到 ]:。标签能跨空行；写完的定义后面还能补标题，
+ * 标题从下一行起、隔着空行才合上引号。不只看块的第一行：Marked 会把定义并进紧挨着的段落
+ */
+const DEF_OPEN = /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/m;
 /**
  * 写完的块里还有能跨空行长大的东西：没合上的公式（任何一行以 $$ 或 \[ 开头）、没写完的链接定义、
  * 以 < 开头却还不是 HTML 块的（标签的 > 和属性都能隔着空行才来）。合上的公式、围栏代码、HTML 块不算
@@ -244,20 +247,20 @@ const mayGrow = (tok: Block) =>
   tok.type !== "mathBlock" && tok.type !== "html" && !(tok.type === "code" && tok.codeBlockStyle !== "indented") &&
   (MATH_OPEN_LINE.test(tok.raw) || DEF_OPEN.test(tok.raw) || /^ {0,3}</.test(tok.raw));
 type Block = { type: string; raw: string; codeBlockStyle?: string };
-/** 后面隔着一个单独的空行块（space）就接不上了的块。段落、表格停在空行处，空行自成一块 */
-const SHUT_BY_SPACE = new Set(["paragraph", "table", "code", "mathBlock"]);
-/** 自己把后面的空行吃进 raw 的块：标题、分隔线、公式；围栏代码后面只空一行时空行也并进它 */
-const SHUT_WITH_BLANK = new Set(["heading", "hr", "code", "mathBlock"]);
+/** 后面隔着一个单独的空行块（space）就接不上了的块。段落、围栏代码、分隔线停在行尾，空行自成一块；公式后面空两行以上也是 */
+const SHUT_BY_SPACE = new Set(["paragraph", "table", "code", "hr", "mathBlock"]);
+/** 自己把后面的空行吃进 raw 的块：标题、表格；公式吃一个换行，后面只空一行时那个换行也并进它 */
+const SHUT_WITH_BLANK = new Set(["heading", "table", "mathBlock"]);
 /**
  * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用。
  * 规则是白名单，只看紧挨着最后一块的那一块（prev），不跳过任何块：
- * - prev 和最后一块之间有单独的空行块，prev 是段落、表格、围栏代码或公式；
- *   或者 prev 是标题、分隔线、围栏代码、公式，原文里它后面有空行。
+ * - prev 和最后一块之间有单独的空行块，prev 是段落、表格、围栏代码、分隔线或公式；
+ *   或者 prev 是标题、表格、公式，原文里它后面有空行。
  *   单独的空行块挡住了 Marked 往上一块里并东西（链接定义、缩进代码、被截断的段落都只并进紧挨着的段落），
  *   段落把链接定义并进来时会连空行一起吃掉，那时就没有空行块，不切。
  * - 列表、缩进代码、引用、HTML 不在白名单：隔着空行还能接上后面的项、缩进行、懒续行。
  *   只有空白的块（比如一行不换行空格，列表把它当空行）也不切。
- * - 已写完的块里没有还能跨空行长大的东西（mayGrow）：没合上的公式、没写完的链接定义、没写完的 HTML 标签。
+ * - 已写完的块里没有还能跨空行长大的东西（mayGrow）：没合上的公式、链接定义（并在段落中间的也算）、没写完的 HTML 标签。
  * 最后一块还得能在原文里对上：后面只剩空白，在这次解析的起点之后，前面是空行。
  * 不记新切点时，旧切点照样有效。
  */
@@ -279,6 +282,8 @@ function rememberCut(text: string, from: number, stable: string[], all: Block[])
 }
 /** 测试用：忘掉所有切点，下一次从头解析 */
 export function forgetStreamCuts() { cuts.length = 0; }
+/** 测试用：现在记着的切点位置 */
+export function streamCutsAt() { return cuts.map((c) => c.at); }
 
 // 网页链接都在系统浏览器里开；本机链接（local-link，没有 href）由点击委托处理
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {

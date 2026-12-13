@@ -52,3 +52,10 @@ test("段落里先有没合上的 $$，后面独占一行的公式照样是块�
   expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
   expect(root.querySelector("p")?.textContent).toContain("$$oops");
 });
+
+test("没合上的 $$ 后面紧跟一行公式、再跟 ===：没合上的留在段落里，公式是块级，=== 是普通字", () => {
+  const root = render("#a\n$$oops\n$$x$$\n===");
+  expect(root.querySelector("h1, h2")).toBeNull();
+  expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x");
+  expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["#a\n$$oops", "==="]);
+});
