@@ -82,7 +82,9 @@ for (const [name, text] of Object.entries(samples)) {
   }
 }
 
-test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从头解析一样", () => {
+// 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼。
+// 一个种子一个用例：四个放在一起在 Windows CI 的 WebKit 上要 23 秒，超过单个用例 15 秒的上限
+for (const start of [7, 1, 2, 99]) test(`随机拼出来的 1000 段（种子 ${start}）：每个前缀接着切点解析都和从头解析一样`, () => {
   // 固定种子。片段专挑会改前面分块的写法：列表、编号、半截标记、公式、引用、围栏、表格、缩进
   const bits = ["- 项", "* 项", "+ 项", "1. 一", "2. 二", "10) 十", "2", "*", "-", "#", "# 标题", "#tag", "**粗**", "> 引用", ">",
     "$$", "$$x$$", "\\[", "\\]", "x = 1", fence, "~~~", "    缩进", "  续行", "| a | b |", "|---|---|", "===", "---", "<div>", "</div>",
@@ -90,25 +92,22 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
     // 几行连在一起才会出事的组合
     "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ", "    \u00a0", "a\n[x\n|-|\nx]: u\n", "a\n[x\n|-|\nx]: u", "\"标", "(标", "题)",
     "1. 一\n\n2. 二", "- 项\n\n  续段", "$$\nx\n\ny\n$$", "\\[\na\n\nb\n\\]", "> 引用\n续行", "段落\n===", "| a |\n|---|\n| 1 |", "- a\n**粗**"];
-  // 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼
   const docs = new Set<string>();
-  for (const start of [7, 1, 2, 99]) {
-    const rand = lcg(start);
-    for (let doc = 0; doc < 1000; doc++) {
-      const lines = [LONG, ""];
-      for (let i = 0; i < 12; i++) lines.push(bits[rand(bits.length)]);
-      const text = lines.join("\n");
-      docs.add(text);
-      const ends: number[] = [];
-      // 每多一个字都看：半截标记（「2」还没写成「2.」）只在某一个前缀上出现
-      for (let n = LONG.length; n < text.length; n++) ends.push(n);
-      ends.push(text.length);
-      const want = ends.map((n) => fresh(text.slice(0, n)));
-      forgetStreamCuts();
-      ends.forEach((n, i) => expect(mdStreamParts(text.slice(0, n)), `种子 ${start} 第 ${doc} 段前 ${n} 个字：${JSON.stringify(text.slice(LONG.length))}`).toEqual(want[i]));
-    }
+  const rand = lcg(start);
+  for (let doc = 0; doc < 1000; doc++) {
+    const lines = [LONG, ""];
+    for (let i = 0; i < 12; i++) lines.push(bits[rand(bits.length)]);
+    const text = lines.join("\n");
+    docs.add(text);
+    const ends: number[] = [];
+    // 每多一个字都看：半截标记（「2」还没写成「2.」）只在某一个前缀上出现
+    for (let n = LONG.length; n < text.length; n++) ends.push(n);
+    ends.push(text.length);
+    const want = ends.map((n) => fresh(text.slice(0, n)));
+    forgetStreamCuts();
+    ends.forEach((n, i) => expect(mdStreamParts(text.slice(0, n)), `种子 ${start} 第 ${doc} 段前 ${n} 个字：${JSON.stringify(text.slice(LONG.length))}`).toEqual(want[i]));
   }
-  expect(docs.size, "随机数没有早早循环").toBe(4000);
+  expect(docs.size, "随机数没有早早循环").toBe(1000);
 });
 
 test("随机拼出来的 1000 对回答：后一段和前一段共用开头几行，接着前一段的切点解析也和从头解析一样", () => {
