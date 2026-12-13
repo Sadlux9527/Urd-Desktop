@@ -1,0 +1,12 @@
+bug：文件恢复失败（确认后工作区又变了）仍然重发了对话（a31b9d4）
+测试：tests/ui/rerun-files.test.tsx
+变红：确认后文件又被修改时说明恢复失败，不发送重跑
+
+diff --git a/src/rewind/actions.ts b/src/rewind/actions.ts
+--- a/src/rewind/actions.ts
++++ b/src/rewind/actions.ts
+@@ -24,3 +24,3 @@
+     note(session, `文件恢复停在 ${res.stage} 阶段：${res.error || "未知错误"}（未重发对话）`, "err");
+-    return false;
++    return true;
+   }

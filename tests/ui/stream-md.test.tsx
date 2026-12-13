@@ -53,8 +53,13 @@ test("长回答：前面写完的段落不动，只补最后一段；代码块�
 
 test("公式写到一半不硬画，写完再画", async () => {
   await streaming("面积是 $$\\frac{a}{");
-  await new Promise((ok) => setTimeout(ok, 100));
+  // 半截公式按原文显示，不补成公式去画（补上会是红色报错）
+  await vi.waitFor(() => expect(ai().textContent).toContain("$$\\frac{a}{"));
+  expect(ai().querySelector(".katex, .katex-error")).toBeNull();
+  await live("delta", "b}$$");
+  await vi.waitFor(() => expect(ai().querySelector(".md-math-in annotation")?.textContent).toBe("\\frac{a}{b}"));
   expect(ai().querySelector(".katex-error")).toBeNull();
+  expect(ai().textContent).not.toContain("$$");
 });
 
 test("写完以后和整段画出来的一样", async () => {

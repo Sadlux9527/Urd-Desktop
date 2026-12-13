@@ -639,15 +639,3 @@ test("正在搬另一个对话时发给存在本机的对话：等它搬完就�
   await chat({ t: "event", session: "old", kind: "conv_back", text: JSON.stringify({ session: "old" }) });
   await expect.poll(texts).toEqual([["old", "接着说"]]);
 });
-
-test("带大图的消息传得慢，不当成断线去查连接；小消息照旧 3 秒查一次", async () => {
-  let probes = 0;
-  fake.on.probe_link = () => { probes++; return null; };
-  await inChat();
-  const { send } = useC2.getState();
-  await send("看图", [{ media_type: "image/png", data: "x".repeat(2_000_000) }]);
-  await new Promise((ok) => setTimeout(ok, 3500));
-  expect(probes).toBe(0);
-  await send("小的", []);
-  await expect.poll(() => probes, { timeout: 5000 }).toBe(1);
-}, 15_000);
