@@ -30,7 +30,12 @@ test.each(["$$\nx^2\n$$", "$$x^2$$", String.raw`\[x^2\]`])("只有制表符的�
   expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
 });
 
-test("后面隔着空行的公式不改变前面段落的排法：和后文是普通字时一样", () => {
-  const paras = (source: string) => [...render(source).querySelectorAll("p")].map((p) => p.textContent);
-  expect(paras("a\n    b\n|-|\n\n$$x^2$$")).toEqual(paras("a\n    b\n|-|\n\n后文").slice(0, -1));
+// 公式只截真走得到它的那一段。前面的段落自己停在空行、标题这些地方时，后文有没有公式都一样排
+test.each([
+  ["a\n    b\n|-|\n\n", "$$x^2$$"],
+  ["a\n    b\n|-|\n# h\nb\n\t\n", "$$x^2$$"],
+  ["a\n    b\n|-|\n# h\nb\n\t\n", "$$oops"],
+])("后文的公式不改变前面段落的排法：%j 后面接 %s", (head, tail) => {
+  const before = (source: string) => [...render(source).querySelectorAll("p")].map((p) => p.textContent).slice(0, 2);
+  expect(before(head + tail)).toEqual(before(head + "后文"));
 });

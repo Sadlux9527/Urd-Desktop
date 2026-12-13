@@ -47,9 +47,18 @@ const samples: Record<string, string> = {
   定义标题跨空行: [LONG, "", "[乙][z]", "", "[z]: https://e.com \"标题", "", "第二行\"", "", "后文"].join("\n"),
   // 只有制表符的一行不算空行，段落接着往下；下一行的 $$ 截在段落里
   制表符行接公式: [LONG, "", "a", "\t", "$$", "x", "$$", "", "后文"].join("\n"),
+  // 不换行空格那一行，列表当它是空行，后面的编号照样接进同一个列表
+  列表隔着不换行空格: [LONG, "", "1. 一", "**粗**", "\u00a0", "", "1. 二", "", "后文"].join("\n"),
+  // 闭标签的 > 隔着空行才来，前面的 </span 和后文成一个 HTML 块
+  闭标签跨空行: [LONG, "", "</span", "", "\u00a0>", "**hello**", "", "后文"].join("\n"),
   // 同样的段落反复出现：最后一块的字在前文里也有，切点不能认到前面那一处
   重复段落: Array.from({ length: 4 }, () => ["同一句话写了好几遍。", "", "- 一", "- 二", "", "文字", "$$", "a^2", "$$", "", "同一句话写了好几遍。", ""].join("\n")).join("\n"),
 };
+
+/** 固定种子的随机数：32 位整数运算，不丢精度、不早早循环 */
+function lcg(seed: number) {
+  return (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };
+}
 
 /** 每一个前缀都从头解析一次，当作标准答案 */
 function fresh(text: string) {
@@ -79,16 +88,17 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
     "$$", "$$x$$", "\\[", "\\]", "x = 1", fence, "~~~", "    缩进", "  续行", "| a | b |", "|---|---|", "===", "---", "<div>", "</div>",
     "<!--", "-->", "[1]: https://e.com", "[甲][1]", "普通的一句话", "", "", "", "", "",
     // 几行连在一起才会出事的组合
-    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码",
+    "\t", " ", "[x", "y]: https://e.com", "[x]: https://e.com \"标", "题\"", "    代码", "</span", "<span", ">", "\u00a0", "  ",
     "1. 一\n\n2. 二", "- 项\n\n  续段", "$$\nx\n\ny\n$$", "\\[\na\n\nb\n\\]", "> 引用\n续行", "段落\n===", "| a |\n|---|\n| 1 |", "- a\n**粗**"];
   // 几个种子：公式记号出现在后面时，前面几段怎么分块要看前文怎么拼
+  const docs = new Set<string>();
   for (const start of [7, 1, 2, 99]) {
-    let seed = start;
-    const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    const rand = lcg(start);
     for (let doc = 0; doc < 1000; doc++) {
       const lines = [LONG, ""];
       for (let i = 0; i < 12; i++) lines.push(bits[rand(bits.length)]);
       const text = lines.join("\n");
+      docs.add(text);
       const ends: number[] = [];
       // 每多一个字都看：半截标记（「2」还没写成「2.」）只在某一个前缀上出现
       for (let n = LONG.length; n < text.length; n++) ends.push(n);
@@ -98,24 +108,31 @@ test("随机拼出来的 4×1000 段：每个前缀接着切点解析都和从�
       ends.forEach((n, i) => expect(mdStreamParts(text.slice(0, n)), `种子 ${start} 第 ${doc} 段前 ${n} 个字：${JSON.stringify(text.slice(LONG.length))}`).toEqual(want[i]));
     }
   }
+  expect(docs.size, "随机数没有早早循环").toBe(4000);
 });
 
 test("随机拼出来的 1000 对回答：后一段和前一段共用开头几行，接着前一段的切点解析也和从头解析一样", () => {
   const bits = ["- 项", "1. 一", "2", "*", "#", "#tag", "**粗**", "> 引用", "$$", "$$x$$", "\\[", "\\]", "x = 1", fence,
     "    代码", "  续行", "\t", " ", "| a | b |", "|---|---|", "===", "---", "<!--", "-->", "[x", "y]: https://e.com", "[甲][x y]",
+    "</span", "<span", ">", "\u00a0", "# h",
     "普通的一句话", "", "", "", ""];
-  let seed = 5;
-  const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  const rand = lcg(5);
   const doc = (head: string[]) => { const l = [...head]; while (l.length < 14) l.push(bits[rand(bits.length)]); return l; };
+  const pairs = new Set<string>();
   for (let pair = 0; pair < 1000; pair++) {
     const a = doc([LONG, ""]);
     const b = doc(a.slice(0, 2 + rand(12))).join("\n");
+    pairs.add(a.join("\n") + "\0" + b);
     const ends = (t: string) => Array.from({ length: t.length - LONG.length + 1 }, (_, i) => LONG.length + i);
     const want = ends(b).map((n) => fresh(b.slice(0, n)));
-    forgetStreamCuts();
-    for (const n of ends(a.join("\n"))) mdStreamParts(a.join("\n").slice(0, n));
+    const streamA = () => { forgetStreamCuts(); for (const n of ends(a.join("\n"))) mdStreamParts(a.join("\n").slice(0, n)); };
+    // 另一栏直接给出整段 B；再从头一个字一个字地给
+    streamA();
+    expect(mdStreamParts(b), `第 ${pair} 对整段：${JSON.stringify(b.slice(LONG.length))}`).toEqual(want[want.length - 1]);
+    streamA();
     ends(b).forEach((n, i) => expect(mdStreamParts(b.slice(0, n)), `第 ${pair} 对前 ${n} 个字：${JSON.stringify(b.slice(LONG.length))}`).toEqual(want[i]));
   }
+  expect(pairs.size, "随机数没有早早循环").toBe(1000);
 });
 
 test("主区和分屏两段回答交替增长：各自的切点互不干扰", () => {
@@ -139,6 +156,16 @@ test("另一段回答只和上一段共用开头几行：不沿用那段的切�
   mdStreamParts(LONG + "\n\n1. 一\n\n2");
   const list = LONG + "\n\n1. 一\n\n2. 二";
   expect(mdStreamParts(list)).toEqual(fresh(list));
+  // HTML 的闭标签能跨空行写完
+  const tag = LONG + "\n\n</span\n\n";
+  mdStreamParts(tag + "z");
+  expect(mdStreamParts(tag + ">\n**hello**")).toEqual(fresh(tag + ">\n**hello**"));
+  // 切点后面先多来一个空行：前一块末尾的换行归属会变
+  for (const block of ["# h", "$$x$$"]) {
+    const h = LONG + "\n\n" + block + "\n\n";
+    mdStreamParts(h + "z");
+    expect(mdStreamParts(h + "\nb")).toEqual(fresh(h + "\nb"));
+  }
   // 缩进代码隔着空行还能接着写
   const code = LONG + "\n\n    code\n\n";
   mdStreamParts(code + "z");

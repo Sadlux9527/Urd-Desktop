@@ -1,5 +1,5 @@
 // Markdown → 安全的 HTML（含 KaTeX 数学公式、代码块轻量高亮/复制/换行、可横向滚动表格与本机路径链接）。
-import { Marked } from "marked";
+import { Lexer, Marked } from "marked";
 import DOMPurify from "dompurify";
 import remend from "remend";
 import katex from "katex";
@@ -43,17 +43,20 @@ function hydrateMath(html: string): string {
   );
 }
 
+const GFM_PARAGRAPH = Lexer.rules.block.gfm.paragraph;
 const mathBlockExt = {
   name: "mathBlock",
   level: "block" as const,
   start(src: string) {
     // Marked 传的是 src.slice(1)。段落里的块只从真实换行后开始。
-    // 只认这一段里的：隔着空行的公式不用截段落；截了 Marked 会当这段被截断，把下一段并进来。
-    // 空行照 Marked 的段落规则：空的或只有空格（只有制表符的一行还算本段）
     const next = /\n(?= {0,3}(?:\$\$|\\\[))/.exec(src);
     if (!next) return undefined;
-    const blank = /\n *\n/.exec(src);
-    return blank && blank.index < next.index ? undefined : next.index + 1;
+    // 只截走得到公式那一行的段落。这一段自己先停了（空行、标题、表格……）还去截的话，
+    // Marked 会当它被截断，把下一段并进来，后文有没有公式就改了前面的排法。
+    // 用 Marked 自己的 GFM 段落规则量；第一个字被切掉了，补一个占位
+    const para = GFM_PARAGRAPH.exec("x" + src);
+    if (para && para[0].length <= next.index + 1) return undefined;
+    return next.index + 1;
   },
   tokenizer(src: string) {
     const m1 = /^ {0,3}\$\$[ \t]*\n([\s\S]+?)\n\$\$(?:[ \t]*(?:\n|$))/.exec(src);
@@ -193,7 +196,9 @@ export function hasRichMarkdown(text: string): boolean {
 export function mdStreamParts(text: string): { stable: string[]; tail: string } | { plainHtml: string } | null {
   if (!text || text.length < 120) return null;
   // 接着上次的切点：切点前的块已经写完，只从最后一块的开头往后解析。主区和分屏可能同时在流，各留各的
-  const base = text.includes("\r") ? undefined : cuts.find((c) => text.length > c.at && text.startsWith(c.head));
+  // 切点后面先来空行时不用：前一块末尾的换行归它还是自成一块，要看后面有几个换行
+  const base = text.includes("\r") ? undefined
+    : cuts.find((c) => text.length > c.at && text.startsWith(c.head) && !/^[ \t]*(?:\n|$)/.test(text.slice(c.at)));
   const from = base?.at ?? 0;
   let tokens: ReturnType<typeof marked.lexer>;
   try {
@@ -216,25 +221,32 @@ const cuts: { head: string; at: number; stable: string[] }[] = [];
  * 还没合上的公式：$$ 或 \[ 没配上结尾时，那一块按普通段落、标题等解析；合上以后公式从那里起，
  * 跨空行把后面几块并进来。块的第一行这样开头，或段落中间有一行这样开头（段落会在那里断开）都算。
  */
-const MATH_OPEN = /^ {0,3}(?:\$\$|\\\[)/, MATH_OPEN_LINE = new RegExp(MATH_OPEN.source, "m");
-const mayOpenMath = (tok: { type: string; raw: string }) => tok.type !== "mathBlock" &&
-  (MATH_OPEN.test(tok.raw) || ((tok.type === "paragraph" || tok.type === "text") && MATH_OPEN_LINE.test(tok.raw)));
+const MATH_OPEN_LINE = /^ {0,3}(?:\$\$|\\\[)/m;
 /** 可能还没写完的链接定义：以 [ 开头，标签没合上或已经写到 ]:。标签和带引号的标题都能跨空行 */
-const mayOpenDef = (tok: { raw: string }) => /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/.test(tok.raw);
+const DEF_OPEN = /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/;
+/**
+ * 写完的块里还有能跨空行长大的东西：没合上的公式（任何一行以 $$ 或 \[ 开头）、没写完的链接定义、
+ * 以 < 开头却还不是 HTML 块的（标签的 > 和属性都能隔着空行才来）。合上的公式、围栏代码、HTML 块不算
+ */
+const mayGrow = (tok: { type: string; raw: string; codeBlockStyle?: string }) =>
+  tok.type !== "mathBlock" && tok.type !== "html" && !(tok.type === "code" && tok.codeBlockStyle !== "indented") &&
+  (MATH_OPEN_LINE.test(tok.raw) || DEF_OPEN.test(tok.raw) || /^ {0,3}</.test(tok.raw));
 /** 隔着空行还能接上的块：列表接后面的项，缩进代码接后面的缩进行 */
 const mayContinue = (tok: { type: string; codeBlockStyle?: string }) => tok.type === "list" || (tok.type === "code" && tok.codeBlockStyle === "indented");
 /**
  * 只在后面的字改不了前面分块的地方记切点，这样切点只取决于它前面的原文，别的回答也能用：
  * - 最后一块前面隔着空行（空的或只有空格；只有制表符的一行 Marked 还算在段落里）。不隔空行时，后面的字能让它并进前一块（懒续行、Setext 标题、# 变普通字、* 变粗体）。
  * - 前一块隔着空行接不上（mayContinue）：列表会接上后面的编号或列表项，缩进代码会接上后面的缩进行。
- * - 已写完的块里没有没合上的公式（mayOpenMath），也没有可能还没写完的链接定义（mayOpenDef）。
+ * - 已写完的块里没有还能跨空行长大的东西（mayGrow）：没合上的公式、没写完的链接定义、没写完的 HTML 标签。
  * 最后一块还得能在原文里对上：后面只剩空白，且在这次解析的起点之后。
  * 解析器会给合并的段落补换行，那时最后一块不是原文的一段，对不上就不记。
  * 不记新切点时，旧切点照样有效。
  */
 function rememberCut(text: string, from: number, stable: string[], fresh: { type: string; raw: string; codeBlockStyle?: string }[]) {
-  if (fresh.length < 2 || mayContinue(fresh[fresh.length - 2])) return;
-  if (fresh.slice(0, -1).some((tok) => mayOpenMath(tok) || mayOpenDef(tok))) return;
+  // 只有空白的块（比如一行不换行空格）跳过不算：列表按 JS 的 trim() 认空行，隔着它照样接得上
+  const prev = fresh.slice(0, -1).filter((tok) => tok.raw.trim()).at(-1);
+  if (!prev || mayContinue(prev)) return;
+  if (fresh.slice(0, -1).some(mayGrow)) return;
   const tail = fresh[fresh.length - 1].raw, at = text.lastIndexOf(tail);
   if (at <= from || text.slice(at + tail.length).trim() || !/\n *\n$/.test(text.slice(0, at))) return;
   // 同一段回答以前的切点都是这次的前缀，换成新的
