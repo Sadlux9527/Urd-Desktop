@@ -14,9 +14,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# 官方 v0.1.59。两条一起改，只钉正式版标签对应的提交（docs/指南/跟上游.md）
-c2ly-core = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "84297f5d5810f53339c97958136dfdd00b093a6a" }
-c2ly-protocol = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "84297f5d5810f53339c97958136dfdd00b093a6a" }
+# 官方 v0.1.60。两条一起改，只钉正式版标签对应的提交（docs/指南/跟上游.md）
+c2ly-core = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "3b67ef40483782939db81f9d6c057af03870f300" }
+c2ly-protocol = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "3b67ef40483782939db81f9d6c057af03870f300" }
 keyring = "3"
 tokio = { version = "1", features = ["sync", "time"] }
 zeroize = "1"
@@ -66,8 +66,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 rcgen = "0.13"
-tokio-rustls = "0.25"
-tokio-tungstenite = "0.21"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+tokio-tungstenite = "0.24"
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
