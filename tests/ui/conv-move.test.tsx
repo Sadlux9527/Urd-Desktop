@@ -1,6 +1,6 @@
 // 对话在这台电脑和云端之间搬：进度。本机的包由假的 conv_* 命令给，服务器按协议一块一块收发。
 import { chat, conv, fake, got, list, push, show } from "./mount";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { LocalNote } from "../../src/components/Cloud";
 import { useC2 } from "../../src/store";
@@ -11,6 +11,10 @@ const MB = 1024 * 1024;
 const note = () => [...document.querySelectorAll(".note")].map((x) => x.textContent!).find((t) => t.startsWith("正在把对话"));
 const answer = (kind: string, v: Obj) => chat({ t: "event", session: v.session, kind, text: JSON.stringify(v) });
 const b64 = (n: number) => btoa("x".repeat(n));
+
+let handlers: typeof fake.on;
+beforeEach(() => { handlers = { ...fake.on }; });
+afterEach(() => { fake.on = handlers; });
 
 test("送回云端：显示传了多少，服务器收到一块走一步", async () => {
   const size = 12.5 * MB;

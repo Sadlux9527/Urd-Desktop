@@ -20,6 +20,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
+          setupFiles: ["tests/fresh-storage.ts"],
           browser: { enabled: true, provider: playwright(), headless: true, screenshotFailures: false, instances: [{ browser: "webkit" }] },
         },
       },
@@ -30,6 +31,7 @@ export default defineConfig({
         test: {
           name: "ui",
           include: ["tests/ui/**/*.test.tsx"],
+          setupFiles: ["tests/fresh-storage.ts"],
           browser: { enabled: true, provider: playwright({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } }), headless: true, screenshotFailures: false, viewport: { width: 1200, height: 800 }, instances: [{ browser: "webkit" }, { browser: "chromium" }] },
         },
       },
