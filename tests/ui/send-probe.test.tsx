@@ -31,8 +31,10 @@ test("带大图的消息传得慢，不当成断线去查连接；小消息照�
     expect(probes).toBe(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(probes).toBe(1); // 小的到 3 秒，查一次；图还在传，不查
-    await vi.advanceTimersByTimeAsync(40_000);
-    expect(probes).toBe(2); // 图的 3 + 40 秒也到了
+    await vi.advanceTimersByTimeAsync(39_999);
+    expect(probes).toBe(1); // 图要等足 3 + 40 秒
+    await vi.advanceTimersByTimeAsync(1);
+    expect(probes).toBe(2);
   } finally {
     vi.useRealTimers();
   }

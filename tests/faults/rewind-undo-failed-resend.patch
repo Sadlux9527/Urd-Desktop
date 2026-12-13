@@ -1,0 +1,14 @@
+bug：重来走旧活动记录恢复时撤销失败，仍然重发了对话（a31b9d4）
+测试：tests/ui/fork.test.tsx
+变红：「重来」勾了同时恢复、走旧活动记录恢复时撤销失败：不重发，字还在输入框
+
+diff --git a/src/components/RewindRestore.tsx b/src/components/RewindRestore.tsx
+--- a/src/components/RewindRestore.tsx
++++ b/src/components/RewindRestore.tsx
+@@ -83,3 +83,5 @@
+       });
+-      return ok && canRestore() && restoreSince(t.rewind.session, t.rewind.atMs);
++      if (!ok || !canRestore()) return false;
++      await restoreSince(t.rewind.session, t.rewind.atMs);
++      return true;
+     },
