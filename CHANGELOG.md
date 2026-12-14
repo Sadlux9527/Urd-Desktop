@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.6.0] - 2026-12-14
+
 ### 新增
 
 - Windows 上 Claude 也能用鼠标和键盘。以管理员身份运行的程序和 Windows 的安全提示它碰不到。
@@ -198,7 +200,8 @@
 
 第一个公开版本：Tauri v2 跨平台桌面壳，带 PDF、OCR 和 Windows 适配，上下文占用明细，推理强度，工作区选择。
 
-[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...HEAD
+[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.3...v0.4.4
