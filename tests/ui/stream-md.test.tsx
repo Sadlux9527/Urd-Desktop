@@ -2,6 +2,7 @@
 import { chat, conv, history, list, show } from "./mount";
 import { expect, test, vi } from "vitest";
 import { Chat } from "../../src/components/Chat";
+import { md } from "../../src/markdown";
 import { useC2 } from "../../src/store";
 import { seal, user } from "../unit/events";
 
@@ -60,6 +61,61 @@ test("公式写到一半不硬画，写完再画", async () => {
   await vi.waitFor(() => expect(ai().querySelector(".md-math-in annotation")?.textContent).toBe("\\frac{a}{b}"));
   expect(ai().querySelector(".katex-error")).toBeNull();
   expect(ai().textContent).not.toContain("$$");
+});
+
+/** 一段长代码：块注释和反引号字符串都跨行 */
+const longCode = Array.from({ length: 160 }, (_, i) =>
+  i % 10 === 3 ? `/* 第 ${i} 行的注释\n   跨了一行 */` : i % 10 === 7 ? `const s${i} = \`模板\n字符串 ${i}\`;` : `const value${i} = load("${i}.json"); // 第 ${i} 行`).join("\n");
+/** 代码前 n 个字在回答里显示出来的样子：末尾的空白不算 */
+const codeSoFar = (n: number) => longCode.slice(0, n).trimEnd();
+const shownCode = () => ai().querySelector("pre code")!.textContent!.trimEnd();
+const colored = (el: Element) => [...el.querySelectorAll("pre code [class^=tk-]")].map((s) => `${s.className}:${s.textContent}`);
+
+test("长代码块还没写完：前面写完的行不重画，上色和整段画出来的一样", async () => {
+  await streaming("```ts\n" + longCode.slice(0, 3000));
+  const first = ai().querySelector("pre code .tk-k")!;
+  expect(first.textContent).toBe("const");
+  await live("delta", longCode.slice(3000, 3600));
+  await vi.waitFor(() => expect(shownCode()).toBe(codeSoFar(3600)));
+  expect(first.isConnected, "第一行还是原来的节点").toBe(true);
+  const whole = document.createElement("div");
+  whole.innerHTML = md("```ts\n" + codeSoFar(3600) + "\n```");
+  expect(colored(ai())).toEqual(colored(whole));
+  expect(ai().querySelector(".code-bar span")?.textContent).toBe("ts");
+  expect(ai().querySelector(".code-copy")).not.toBeNull();
+
+  const full = "```ts\n" + longCode + "\n```\n\n完。";
+  await live("delta", full.slice("```ts\n".length + 3600));
+  await live("text", full); await live("mark", "m1"); await live("status", "idle");
+  await vi.waitFor(() => expect(document.querySelector(".chat .m.ai.streaming")).toBeNull());
+  expect(done().querySelector("pre code")!.textContent).toBe(longCode);
+});
+
+test("长代码块定下一段时：在淡入的字接着淡入，新来的字也淡入", async () => {
+  // 淡入拉长到 10 分钟：测试跑多慢都不会有字提前淡完
+  const root = document.documentElement.style;
+  root.setProperty("--dsh-claude-duration-stream-fade", "600s");
+  try {
+    // 打开时已经写了一段：这一段直接显示，之后来的字逐字淡入
+    const start = 1100;
+    await streaming("```ts\n" + longCode.slice(0, start));
+    // 每批大小轮着来：一批里有好几行时，断点会落在这一批新来的字中间
+    const sizes = [50, 200, 400, 30];
+    for (let n = start, i = 0; n < 4000; n += sizes[i++ % sizes.length]) {
+      const to = n + sizes[i % sizes.length];
+      await live("delta", longCode.slice(n, to));
+      await vi.waitFor(() => expect(shownCode()).toBe(codeSoFar(to)));
+      // 淡入中的字：旧的档在前，每档按到达先后
+      let fading = "";
+      for (let s = 7; s >= 0; s--) for (const r of CSS.highlights.get(`c2-tok-${s}`) ?? []) {
+        const node = r.startContainer as Text;
+        if (node.isConnected) fading += node.data.slice(r.startOffset, r.endOffset);
+      }
+      expect(fading, `前 ${to} 个字`).toBe(longCode.slice(start, to).replace(/\s/g, ""));
+    }
+  } finally {
+    root.removeProperty("--dsh-claude-duration-stream-fade");
+  }
 });
 
 test("写完以后和整段画出来的一样", async () => {

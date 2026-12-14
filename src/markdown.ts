@@ -3,7 +3,7 @@ import { Lexer, Marked } from "marked";
 import DOMPurify from "dompurify";
 import remend from "remend";
 import katex from "katex";
-import { esc, highlight } from "./highlight";
+import { esc, highlight, STREAM_CODE_MIN } from "./highlight";
 import { kindOfLang } from "./artifacts/kind";
 import { barePathExtension, imageHtml, linkHtml, linkRoot, parseCodePath, parseImageSrc, parseLinkTarget } from "./localpath";
 
@@ -138,16 +138,22 @@ marked.use({
       return p ? imageHtml(p, text) : false;
     },
     code({ text, lang }) {
-      const l = (lang || "").split(/\s/)[0];
-      // html / svg / markdown / jsx / tsx 的代码块可以存成成品，在右侧「成品」标签里打开（点击由 Chat 里的委托处理）
+      const l = codeLang(lang);
       const art = kindOfLang(l, text);
-      return `<div class="code"${art ? ` data-art="${art}"` : ""}><div class="code-bar"><span>${esc(l) || "text"}</span>` +
-        (art ? `<button type="button" class="code-art" title="在右侧「成品」里打开，存在本机">预览成品</button>` : "") +
-        `<button type="button" class="code-wrap" title="长行自动换行（所有代码块）">换行</button>` +
-        `<button type="button" class="code-copy">复制</button></div><pre><code>${highlight(text, l)}</code></pre></div>`;
+      return `<div class="code"${art ? ` data-art="${art}"` : ""}><div class="code-bar">${codeBar(l, art)}</div><pre><code>${highlight(text, l)}</code></pre></div>`;
     },
   },
 });
+
+/** 围栏信息里的语言：第一个词 */
+export const codeLang = (lang: string | undefined) => (lang || "").split(/\s/)[0];
+/** 代码块顶上那一栏里面的内容。html / svg / markdown / jsx / tsx 的代码块可以存成成品，在右侧「成品」标签里打开（点击由 Chat 里的委托处理） */
+export function codeBar(l: string, art: string | null) {
+  return `<span>${esc(l) || "text"}</span>` +
+    (art ? `<button type="button" class="code-art" title="在右侧「成品」里打开，存在本机">预览成品</button>` : "") +
+    `<button type="button" class="code-wrap" title="长行自动换行（所有代码块）">换行</button>` +
+    `<button type="button" class="code-copy">复制</button>`;
+}
 
 /** 还在输出的那一段：补全没写完的 **粗体、`代码`、~~删除线~~，免得先露出符号。
  *  写到一半的链接只留文字、图片先不画（remend 会补成假地址，画出来是点不动的链接和破图）。
@@ -202,10 +208,11 @@ export function hasRichMarkdown(text: string): boolean {
 /**
  * 流式增量拆块：把已完成的前置顶层 Markdown 块和末尾正在生长的最后一块分开，
  * 避免长回答流式输出时每帧重解析、重高亮、重消毒前面已经写完的代码块与段落。
- * 含引用链接定义（tokens.links 非空）或不足 2 块时返回 null，退回整段渲染。
+ * 最后一块是围栏代码时带出 code（语言和到目前为止的代码），由 AnswerBody 按行分段画；只有这一块时，代码长到 STREAM_CODE_MIN 字才拆。
+ * 含引用链接定义（tokens.links 非空）或不足 2 块（且不是够长的围栏代码）时返回 null，退回整段渲染。
  * lexer 失败则直接返回整段的纯文本 HTML，不再解析一次。
  */
-export function mdStreamParts(text: string): { stable: string[]; tail: string } | { plainHtml: string } | null {
+export function mdStreamParts(text: string): StreamParts | { plainHtml: string } | null {
   if (!text || text.length < 120) return null;
   // 接着上次的切点：切点前的块已经写完，只从最后一块的开头往后解析。主区和分屏可能同时在流，各留各的
   // 切点后面先来空行时不用：前一块末尾的换行归它还是自成一块，要看后面有几个换行
@@ -221,11 +228,15 @@ export function mdStreamParts(text: string): { stable: string[]; tail: string } 
   if (tokens.links && Object.keys(tokens.links).length > 0) return null;
   const fresh = tokens.filter((tok) => tok.type !== "space" && tok.raw);
   const blocks = [...(base?.stable ?? []), ...fresh.map((tok) => tok.raw)];
-  if (blocks.length <= 1) return null;
+  const last = fresh[fresh.length - 1] as Block & { lang?: string; text?: string } | undefined;
+  const code = last?.type === "code" && last.codeBlockStyle !== "indented" ? { lang: codeLang(last.lang), text: last.text ?? "" } : null;
+  // 只有一个代码块时，长到能定下一段再拆：拆开时换了一层 DOM，太早换会让已经淡入过的字再淡入一遍
+  if (blocks.length <= 1 && !(code && code.text.length >= STREAM_CODE_MIN)) return null;
   const stable = blocks.slice(0, -1), tail = blocks[blocks.length - 1];
-  rememberCut(text, from, stable, tokens);
-  return { stable, tail };
+  if (stable.length) rememberCut(text, from, stable, tokens);
+  return code ? { stable, tail, code } : { stable, tail };
 }
+export type StreamParts = { stable: string[]; tail: string; code?: { lang: string; text: string } };
 
 /** 最近几段流式回答的切点：head 是最后一块之前的原文，stable 是那之前已写完的块 */
 const cuts: { head: string; at: number; stable: string[] }[] = [];

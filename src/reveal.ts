@@ -138,6 +138,27 @@ function align(a: string, b: string) {
 }
 
 /**
+ * 流式长代码块把还在长的那一段（from）开头 cut 个字定成新的一段（to，刚挂上）：那些字里还在淡入的跟到 to 上接着淡入，
+ * from 从 cut 起重新计数，下一次 revealScan(from) 看到的就只是后面新长出来的字。cut 落在换行后，不会把一个字劈开。
+ * from 还没扫过（打开对话时代码已经写了一大段）：现在显示的都算看过了，不再淡入。
+ * 一批来了好几行时，cut 会落在这批新字中间：定下来的那段开头是上次看到的字，后面那些新字在那段里淡入。
+ * 要在 revealScan(from) 之前调，淡入的先后才和字的先后一样。
+ */
+export function revealHandOff(from: HTMLElement, to: HTMLElement, cut: number) {
+  const old = seen.get(from);
+  seen.set(from, old === undefined ? from.textContent || "" : old.slice(cut));
+  let moved = false;
+  for (const r of runs) {
+    if (r.el !== from) continue;
+    if (r.start < cut) { r.el = to; moved = true; } else r.start -= cut;
+  }
+  if (old !== undefined && cut > old.length) {
+    seen.set(to, old);
+    revealScan(to, true);
+  } else if (moved) snaps.set(to, walk(to).entries);
+}
+
+/**
  * 这块回答的 DOM 刚被改写过（AiMsg 的 useLayoutEffect 里调，浏览器还没画）：量出新长出来的字，排进淡入队列，
  * 并立刻画一帧，让新字在第一帧就是透明的。
  */
