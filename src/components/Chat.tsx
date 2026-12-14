@@ -665,15 +665,21 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
     const most = anchorTurnId.current !== null ? view : holding ? Math.max(pad.current, view * 0.4) : pad.current;
     setPad(Math.min(need, most));
   }, [setPad]);
+  /** 程序接管滚动：不再算用户在滚。按键、滚轮排下的「下一帧开始计手势」和停手计时一并取消，
+   *  不然下一帧又把 userScrolling 置回真，这期间行高变化不补位置 */
+  const endUserScroll = useCallback(() => {
+    clearTimeout(scrollIdle.current);
+    cancelAnimationFrame(idleFrame.current);
+    userScrolling.current = wantsUp.current = false;
+  }, []);
   const toBottom = useCallback(() => {
     const el = box.current; if (!el) return;
     if (el.scrollTop >= el.scrollHeight - el.clientHeight) return;
-    userScrolling.current = false;
-    wantsUp.current = false;
+    endUserScroll();
     lastReading.current = undefined;
     el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
-  }, []);
+  }, [endUserScroll]);
   const keepReading = useCallback((rowsChanged = false) => {
     const el = box.current, c = col.current, reading = lastReading.current;
     if (!el || !c || !reading || follow.current || anchorTurnId.current !== null) return;
@@ -709,8 +715,7 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
     if (chatAnchor && freshUser && latestUser) {
       pendingReading.current = undefined;
       lastReading.current = undefined;
-      userScrolling.current = false;
-      wantsUp.current = false;
+      endUserScroll();
       const targetId = latestUser.id;
       anchoredUsers.current.add(targetId);
       anchorTurnId.current = targetId;
@@ -815,8 +820,7 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
     if (!target) return;
     const el = box.current!;
     follow.current = false;
-    userScrolling.current = false;
-    wantsUp.current = false;
+    endUserScroll();
     lastReading.current = undefined;
     anchorTurnId.current = null;
     // DSH turn-nav-jump：远处先跳到只差 480px，最后一段弹簧滑进去；落点短线在行上方 8px，留 24px 让它露出来
@@ -827,7 +831,7 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
       setLandedId(id);
       landTimer.current = window.setTimeout(() => setLandedId((cur) => (cur === id ? null : cur)), motionMs("--dsh-claude-period-landed", 1400));
     });
-  }, []);
+  }, [endUserScroll]);
 
   const jumpToFind = useCallback((row: Element, range?: Range) => {
     const el = box.current, c = col.current;
@@ -835,21 +839,23 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
     stopGlide(el);
     slide.stop();
     cancelAnimationFrame(turnAnchorFrame.current);
-    follow.current = userScrolling.current = wantsUp.current = false;
+    follow.current = false;
+    endUserScroll();
     pendingReading.current = undefined;
     anchorTurnId.current = null;
     centerFindHit(el, row, range);
     lastTop.current = el.scrollTop;
     lastReading.current = captureReading(el, c, shown.current);
     setBelow(el.scrollHeight - el.scrollTop - el.clientHeight >= 80);
-  }, [slide]);
+  }, [slide, endUserScroll]);
 
   const loadOlderPage = useCallback((automatic = false) => {
-    follow.current = userScrolling.current = wantsUp.current = false;
+    follow.current = false;
+    endUserScroll();
     anchorTurnId.current = null;
     if (box.current && col.current) lastReading.current = captureReading(box.current, col.current, shown.current);
     return loadOlder(automatic);
-  }, [loadOlder]);
+  }, [loadOlder, endUserScroll]);
   const continueFind = useCallback(() => loadOlderPage(true), [loadOlderPage]);
 
   // 代码块的复制和换行按钮、本机链接和图片（markdown.ts 生成的）
@@ -867,7 +873,8 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
     clearTimeout(scrollIdle.current);
     cancelAnimationFrame(idleFrame.current);
     // 到点后还要再空过一帧才算停手：机器忙时平滑滚动两帧能隔得比 SCROLL_IDLE_MS 还久，
-    // 计时先到就会清掉「往上读」，补位置时写 scrollTop 还会打断原生滚动。还在滚的话这一帧的 scroll 事件先到，把它取消
+    // 计时先到就会清掉「往上读」，补位置时写 scrollTop 还会打断原生滚动。下一帧有新的滚动位置的话，scroll 事件先于帧回调到，把它取消。
+    // 滚动线程恰好掉一帧、这一帧没有 scroll 时仍会提前算停手；再出现就改成支持 scrollend 的引擎滚动起来以后等 scrollend
     scrollIdle.current = window.setTimeout(() => { idleFrame.current = requestAnimationFrame(finishScroll); }, SCROLL_IDLE_MS);
   };
   const startScroll = (el: HTMLElement, up: boolean) => {
@@ -978,8 +985,7 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
       {below && (
         <button type="button" className="newbelow" onClick={() => {
           anchorTurnId.current = null;
-          userScrolling.current = false;
-          wantsUp.current = false;
+          endUserScroll();
           lastReading.current = undefined;
           setPad(0);
           const el = box.current!;

@@ -1,5 +1,5 @@
 import { chat, conv, fake, got, list, show } from "./mount";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Chat } from "../../src/components/Chat";
 import { useC2 } from "../../src/store";
@@ -38,14 +38,19 @@ async function start(id: string, events = latest) {
 async function press(key: "Home" | "PageUp") {
   const el = box();
   el.focus({ preventScroll: true });
-  const from = el.scrollTop;
-  let finished = false, min = from;
-  const onEnd = () => { finished = true; };
-  // 12-09 发版机上 Home 后停在 227：记下这次到过的最小位置，分清「没到过顶」还是「到顶后被拉走」
-  const onScroll = () => { min = Math.min(min, el.scrollTop); };
-  const why = () => `按 ${key}：从 ${from}，最小到过 ${min}，现在 ${el.scrollTop}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，scrollend ${finished}`;
+  const from = el.scrollTop, t0 = performance.now();
+  let finished = false, min = from, scrolls = 0, firstScroll = "无", ended = "无", keydown = "没到列表";
+  const at = () => `${Math.round(performance.now() - t0)}ms`;
+  const onEnd = () => { if (!finished) ended = `${at()} 在 ${el.scrollTop}`; finished = true; };
+  // 12-09 发版机上 Home 后停在 227：记下这次到过的最小位置，分清「没到过顶」还是「到顶后被拉走」。
+  // 12-13 digest 那条「最小到过」等于起点却收到 scrollend：再记 scroll 次数、按键有没有到列表、scrollend 什么时候来
+  const onScroll = () => { if (!scrolls++) firstScroll = `${at()} 在 ${el.scrollTop}`; min = Math.min(min, el.scrollTop); };
+  const onKey = (e: KeyboardEvent) => { keydown = `${at()}，取消 ${e.defaultPrevented}`; };
+  const why = () => `按 ${key}：从 ${from}，最小到过 ${min}，现在 ${el.scrollTop}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，` +
+    `scroll ${scrolls} 次（第一次 ${firstScroll}），scrollend ${ended}，keydown ${keydown}，焦点 ${document.activeElement === el ? "在列表上" : document.activeElement?.tagName}`;
   el.addEventListener("scrollend", onEnd);
   el.addEventListener("scroll", onScroll);
+  el.addEventListener("keydown", onKey);
   try {
     await userEvent.keyboard(`{${key}}`);
     if (from > 0 && "onscrollend" in el) await expect.poll(() => finished).toBe(true);
@@ -56,7 +61,16 @@ async function press(key: "Home" | "PageUp") {
   } finally {
     el.removeEventListener("scrollend", onEnd);
     el.removeEventListener("scroll", onScroll);
+    el.removeEventListener("keydown", onKey);
   }
+}
+
+/** 程序改 scrollTop，等它的 scroll 事件派发完 */
+async function moveTo(top: number) {
+  const el = box();
+  const seen = new Promise((resolve) => el.addEventListener("scroll", resolve, { once: true }));
+  el.scrollTop = top;
+  await seen;
 }
 
 async function scrollTo(top: number) {
@@ -66,11 +80,14 @@ async function scrollTo(top: number) {
   const onScroll = () => { scrolled = true; };
   el.addEventListener(event, onScroll, { once: true });
   try {
+    // 写之前、写完当场读、事件到了以后各记一次：当场就差是当时滚不到那么远，事后才差是被什么挪了
+    const was = `写前 ${el.scrollTop}/${el.scrollHeight - el.clientHeight}`;
     el.scrollTop = top;
+    const wrote = `写完当场 ${el.scrollTop}`;
     await expect.poll(() => scrolled).toBe(true);
     // 12-09 发版机上偶发差 82px，本机复现不出来；挂了时把当时的样子带出来
     const rows = [...el.querySelectorAll<HTMLElement>(".col > *")].map((r) => `${r.dataset.laidOut ? "L" : "-"}${r.getBoundingClientRect().height.toFixed(1)}`);
-    expect(Math.abs(el.scrollTop - top), `scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，行 ${rows.join(" ")}`).toBeLessThan(2);
+    expect(Math.abs(el.scrollTop - top), `${was}，${wrote}，差 ${el.scrollTop - top}，scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，行 ${rows.join(" ")}`).toBeLessThan(2);
   } finally {
     el.removeEventListener(event, onScroll);
   }
@@ -134,14 +151,74 @@ test("机器忙、按 Home 之后画面晚了才开始滚，到顶照样自动�
 test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载更早的一页", async () => {
   const id = "auto-stall-mid";
   await start(id);
-  // 12-13 发版机上 Home 到了顶却没翻页：滚动途中两帧之间隔得比停手判定还久。这里在第二下滚动时把主线程占 300 毫秒
-  let n = 0;
-  const busy = () => { if (++n !== 2) return; const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ } };
+  // 12-13 发版机上 Home 到了顶却没翻页：滚动途中两帧之间隔得比停手判定还久。
+  // 已经滚过一下（停手计时在走）、还没进自动翻页的两屏线时，把主线程占 300 毫秒。
+  // 这个监听挂在列表上，比 React 的 onScroll 先跑，卡住时这一下还没被拿去判断翻页
+  let n = 0, stalledAt = -1;
+  const busy = () => {
+    const top = box().scrollTop;
+    if (++n < 2 || stalledAt >= 0 || top < box().clientHeight * 2) return;
+    stalledAt = top;
+    const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ }
+  };
   box().addEventListener("scroll", busy);
   try {
     await press("Home");
   } finally {
     box().removeEventListener("scroll", busy);
+  }
+  expect(stalledAt, "没在两屏线以外卡住，这一次没测到什么").toBeGreaterThanOrEqual(box().clientHeight * 2);
+  await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
+  await reply(id, full.slice(0, cut), false, cut + 1);
+});
+
+test("停手计时先到、下一帧才接着滚：不算停手，到顶照样自动翻页", async () => {
+  const id = "auto-timer-first";
+  await start(id);
+  const el = box();
+  // 把「停手计时到点」和「下一帧的 scroll 事件」的先后固定下来：计时先到，这一帧的帧回调还没跑，scroll 先来。
+  // 按键和滚动位置都由测试自己给，不靠浏览器平滑滚动的节奏。
+  // 一段平滑滚动中途没有 scrollend，测试一步步改 scrollTop 每步都会来一个（Chromium），在到达列表前拦下
+  const midway = (e: Event) => e.stopPropagation();
+  window.addEventListener("scrollend", midway, true);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    vi.advanceTimersToNextFrame();
+    await moveTo(el.clientHeight * 3);
+    // 只跑已经排着的停手计时，它到点后再排的帧回调留到下一帧
+    vi.runOnlyPendingTimers();
+    expect(older()).toHaveLength(0);
+    await moveTo(0);
+    vi.advanceTimersToNextFrame();
+  } finally {
+    vi.useRealTimers();
+    window.removeEventListener("scrollend", midway, true);
+  }
+  await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
+  await reply(id, full.slice(0, cut), false, cut + 1);
+});
+
+test("刚按了一下方向键就点「加载更早的内容」，上面的行变高时正在读的位置不动", async () => {
+  const id = "auto-click-after-key";
+  await start(id);
+  const el = box(), mark = question(20).element();
+  const before = topOf(mark);
+  const raf = window.requestAnimationFrame.bind(window);
+  const realFrame = () => new Promise((r) => raf(r));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    // 按键排下的「下一帧开始计手势」还没跑，同一帧里就点了按钮：点按钮已经不是在滚了
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    (more.element() as HTMLElement).click();
+    vi.advanceTimersToNextFrame();
+    const above = el.querySelector<HTMLElement>(".col > .row-skip, .col > [data-item]")!;
+    above.style.minHeight = `${above.getBoundingClientRect().height + 200}px`;
+    // 停手计时不往前走：等它补的话，画面已经跳过一下了。只等真的两帧，让 ResizeObserver 跑完
+    await realFrame(); await realFrame();
+    expect(Math.abs(topOf(mark) - before)).toBeLessThan(2);
+  } finally {
+    vi.useRealTimers();
   }
   await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
   await reply(id, full.slice(0, cut), false, cut + 1);
