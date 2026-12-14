@@ -36,6 +36,10 @@ export async function show(ui: ReactNode, withDialog = true) {
 beforeAll(async () => {
   await vi.waitFor(() => expect(useC2.getState().prefs.active).toBe("c1"));
   await push("c2ly-status", "online");
+  // 字体是 font-display: swap。先用后备字体排的回答行，滚出屏幕后 content-visibility 一直记着旧高度，
+  // 滚回来才换字体变矮；Windows CI 的后备字体宽一些，chat-auto-scroll 因此差 82px。先加载好再画
+  const css = getComputedStyle(document.documentElement);
+  await Promise.all(["--font-ui", "--font-prose", "--font-code"].map((v) => document.fonts.load(`16px ${css.getPropertyValue(v)}`, "Aa")));
 });
 export function hide() {
   root?.unmount(); root = null;

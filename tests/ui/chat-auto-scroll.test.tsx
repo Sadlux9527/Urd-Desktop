@@ -85,9 +85,9 @@ async function scrollTo(top: number) {
     el.scrollTop = top;
     const wrote = `写完当场 ${el.scrollTop}`;
     await expect.poll(() => scrolled).toBe(true);
-    // 12-09 发版机上偶发差 82px，本机复现不出来；挂了时把当时的样子带出来
+    // 12-09、12-14 发版机上差 82px：写完以后视口上方的行换字体矮了一行字（字体现在由 mount 先加载）。再挂看字体状态和列宽
     const rows = [...el.querySelectorAll<HTMLElement>(".col > *")].map((r) => `${r.dataset.laidOut ? "L" : "-"}${r.getBoundingClientRect().height.toFixed(1)}`);
-    expect(Math.abs(el.scrollTop - top), `${was}，${wrote}，差 ${el.scrollTop - top}，scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，行 ${rows.join(" ")}`).toBeLessThan(2);
+    expect(Math.abs(el.scrollTop - top), `${was}，${wrote}，差 ${el.scrollTop - top}，scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，列宽 ${el.querySelector(".col")?.clientWidth}，字体 ${document.fonts.status}，行 ${rows.join(" ")}`).toBeLessThan(2);
   } finally {
     el.removeEventListener(event, onScroll);
   }
