@@ -5,7 +5,7 @@ import { useC2 } from "../store";
 import { baseName } from "../paths";
 import { CloseIcon } from "./icons";
 import { Segments, composing } from "./ui";
-import { displayTitle } from "../title";
+import { displayTitle, listTitle } from "../title";
 
 export function BtwReturnBar() {
   const back = useC2((s) => s.btwReturnSession);
@@ -112,7 +112,7 @@ export function CrossSessionModal() {
       const title = displayTitle(target?.title, targetId);
       insertDraft(`\n<referenced-session title="${title}">\n${digest}\n</referenced-session>\n`);
       setCrossOpen(null);
-      localNote(`已将对话「${title}」的摘要附入输入框`);
+      localNote(`已将对话「${listTitle(target?.title, targetId)}」的摘要附入输入框`);
     } catch (e: any) {
       setErr(e?.message || String(e));
     } finally {
@@ -165,7 +165,7 @@ export function CrossSessionModal() {
                     className={"df-item" + (c.id === targetId ? " on" : "")}
                     onClick={() => setTargetId(c.id)}
                   >
-                    <span className="df-item-title">{displayTitle(c.title)}</span>
+                    <span className="df-item-title">{listTitle(c.title)}</span>
                     <span className="df-item-sub">{baseName(c.folder || "")}</span>
                   </button>
                 ))}
@@ -175,7 +175,7 @@ export function CrossSessionModal() {
                   rows={3}
                   className="set-textarea"
                   value={msg}
-                  placeholder={`发送给「${displayTitle(target?.title, "目标对话")}」的消息内容…`}
+                  placeholder={`发送给「${listTitle(target?.title, "目标对话")}」的消息内容…`}
                   onChange={(e) => setMsg(e.target.value)}
                 />
               )}

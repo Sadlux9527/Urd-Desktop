@@ -8,6 +8,7 @@ import * as P from "../project/store";
 import * as A from "../artifacts/store";
 import { CloseIcon, RefreshIcon } from "./icons";
 import { fmtChars } from "./Attach";
+import { listTitle } from "../title";
 import { PopItem, Popover, Segments, ask, menuKeys } from "./ui";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
@@ -287,7 +288,7 @@ function MemoryTab({ folder, pid }: { folder: string; pid: string }) {
               <div className="proj-dec-text">{d.text}</div>
               {d.sample && <details className="proj-sample"><summary>样本（{d.sample.lang || "代码"}，{fmtChars(d.sample.code.length)}）</summary><pre className="att-preview">{d.sample.code}</pre></details>}
               <div className="proj-row-meta">
-                {[when(d.created), d.sessionTitle ? `来自「${d.sessionTitle}」` : d.session ? "来自一个对话" : "手动添加", d.status !== "active" ? STATUS_LABEL[d.status] : "",
+                {[when(d.created), d.sessionTitle ? `来自「${listTitle(d.sessionTitle)}」` : d.session ? "来自一个对话" : "手动添加", d.status !== "active" ? STATUS_LABEL[d.status] : "",
                   d.replaces && byId.get(d.replaces) ? `更正了「${clip(byId.get(d.replaces)!.text, 20)}」` : ""].filter(Boolean).join(" · ")}
               </div>
             </div>

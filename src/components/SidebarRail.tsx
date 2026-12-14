@@ -8,6 +8,7 @@ import { folderOf, useC2 } from "../store";
 import { useUiPrefs } from "../ui-prefs";
 import { useTheme } from "../theme";
 import { keys } from "../paths";
+import { isHandedTask } from "../cloud/subtasks";
 
 export function SidebarRail({
   onExpand,
@@ -20,7 +21,8 @@ export function SidebarRail({
 }) {
   const entries = useUiPrefs((s) => s.sidebarEntries);
   const { unreadCount, awaitingCount, runningCount } = useC2(useShallow((s) => ({
-    unreadCount: s.sessions.reduce((n, c) => n + (s.unreadSessions[c.id] && c.id !== s.current ? 1 : 0), 0),
+    // 别的对话交来的任务在侧栏里收着，未读只在「子任务」行上数，这里不算
+    unreadCount: s.sessions.reduce((n, c) => n + (s.unreadSessions[c.id] && c.id !== s.current && !isHandedTask(c.title) ? 1 : 0), 0),
     awaitingCount: Object.keys(s.awaitingSessions).length + (s.consents.length > 0 ? 1 : 0),
     runningCount: s.sessions.reduce((n, c) => n + (c.running ? 1 : 0), 0),
   })));

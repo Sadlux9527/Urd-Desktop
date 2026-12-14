@@ -11,7 +11,8 @@ import { cloudOn, folderOf, useC2, type SearchTab } from "../store";
 import { useUiPrefs } from "../ui-prefs";
 import { CloseIcon, FolderIcon, FolderPlusIcon, MessageIcon, NoteIcon, PackageIcon, SearchIcon, SettingsIcon, TerminalIcon, ZapIcon } from "./icons";
 import { Segments, composing } from "./ui";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
+import { agentName, isOtherAgent } from "../cloud/agents";
 
 interface PaletteItem {
   id: string;
@@ -105,7 +106,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
     if (s.tab === "all" || s.tab === "sessions") {
       const sorted = [...s.sessions].sort((a, b) => Number(!!b.running) - Number(!!a.running) || b.updated_at - a.updated_at);
       for (const c of sorted) {
-        const title = displayTitle(c.title);
+        const title = listTitle(c.title);
         // 上一个词的命中，等新的来了再换
         const hit = s.hitsFor === kw ? s.hits[c.id] : "";
         if (!kw || title.toLowerCase().includes(kw) || (c.title || "").toLowerCase().includes(kw) || hit || (c.folder || "").toLowerCase().includes(kw)) {
@@ -114,7 +115,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
             group: "对话",
             icon: <MessageIcon />,
             title,
-            meta: c.folder ? baseName(c.folder) : undefined,
+            meta: [isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)].filter(Boolean).join(" · ") || undefined,
             hint: c.running ? "运行中" : c.archived ? "已归档" : relTime(c.updated_at),
             excerpt: hit || undefined,
             run: () => { closeSearch(); open(c.id); if (hit) onFullTextHit?.(q.trim()); },

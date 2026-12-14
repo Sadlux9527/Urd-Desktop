@@ -19,7 +19,7 @@ import { useLocalLinks } from "./LocalLinks";
 import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
 import { FileCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
 import { SelectionBar } from "./SelectionBar";
 import { answerPick, quoteToSplit } from "../quote";
@@ -163,7 +163,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
           title="切换右侧分屏显示的对话"
           onClick={() => setPickOpen(!pickOpen)}
         >
-          <span className="split-title">{displayTitle(session?.title)}</span>
+          <span className="split-title">{listTitle(session?.title)}</span>
           {isOtherAgent(session) && <span className="meta agent-tag">{agentName(session!.agent!)}</span>}
           {running && <span className="run" aria-label="运行中" />}
           <ChevronDownIcon size={12} className="caret-svg" />
@@ -178,7 +178,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
                 desc={[isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)].filter(Boolean).join(" · ") || undefined}
                 onClick={() => { setPickOpen(false); openSplit(c.id); }}
               >
-                {displayTitle(c.title)}
+                {listTitle(c.title)}
               </PopItem>
             ))}
           </div>
@@ -265,7 +265,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
               ref={ta}
               rows={1}
               value={text}
-              placeholder={s.conn === "ready" ? `发消息给「${displayTitle(session?.title, "右侧对话")}」…` : "等待连接…"}
+              placeholder={s.conn === "ready" ? `发消息给「${listTitle(session?.title, "右侧对话")}」…` : "等待连接…"}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;

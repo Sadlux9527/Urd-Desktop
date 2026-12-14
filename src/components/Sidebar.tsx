@@ -31,7 +31,8 @@ import {
   type WsGroup,
 } from "../sidebar/tree";
 import { useSidebarDrag } from "../sidebar/drag";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
+import { isHandedTask } from "../cloud/subtasks";
 import { agentName, isOtherAgent } from "../cloud/agents";
 
 export { SidebarRail } from "./SidebarRail";
@@ -399,7 +400,8 @@ export function Sidebar({
     const isDraggingSelf = dragState?.kind === "conv" && dragState.from === c.id;
     const statusMark = renderStatus(st);
     const meta = [c.local && "保存在这台电脑上", c.folder && lastName(c.folder), new Date(c.updated_at * 1000).toLocaleString()].filter(Boolean).join(" · ");
-    const fullTitle = displayTitle(c.title);
+    const fullTitle = listTitle(c.title);
+    const tip = isHandedTask(c.title) ? `${fullTitle}\n${c.title}…` : fullTitle; // 交来的任务：悬停时看得到原来那句
 
     return (
       <div
@@ -419,7 +421,7 @@ export function Sidebar({
         onClick={() => { if (isClickSuppressed()) return; open(c.id); }}
         onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(c.id); } }}
         onContextMenu={(e) => { if (c.project_id) return; e.preventDefault(); setMenu({ c, x: e.clientX, y: e.clientY, open: true }); }}
-        title={meta ? `${fullTitle}\n${meta}` : fullTitle}
+        title={meta ? `${tip}\n${meta}` : tip}
       >
         {sidebarStatusSide === "left" && statusMark && <span className="conv-lead">{statusMark}</span>}
         <span className="t">{fullTitle}</span>
@@ -457,6 +459,30 @@ export function Sidebar({
   };
 
   const keepShown = (c: Session) => c.id === current || c.id === splitSession || !!unreadSessions[c.id] || !!awaitingSessions[c.id];
+  /** 别的对话交来的任务收进组末的「子任务」行；正在跑、等你处理、正开着、分屏开着的留在外面。
+   *  做完没读的也收：主会话已经拿到报告，一次交十个，做完不该又撑开十行 */
+  const tucked = (c: Session) => isHandedTask(c.title) && !c.running && c.id !== current && c.id !== splitSession && statusOf(c) !== "awaiting";
+  const groupBody = (key: string, list: Session[], opts?: { showWsChip?: boolean; draggable?: boolean }, preview = true) => {
+    const sub = list.filter(tucked);
+    const main = sub.length ? list.filter((c) => !sub.includes(c)) : list;
+    const subKey = key + ":sub";
+    const openSub = expanded.has(subKey);
+    const unread = sub.filter((c) => unreadSessions[c.id]).length;
+    return (
+      <>
+        {preview ? limited(key, main, opts) : main.map((c) => row(c, opts))}
+        {sub.length > 0 && (
+          <button type="button" className="conv-more conv-sub" aria-expanded={openSub} onClick={() => toggleExpand(subKey)}
+            title="其他对话交给 ChatGPT、Gemini 的任务">
+            <ChevronDownIcon size={12} className="conv-sub-chev" />
+            <span>子任务（{sub.length}）</span>
+            {unread > 0 && <span className="conv-sub-unread" aria-label={`${unread} 个未读`}>{unread}</span>}
+          </button>
+        )}
+        {openSub && sub.map((c) => row(c, { ...opts, draggable: false }))}
+      </>
+    );
+  };
   const limited = (key: string, list: Session[], opts?: { showWsChip?: boolean; draggable?: boolean }) => {
     const extra = list.length - GROUP_PREVIEW;
     if (extra <= 1) return list.map((c) => row(c, opts));
@@ -575,7 +601,7 @@ export function Sidebar({
             </div>
           )}
         </div>
-        {ws.list.length > 0 && (isFolded ? shown.map((c) => row(c, { draggable: true })) : limited("f:" + ws.key, ws.list, { draggable: true }))}
+        {ws.list.length > 0 && (isFolded ? shown.map((c) => row(c, { draggable: true })) : groupBody("f:" + ws.key, ws.list, { draggable: true }))}
         {isFolded && subInfo.cur && !shown.some((c) => c.id === subInfo.cur!.id) && row(subInfo.cur, { showWsChip: true })}
         {!isFolded && hasChildren && children!.map(renderTreeNode)}
       </section>
@@ -835,12 +861,12 @@ export function Sidebar({
           [...dateGroups].map(([g, list]) => (
             <section key={g} className="grp-date">
               <div className="day">{g}</div>
-              {limited("d:" + g, list, { showWsChip: true })}
+              {groupBody("d:" + g, list, { showWsChip: true })}
             </section>
           ))
         ) : sidebarGroup === "flat" ? (
           <section className="grp-flat">
-            {flatList.map((c) => row(c, { draggable: true }))}
+            {groupBody("flat", flatList, { draggable: true }, false)}
           </section>
         ) : sidebarGroup === "tree" ? (
           <>
@@ -859,7 +885,7 @@ export function Sidebar({
         {[...projects].map(([p, list]) => (
           <section key={p} className="grp-date">
             <div className="day"><StarIcon size={12} /> {p}</div>
-            {limited("p:" + p, list)}
+            {groupBody("p:" + p, list)}
           </section>
         ))}
       </div>

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { displayTitle, titleFromItems } from "../../src/title";
+import { displayTitle, listTitle, titleFromItems } from "../../src/title";
 
 test.each([
   // 附件：有正文显示正文，没有就显示文件名；标签会被截断在任何地方
@@ -37,6 +37,21 @@ test.each([
   [null, "（无标题）"],
 ])("%s", (raw, shown) => {
   expect(displayTitle(raw)).toBe(shown);
+});
+
+// 别的对话交来的任务：服务器把标题截到 60 个字，只剩英文开头
+test.each([
+  ["(A task handed to you by Claude, from another conversation o", "Claude 交来的任务"],
+  ["(A review asked of you by Claude, from another conversation ", "Claude 请你复核"],
+  ["(A task handed to you by ChatGPT, from another conversation ", "ChatGPT 交来的任务"],
+  ["(A task handed to you by Gemini, from another conversation of this user. Do it here) 审一下", "Gemini 交来的任务"],
+  // 截在认得出之前、改过名的、普通的：照 displayTitle
+  ["(A task handed to you by Claude", "(A task handed to you by Claude"],
+  ["(A task) 帮我看看", "(A task) 帮我看看"],
+  ["/Users/me/work/a.md 看看", "a.md 看看"],
+  [null, "（无标题）"],
+])("listTitle %s", (raw, shown) => {
+  expect(listTitle(raw)).toBe(shown);
 });
 
 const user = (text: string) => ({ k: "user", id: 1, text, at: 0 }) as const;

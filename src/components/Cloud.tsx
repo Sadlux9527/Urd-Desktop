@@ -13,7 +13,7 @@ import { useGrant, useResets } from "../cloud/resets";
 import { cloudDownloadable, stepDiff, sz } from "../cloud/steps";
 import { useArrive } from "./Motion";
 import { keys } from "../paths";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
 import { isOtherAgent } from "../cloud/agents";
 
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -206,7 +206,7 @@ export function ShareItem({ c, onDone }: { c: Session; onDone: () => void }) {
 /** 删对话前问一句。只在本机的，删掉就没有了。 */
 export const askRemove = (c: Session) => ask({
   title: "删除这个对话？", ok: "删除", danger: true,
-  body: c.local ? `“${displayTitle(c.title)}”只保存在这台电脑上，删除后无法恢复。` : `“${displayTitle(c.title)}”的聊天记录会一起删除，无法恢复。`,
+  body: c.local ? `“${listTitle(c.title)}”只保存在这台电脑上，删除后无法恢复。` : `“${listTitle(c.title)}”的聊天记录会一起删除，无法恢复。`,
 });
 
 /** 官方赠送的免费限额重置（C2 Cloud，对应原版 drawResets）。没有 grant 时不显示。 */

@@ -28,7 +28,8 @@ import {
   onCreated, onHistoryUsers, onIdle, onLanded, onRefused, rememberReturnNote, restoreUnacked,
   sendAcked, sendRewind, sendScope, takeBack, useOutbox, watchUnacked, whereOf, type SentFrom, type Unacked, type Waiting,
 } from "./cloud/send";
-import { displayTitle, isPictureTitle, titleFromItems } from "./title";
+import { displayTitle, isPictureTitle, listTitle, titleFromItems } from "./title";
+import { isHandedTask } from "./cloud/subtasks";
 import { folderDisplayName } from "./sidebar/tree";
 import { useUiPrefs } from "./ui-prefs";
 import type { Session, MascotMood, C2State, Consent } from "./store/types";
@@ -396,7 +397,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     // 和侧栏一样：共享项目用项目名；云端对话的目录在容器里，不当项目名
     const project = target.project_id ? target.project || ""
       : target.folder && !sessionInCloud(get(), target) ? folderDisplayName(target.folder, useUiPrefs.getState().folderAlias) : "";
-    return [project, displayTitle(target.title)].filter(Boolean).join(" · ");
+    return [project, listTitle(target.title)].filter(Boolean).join(" · ");
   };
   /**
    * 服务器、本机归档翻页和导出交来的报文都走这里。顺序：先拦下带密钥的私密回包，再分历史、实时事件和其他回包。
@@ -580,7 +581,7 @@ export const useC2 = create<C2State>((set, get, api) => {
         tl.apply("user", echoText);
         // 分叉出来的对话只画得出刚发的这句，说清楚前面的在哪
         const from = opened?.rewind?.fork ? opened.rewind.session : null;
-        if (from) tl.note(`从「${displayTitle(s.sessions.find((c) => c.id === from)?.title)}」分出来的，前面的内容在原对话里。`, undefined, undefined, from);
+        if (from) tl.note(`从「${listTitle(s.sessions.find((c) => c.id === from)?.title)}」分出来的，前面的内容在原对话里。`, undefined, undefined, from);
         tl.note(`正在启动 ${agentName(echoAgent)}…`, "starting");
       }
       oldestId = undefined;
@@ -626,7 +627,8 @@ export const useC2 = create<C2State>((set, get, api) => {
     set(patch);
     if (!was || v.text !== "idle") return;
     flash("happy");
-    reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`);
+    // 别的对话交来的任务做完不弹通知：交任务的对话已经拿到报告，一次交十个就弹十次
+    if (!isHandedTask(target?.title)) reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`);
     if (v.session === s.current) { flushStream(); tl?.expireCards(); sync(); namePictureChat(); }
     // ChatGPT、Gemini 做完一轮：问一下它的额度用到哪了（服务器去问助手，照官方 setWorking）
     if (v.session === s.current && isOtherAgent(target)) fetchAgents();
@@ -1113,7 +1115,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       const s = get();
       await ensureOnServer(sessionId);
       await chatSend(plainText(s, sessionId, t), t, "other");
-      const target = displayTitle(s.sessions.find((c) => c.id === sessionId)?.title, sessionId);
+      const target = listTitle(s.sessions.find((c) => c.id === sessionId)?.title, sessionId);
       get().localNote(`已向对话「${target}」发送消息`);
     },
     takeBackSend(id) {

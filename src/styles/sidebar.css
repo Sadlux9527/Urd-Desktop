@@ -128,6 +128,11 @@
 .conv-more { display: block; height: var(--h-s); padding: 0 8px; border-radius: var(--r-row); font-size: var(--fs-s); color: var(--ink-3); text-align: left; transition: background var(--dur-feedback), color var(--dur-feedback); }
 .conv-more:hover { background: var(--hover); color: var(--ink); }
 .grp-folder > .conv-more { padding-inline-start: calc(20px + var(--ws-indent, 0px)); }
+/* 别的对话交来的任务收在组末这一行 */
+.conv-more.conv-sub { display: flex; align-items: center; gap: 4px; }
+.conv-sub-chev { flex: none; transition: transform var(--dsh-claude-duration-surface) var(--dsh-claude-ease-in-out); }
+.conv-sub[aria-expanded="false"] .conv-sub-chev { transform: rotate(-90deg); }
+.conv-sub-unread { flex: none; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: var(--fs-xs); line-height: 16px; text-align: center; color: #fff; background: var(--dsh-claude-status-unread); }
 .day-act { flex: none; padding: 0 6px; border-radius: var(--r-row); font-size: var(--fs-s); line-height: 18px; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-feedback), background var(--dur-feedback), color var(--dur-feedback); }
 .day.day-folder:hover .day-act, .day.day-folder:has(:focus-visible) .day-act, .day.day-folder[data-menu] .day-act { opacity: 1; }
 .day-act:hover, .day-act[aria-expanded="true"] { background: var(--hover); color: var(--ink); }

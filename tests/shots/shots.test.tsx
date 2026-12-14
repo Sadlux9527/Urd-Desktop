@@ -106,6 +106,19 @@ const otherAgent = async () => {
   await history("gx", talk);
   st().openSplit("a"); await history("a", talk);
 };
+/** 别的对话交来的任务收在组末「子任务」行；两个做完没读，一个等你回答留在外面 */
+const subtasks = async (unfold: boolean) => {
+  const handed = (i: number, more: object = {}) => conv(`h${i}`, i % 3 ? "(A task handed to you by Claude, from another conversation o" : "(A review asked of you by Claude, from another conversation ", 30 + i, F, { agent: i % 2 ? "codex" : "gemini", ...more });
+  await chat({ t: "sessions", sessions: [...sessions, ...Array.from({ length: 8 }, (_, i) => handed(i)), handed(9, { running: true, waiting: "question" })] });
+  useC2.setState({ unreadSessions: { h1: true, h2: true } });
+  if (unfold) await page.getByRole("button", { name: /^子任务（/ }).first().click();
+};
+Object.assign(shots, {
+  "subtasks": () => subtasks(false),
+  "subtasks-open": () => subtasks(true),
+  "subtasks-720": async () => { await page.viewport(720, 820); await subtasks(true); },
+});
+
 /** 其他助手第二阶段：新对话选 ChatGPT（模型和强度换成它的）、设置页的登录、ChatGPT 一次性码、Gemini 粘贴授权码 */
 const agentsNow = (codexIn: boolean, login?: object) => chat({ t: "agents", state: { on: true, agents: [
   { id: "codex", signed_in: codexIn, ...(login ? { login } : {}),

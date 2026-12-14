@@ -11,7 +11,8 @@ import { useUiPrefs, type ViewMode } from "../ui-prefs";
 import { CheckIcon, ChevronDownIcon, CloseIcon, DotIcon, FolderIcon, LaptopIcon, MoreIcon, PendingIcon, RefreshIcon } from "./icons";
 import { PopItem, Popover, ask, menuKeys, tell } from "./ui";
 import { MoveItem, ShareItem, askRemove } from "./Cloud";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
+import { isHandedTask } from "../cloud/subtasks";
 import { agentFixedTip, agentName, agentsOn, isOtherAgent, useAgents } from "../cloud/agents";
 
 const VIEW_TABS: { value: ViewMode; label: string; title: string }[] = [
@@ -187,7 +188,7 @@ export function Header({
   useEffect(() => { setEditing(false); setMenuOpen(false); setViewOpen(false); }, [s.current]);
   useEffect(() => { if (editing) { inputRef.current?.focus(); inputRef.current?.select(); } }, [editing]);
 
-  const title = displayTitle(s.session?.title);
+  const title = listTitle(s.session?.title);
   const folder = s.session?.folder;
 
   const startRename = () => {
@@ -245,7 +246,7 @@ export function Header({
             <button
               type="button"
               className="top-title-btn"
-              title={s.session?.project_id || s.session?.local ? title : "点击重命名对话"}
+              title={(isHandedTask(s.session?.title) ? `${s.session!.title}…\n` : "") + (s.session?.project_id || s.session?.local ? title : "点击重命名对话")}
               onClick={startRename}
             >
               <span className="title">{title}</span>

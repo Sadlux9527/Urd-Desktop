@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { useC2 } from "./store";
 import { accountWorkSignal } from "./cloud/files";
-import { displayTitle } from "./title";
+import { listTitle } from "./title";
 
 export const GOAL_MAX = 4000; // 官方文档：条件最多 4000 字
 const KEY = "c2-refresh-goal";
@@ -52,7 +52,7 @@ export async function runGoal(arg: string): Promise<boolean> {
   const saved = useGoal.getState().goal;
   const g = saved && (saved.session === cur || c2.sessions.some((c) => c.id === saved.session)) ? saved : null;
   const cond = arg.trim();
-  const titleOf = (id: string) => displayTitle(c2.sessions.find((c) => c.id === id)?.title, "另一个对话");
+  const titleOf = (id: string) => listTitle(c2.sessions.find((c) => c.id === id)?.title, "另一个对话");
 
   // /goal clear（及别名）：清本地记录，并让 Claude Code 也清掉
   if (CLEAR.has(cond.toLowerCase())) {
@@ -73,7 +73,7 @@ export async function runGoal(arg: string): Promise<boolean> {
   if (cond.length > GOAL_MAX) { c2.localNote(`条件太长：${cond.length} 字，最多 ${GOAL_MAX} 字。`, "warn"); return false; }
   const busy = c2.sessions.find((c) => c.running && c.id !== cur);
   if (busy) {
-    c2.localNote(`对话「${displayTitle(busy.title, busy.id)}」正在运行。账号同一时间只能跑一个对话，等它结束或停掉后再设目标。`, "warn");
+    c2.localNote(`对话「${listTitle(busy.title, busy.id)}」正在运行。账号同一时间只能跑一个对话，等它结束或停掉后再设目标。`, "warn");
     return false;
   }
   if (g && g.session !== cur) {
@@ -97,7 +97,7 @@ export async function clearGoal() {
   if (!g) return;
   const c2 = useC2.getState();
   const busy = c2.sessions.find((c) => c.running && c.id !== g.session);
-  if (busy) { c2.localNote(`对话「${displayTitle(busy.title, busy.id)}」正在运行，现在发不出 /goal clear（同一时间只能跑一个对话），等它结束再清。`, "warn"); return; }
+  if (busy) { c2.localNote(`对话「${listTitle(busy.title, busy.id)}」正在运行，现在发不出 /goal clear（同一时间只能跑一个对话），等它结束再清。`, "warn"); return; }
   useGoal.getState().set(null);
   if (g.session === c2.current) await c2.send("/goal clear", []);
   else await c2.sendToSession(g.session, "/goal clear");

@@ -3,6 +3,7 @@
 // 只发了图片的（标题是一个 🖼）显示也没用，由 store 拿 titleFromItems 起的名字改掉服务器上的。
 
 import type { Item } from "./timeline";
+import { handedLabel } from "./cloud/subtasks";
 
 // 标签常常被截断在半路，所以引号和尖括号都可能没有结尾
 const TAG = /^<c2-attachment\b(?:[^">]|"[^"]*(?:"|$))*(?:>|$)/i;
@@ -46,6 +47,12 @@ export function titleFromItems(items: readonly Item[]): string {
     if (said) return said.length > 40 ? said.slice(0, 40) + "…" : said;
   }
   return "";
+}
+
+/** 侧栏、顶栏、分屏、通知、搜索结果里的标题：别的对话交来的任务只剩一句英文开头，换成「Claude 交来的任务」。
+ *  导出、引用、发到别的对话仍用 displayTitle，不改用户实际发出去的内容 */
+export function listTitle(title: string | null | undefined, none = "（无标题）"): string {
+  return handedLabel(title) ?? displayTitle(title, none);
 }
 
 /** 显示用的标题；没有标题时是 none */

@@ -8,7 +8,7 @@ import {
 } from "../cloud/term";
 import { CloseIcon, PlusIcon } from "./icons";
 import { ask } from "./ui";
-import { displayTitle } from "../title";
+import { listTitle } from "../title";
 import { isOtherAgent } from "../cloud/agents";
 
 function Screen({ view }: { view: CloudTermView }) {
@@ -40,7 +40,7 @@ export function CloudTerminalTab() {
       // 其他助手的对话没法在终端里接着（终端跑的是 Claude Code），当没开对话处理：只开新的
       conv: st.current && !isOtherAgent(c) ? st.current : "",
       running: !!c?.running,
-      titles: st.sessions.map((x) => `${x.id}\u0001${displayTitle(x.title, "")}`).join("\u0002"),
+      titles: st.sessions.map((x) => `${x.id}\u0001${listTitle(x.title, "")}`).join("\u0002"),
     };
   }));
   const titleOf = (session: string) => {
