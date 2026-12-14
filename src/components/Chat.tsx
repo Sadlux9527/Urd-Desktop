@@ -865,7 +865,10 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
   const markScrollActive = () => {
     userScrolling.current = true;
     clearTimeout(scrollIdle.current);
-    scrollIdle.current = window.setTimeout(finishScroll, SCROLL_IDLE_MS);
+    cancelAnimationFrame(idleFrame.current);
+    // 到点后还要再空过一帧才算停手：机器忙时平滑滚动两帧能隔得比 SCROLL_IDLE_MS 还久，
+    // 计时先到就会清掉「往上读」，补位置时写 scrollTop 还会打断原生滚动。还在滚的话这一帧的 scroll 事件先到，把它取消
+    scrollIdle.current = window.setTimeout(() => { idleFrame.current = requestAnimationFrame(finishScroll); }, SCROLL_IDLE_MS);
   };
   const startScroll = (el: HTMLElement, up: boolean) => {
     stopGlide(el);

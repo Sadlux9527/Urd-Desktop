@@ -131,6 +131,22 @@ test("机器忙、按 Home 之后画面晚了才开始滚，到顶照样自动�
   await reply(id, full.slice(0, cut), false, cut + 1);
 });
 
+test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载更早的一页", async () => {
+  const id = "auto-stall-mid";
+  await start(id);
+  // 12-13 发版机上 Home 到了顶却没翻页：滚动途中两帧之间隔得比停手判定还久。这里在第二下滚动时把主线程占 300 毫秒
+  let n = 0;
+  const busy = () => { if (++n !== 2) return; const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ } };
+  box().addEventListener("scroll", busy);
+  try {
+    await press("Home");
+  } finally {
+    box().removeEventListener("scroll", busy);
+  }
+  await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
+  await reply(id, full.slice(0, cut), false, cut + 1);
+});
+
 test("自动翻页失败后不自动重发，按钮仍能加载", async () => {
   const id = "auto-error";
   let fail = true;
