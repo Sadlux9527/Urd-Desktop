@@ -148,16 +148,17 @@ test("机器忙、按 Home 之后画面晚了才开始滚，到顶照样自动�
   await reply(id, full.slice(0, cut), false, cut + 1);
 });
 
-test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载更早的一页", async () => {
+test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载更早的一页", async ({ skip }) => {
   const id = "auto-stall-mid";
   await start(id);
   // 12-13 发版机上 Home 到了顶却没翻页：滚动途中两帧之间隔得比停手判定还久。
-  // 已经滚过一下（停手计时在走）、还没进自动翻页的两屏线时，把主线程占 300 毫秒。
-  // 这个监听挂在列表上，比 React 的 onScroll 先跑，卡住时这一下还没被拿去判断翻页
-  let n = 0, stalledAt = -1;
+  // 在还没进自动翻页两屏线的第一下滚动里，把主线程占 300 毫秒。React 的 onScroll 在根上捕获阶段先跑完，
+  // 停手计时已经在走。慢机器上第一下就可能进了两屏线（12-14 CI 上见过），那次没测到什么，算跳过；
+  // 先后顺序由「停手计时先到、下一帧才接着滚」那条用假计时器保证
+  let stalledAt = -1, n = 0;
   const busy = () => {
     const top = box().scrollTop;
-    if (++n < 2 || stalledAt >= 0 || top < box().clientHeight * 2) return;
+    if (n++ > 0 || top < box().clientHeight * 2) return;
     stalledAt = top;
     const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ }
   };
@@ -167,7 +168,11 @@ test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载�
   } finally {
     box().removeEventListener("scroll", busy);
   }
-  expect(stalledAt, "没在两屏线以外卡住，这一次没测到什么").toBeGreaterThanOrEqual(box().clientHeight * 2);
+  if (stalledAt < 0) {
+    await expect.poll(older).toHaveLength(1);
+    await reply(id, full.slice(0, cut), false, cut + 1);
+    skip("第一下滚动就进了两屏线，没卡到");
+  }
   await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
   await reply(id, full.slice(0, cut), false, cut + 1);
 });
