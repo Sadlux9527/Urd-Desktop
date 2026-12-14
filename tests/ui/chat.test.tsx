@@ -112,6 +112,40 @@ test("点「从这里重来」不弹确认框，直接把消息放进输入框�
   expect(document.querySelector(".dlg")).toBeNull();
 });
 
+test("对话在跑时，历史里的编辑、重来、重跑、分叉都要等这一轮停下；停下后马上能点", async () => {
+  await list(conv("busy", "在跑"));
+  useC2.getState().open("busy");
+  await show(<><Chat /><Composer /></>);
+  await history("busy", seal([user("原始提问"), text("一段回答"), ev("mark", "m1"), stats()]));
+  const names = ["编辑", "从这里重来", "重跑这一轮", "分叉"];
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const n of names) await expect.element(btn(n)).toBeEnabled();
+  await chat({ t: "event", session: "busy", kind: "status", text: "running" });
+  for (const n of names) await expect.element(btn(n)).toBeDisabled();
+  await expect.element(btn("编辑")).toHaveAttribute("title", "等这一轮停下来再编辑");
+  await expect.element(btn("分叉")).toHaveAttribute("title", "等这一轮停下来再分叉");
+  await chat({ t: "event", session: "busy", kind: "status", text: "idle" });
+  for (const n of names) await expect.element(btn(n)).toBeEnabled();
+  await expect.element(btn("重跑这一轮")).toHaveAttribute("title", "开新对话重新生成这一轮回答");
+});
+
+test("行内编辑框开着时对话开始跑：按回车不发出去，编辑框留着", async () => {
+  await list(conv("busy-ed", "在跑"));
+  useC2.getState().open("busy-ed");
+  await show(<><Chat /><Composer /></>);
+  await history("busy-ed", seal([user("原始提问"), text("一段回答"), ev("mark", "m1"), stats()]));
+  await userEvent.click(page.getByRole("button", { name: "编辑", exact: true }));
+  const editor = document.querySelector<HTMLTextAreaElement>(".msg-editor-input")!;
+  await userEvent.fill(editor, "改过的提问");
+  await chat({ t: "event", session: "busy-ed", kind: "status", text: "running" });
+  await expect.element(page.getByRole("button", { name: "分叉", exact: true })).toBeDisabled();
+  await userEvent.type(editor, "{Enter}");
+  await frame(); await frame();
+  expect(document.querySelector(".msg-ed-btn.save")?.textContent).toBe("保存并重来");
+  expect(got("chat_send")).toHaveLength(0);
+  expect(editor.isConnected).toBe(true);
+});
+
 test("输入框里有没发的字时点「从这里重来」：取消后原来的字还在", async () => {
   await list(conv("rwd", "重来和草稿"));
   useC2.getState().open("rwd");

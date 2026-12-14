@@ -1,7 +1,7 @@
 // 对话流（DSH 第 1 批：chat-send 回弹、chat-reveal 渐显、chat-wait 三态波浪等待行+超时、message-actions、turn-nav 当前态+落点标记、row-skip）。
 import { BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ForkIcon, PencilIcon, RefreshIcon, RewindIcon } from "./icons";
 import { WaitDots } from "./WaitDots";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { convCloud, folderOf, MOVE_TO_MODEL, overtimeMargin, useC2 } from "../store";
 import { useUiPrefs } from "../ui-prefs";
@@ -97,17 +97,32 @@ function CopyBtn({ get }: { get: () => string }) {
   );
 }
 
+/** 当前对话在跑。只给「要等这一轮停下」的按钮用：发送和答完时只重画这些按钮，不把整列历史行都重画一遍 */
+const BusyCtx = createContext(false);
+/** 此刻这个对话在不在跑：编辑框里按回车这类不经过按钮的路径用 */
+const runningNow = (session: string | null) => !!useC2.getState().sessions.find((c) => c.id === session)?.running;
+
+/** 要等这一轮停下来才能点的操作按钮 */
+function IdleAct({ label, title, busyTitle, disabled, onClick, children }: {
+  label: string; title: string; busyTitle: string; disabled?: boolean; onClick: () => void; children: ReactNode;
+}) {
+  const busy = useContext(BusyCtx);
+  return (
+    <button type="button" className="act-ic" disabled={busy || disabled} title={busy ? busyTitle : title} aria-label={label} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
 const UserMsg = memo(function UserMsg({
   item,
   landed,
   session,
-  busy,
   rewindable,
 }: {
   item: Extract<Item, { k: "user" }>;
   landed: boolean;
   session: string | null;
-  busy: boolean;
   /** 能从这里重来：其他助手的对话没有 chat_rewind */
   rewindable: boolean;
 }) {
@@ -138,13 +153,13 @@ const UserMsg = memo(function UserMsg({
   }, [editing]);
 
   const startRewind = () => {
-    if (!canRewind || busy) return;
+    if (!canRewind || runningNow(session)) return;
     useC2.getState().startRewind(session!, item.mark!, item.text, item.at * 1000);
   };
 
   const commitInlineEdit = async () => {
     const next = withFiles(draft.trim());
-    if (!canRewind || busy || saving || !next) return;
+    if (!canRewind || runningNow(session) || saving || !next) return;
     setSaving(true);
     try {
       await useC2.getState().send(next, [], session, { session: session!, at: item.mark!, atMs: item.at * 1000 });
@@ -199,26 +214,12 @@ const UserMsg = memo(function UserMsg({
             <RememberBtn get={() => shown} box={bubble} />
             {canRewind && (
               <>
-                <button
-                  type="button"
-                  className="act-ic"
-                  disabled={busy}
-                  title={busy ? "等这一轮停下来再编辑" : "原地编辑并从这里重来"}
-                  aria-label="编辑"
-                  onClick={() => { setDraft(shown); setEditing(true); }}
-                >
+                <IdleAct label="编辑" title="原地编辑并从这里重来" busyTitle="等这一轮停下来再编辑" onClick={() => { setDraft(shown); setEditing(true); }}>
                   <PencilIcon size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="act-ic"
-                  disabled={busy}
-                  title={busy ? "等这一轮停下来再重来" : "放进底部输入框从这里重来（支持勾选恢复文件）"}
-                  aria-label="从这里重来"
-                  onClick={startRewind}
-                >
+                </IdleAct>
+                <IdleAct label="从这里重来" title="放进底部输入框从这里重来（支持勾选恢复文件）" busyTitle="等这一轮停下来再重来" onClick={startRewind}>
                   <RewindIcon size={15} />
-                </button>
+                </IdleAct>
               </>
             )}
           </div>
@@ -233,14 +234,12 @@ const AiMsg = memo(function AiMsg({
   turnUser,
   span,
   session,
-  busy,
   rewindable,
 }: {
   item: Extract<Item, { k: "ai" }>;
   turnUser?: Extract<Item, { k: "user" }>;
   span?: TurnSpan;
   session: string | null;
-  busy: boolean;
   /** 能重跑这一轮（也走 chat_rewind） */
   rewindable: boolean;
 }) {
@@ -251,7 +250,7 @@ const AiMsg = memo(function AiMsg({
 
   const [checking, setChecking] = useState(false);
   const rerun = async () => {
-    if (!session || !canRerun || busy || checking || !turnUser) return;
+    if (!session || !canRerun || runningNow(session) || checking || !turnUser) return;
     const title = "重跑这一轮？", body = "会开一个新对话并重新发送你刚才那条消息，原对话保持不变。";
     const source = { ...useC2.getState(), current: session }, folder = folderOf(source);
     const atMs = turnUser.at * 1000;
@@ -347,28 +346,14 @@ const AiMsg = memo(function AiMsg({
             <CopyBtn get={() => item.text} />
             <RememberBtn get={() => item.text} box={prose} />
             {canRerun && (
-              <button
-                type="button"
-                className="act-ic"
-                disabled={busy || checking}
-                title={busy ? "等这一轮停下来再重跑" : checking ? "正在检查这一轮改过的文件…" : "开新对话重新生成这一轮回答"}
-                aria-label="重跑这一轮"
-                onClick={rerun}
-              >
+              <IdleAct label="重跑这一轮" disabled={checking} title={checking ? "正在检查这一轮改过的文件…" : "开新对话重新生成这一轮回答"} busyTitle="等这一轮停下来再重跑" onClick={rerun}>
                 <RefreshIcon size={15} />
-              </button>
+              </IdleAct>
             )}
             {canFork && (
-              <button
-                type="button"
-                className="act-ic"
-                disabled={busy}
-                title={busy ? "等这一轮停下来再分叉" : "开新对话，接着这条回答往下说；原对话不变"}
-                aria-label="分叉"
-                onClick={() => useC2.getState().startFork(session!, item.mark!)}
-              >
+              <IdleAct label="分叉" title="开新对话，接着这条回答往下说；原对话不变" busyTitle="等这一轮停下来再分叉" onClick={() => useC2.getState().startFork(session!, item.mark!)}>
                 <ForkIcon size={15} />
-              </button>
+              </IdleAct>
             )}
             {item.at > 0 && <time>{when(item.at)}</time>}
             {usageLabel && <span className="turn-usage">{usageLabel}</span>}
@@ -438,7 +423,6 @@ const RowWrap = memo(function RowWrap({
   landed,
   arrive,
   session,
-  busy,
   rewindable,
   findStep,
 }: {
@@ -449,7 +433,6 @@ const RowWrap = memo(function RowWrap({
   landed: boolean;
   arrive: boolean;
   session: string | null;
-  busy: boolean;
   rewindable: boolean;
   findStep?: FindStep;
 }) {
@@ -465,8 +448,8 @@ const RowWrap = memo(function RowWrap({
 
   const inner = (() => {
     switch (item.k) {
-      case "user": return <UserMsg item={item} landed={landed} session={session} busy={busy} rewindable={rewindable} />;
-      case "ai": return <AiMsg item={item} turnUser={turnUser} span={span} session={session} busy={busy} rewindable={rewindable} />;
+      case "user": return <UserMsg item={item} landed={landed} session={session} rewindable={rewindable} />;
+      case "ai": return <AiMsg item={item} turnUser={turnUser} span={span} session={session} rewindable={rewindable} />;
       case "steps": return <Steps item={item} find={findStep} />;
       case "card": return <CardView item={item} />;
       case "note": return <NoteRow item={item} session={session} />;
@@ -963,6 +946,7 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
           {hasMore && <button type="button" className="more" disabled={loading} onClick={() => loadOlderPage()}>{loading ? "加载中…" : "加载更早的内容"}</button>}
           {loading && !items.length && current && <div className="chat-loading" role="status">正在加载对话…</div>}
           {historyError && current && <><div className="chat-loading" role="status">{historyError}</div><button type="button" className="more" onClick={() => reloadHistory()}>重新加载</button></>}
+          <BusyCtx.Provider value={running}>
           {items.map((it) => (
             <RowWrap
               key={it.id}
@@ -972,11 +956,11 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
               landed={it.k === "user" && it.id === landedId}
               arrive={arrived.has(it.id)}
               session={current}
-              busy={running}
               rewindable={rewindable}
               findStep={findRequest && findStep?.item.id === it.id ? findStep : undefined}
             />
           ))}
+          </BusyCtx.Provider>
           {running && <Working key={current} />}
           <LocalNote id={current} />
         </div>
