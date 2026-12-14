@@ -25,7 +25,7 @@ import {
 import { asDraftImg, draftBucketOf, useDrafts } from "./drafts";
 import { IMAGE_LIMIT } from "./attach/extract";
 import {
-  onCreated, onHistoryUsers, onIdle, onLanded, onRefused, rememberReturnNote, restoreUnacked,
+  hasNewOpening, onCreated, onHistoryUsers, onIdle, opensWith, onLanded, onRefused, rememberReturnNote, restoreUnacked,
   sendAcked, sendRewind, sendScope, takeBack, useOutbox, watchUnacked, whereOf, type SentFrom, type Unacked, type Waiting,
 } from "./cloud/send";
 import { displayTitle, isPictureTitle, listTitle, titleFromItems } from "./title";
@@ -565,6 +565,15 @@ export const useC2 = create<C2State>((set, get, api) => {
   /** 服务器开好了新对话：新建、重来、分叉发出去的那一条落在这里，主区换到它 */
   const onNewSession = (v: CreatedEvent) => {
     const s = get();
+    // 别的对话用 ask_agent 交出的任务也是新对话；text 是服务器拿第一条消息起的标题，交来的任务有固定开头。
+    // 不是这边发的：不能认领发件箱里正在等的新对话，主区也不跳过去，刷一下列表就好
+    // echoText 要等回显才清，只在还等着 created（wantNew）时拿来比
+    const title = String(v.text ?? "");
+    const titleOf = (id: string) => s.sessions.find((c) => c.id === id)?.title;
+    if (isHandedTask(title) && !(wantNew && opensWith(echoText, title)) && !hasNewOpening(s.prefs.active, title, titleOf)) {
+      control({ t: "chat_list" }).catch(() => {});
+      return;
+    }
     const opened = onCreated(s.prefs.active, v.session);
     if (!opened && wantNew && deskCreationListener) deskCreationListener(v.session);
     deskCreationListener = undefined;

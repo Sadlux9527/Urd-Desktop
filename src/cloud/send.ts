@@ -147,6 +147,18 @@ export function onLanded(account: string, session: string, text: string) {
   const mine = pendingUsers(account, session).filter((u) => u.msg.text === text);
   recognizeUser(mine, mine.find((u) => u.accepted) || mine[0]);
 }
+/** created 的 text 是服务器拿第一条消息起的标题（截短过）：这条消息是不是以它开头 */
+export function opensWith(text: string | null | undefined, title: string) {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+  const t = flat(title);
+  return !!t && text != null && flat(text).startsWith(t);
+}
+/** 发件箱里有没有开新对话、以这个标题开头的消息（分辨 created 是不是这边发的）。
+ *  重来、分叉第 2 轮起第一条还是原对话的，新分支的标题可能照旧：原对话的标题也算 */
+export function hasNewOpening(account: string, title: string, titleOf: (session: string) => string | undefined) {
+  return all().some((u) => u.account === account && startsNew(u) && !u.held &&
+    (opensWith(u.msg.text, title) || (!!u.rewind && opensWith(titleOf(u.rewind.session), title))));
+}
 /** 新对话建好了。返回它是哪条消息开的 */
 export function onCreated(account: string, session: string): Waiting | undefined {
   const mine = all().filter((u) => u.account === account && startsNew(u) && !u.held);

@@ -87,6 +87,54 @@ test("新对话也一样，建好就收起来", async () => {
   expect(waiting()).toEqual([]);
 });
 
+// 别的对话用 ask_agent 交出的任务也是新对话。created 的 text 是服务器拿第一条消息起的标题，截到 60 个字
+const HANDED = "(A task handed to you by Claude, from another conversation of this user. Do it on the user's computer, in the same folder.)\n\n审一下侧栏";
+const HANDED_TITLE = HANDED.slice(0, 60);
+
+test("新对话还在等的时候别的对话交出任务：不认领这条，主区也不跳过去", async () => {
+  await show(<Composer home />);
+  await type("帮我看看");
+  await expect.poll(waiting, { timeout: 4000 }).toEqual([expect.stringContaining("帮我看看")]);
+  await event("", "accepted", got("chat_send")[0].id);
+  await event("sub1", "created", HANDED_TITLE);
+  await event("sub1", "status", "running");
+  expect(useC2.getState().current).toBe(null);
+  expect(waiting()).toEqual([expect.stringContaining("帮我看看")]);
+  await event("new1", "created", "帮我看看");
+  await expect.poll(() => useC2.getState().current).toBe("new1");
+  expect(waiting()).toEqual([]);
+});
+
+test("停在首页时别的对话交出任务：主区不跳过去", async () => {
+  await show(<Composer home />);
+  const lists = got("chat_list").length;
+  await event("sub2", "created", HANDED_TITLE);
+  await event("sub2", "status", "running");
+  expect(useC2.getState().current).toBe(null);
+  await expect.poll(() => got("chat_list").length).toBeGreaterThan(lists); // 列表里要有这条子任务
+});
+
+test("自己发的话正好是那句开头：标题截短了也照样认领、照样打开", async () => {
+  await show(<Composer home />);
+  await type(HANDED);
+  await expect.poll(waiting, { timeout: 4000 }).toHaveLength(1);
+  await event("", "accepted", got("chat_send")[0].id);
+  await event("mine", "created", HANDED_TITLE);
+  await expect.poll(() => useC2.getState().current).toBe("mine");
+  expect(waiting()).toEqual([]);
+});
+
+test("在交来的任务里「从这里重来」：新分支还是原来的标题，也照样认领、照样打开", async () => {
+  await list(conv("a", HANDED_TITLE));
+  await inChat();
+  useC2.getState().startRewind("a", "previous", "旧的一句", 1000);
+  await expect.element(box).toHaveValue("旧的一句");
+  await type("改成这样");
+  await vi.waitFor(() => expect(got("chat_rewind").map((m) => m.text)).toEqual(["改成这样"]));
+  await event("a2", "created", HANDED_TITLE);
+  await expect.poll(() => useC2.getState().current).toBe("a2");
+});
+
 test("正在重连时按一次 Enter 就够：连上后自动发出，只发一次", async () => {
   await inChat();
   let online = false;
