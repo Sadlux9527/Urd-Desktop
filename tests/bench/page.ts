@@ -2,6 +2,7 @@
 // WebKit 的 performance.now() 只精确到 1 毫秒，所以短的事情都重复很多次取平均。
 import { useC2 } from "../../src/store";
 import { Timeline } from "../../src/timeline";
+import { useUiPrefs } from "../../src/ui-prefs";
 
 /** 排在当前任务和它的微任务（React 的同步更新）之后，不等计时器 */
 const tick = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
@@ -140,10 +141,50 @@ function type(text: string, pane: "main" | "split" = "main") {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/**
+ * 超过 50 毫秒的帧（Long Animation Frames，Chromium 才有，WebKit 返回 null）。每帧拆成三段：
+ * before：渲染前的脚本和任务（包括事件进来、React 提交）；render：rAF 和 ResizeObserver 回调；
+ * layout：样式、排版、绘制准备。脚本按来源汇总，看得出时间花在事件、帧回调还是别处。
+ */
+type LoafRow = { start: number; duration: number; blocking: number; before: number; render: number; layout: number; scripts: { key: string; duration: number }[] };
+function watchLoaf() {
+  const rows: LoafRow[] = [];
+  const ok = typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame");
+  const take = (list: any[]) => {
+    for (const e of list) {
+      const end = e.startTime + e.duration;
+      rows.push({
+        start: e.startTime, duration: e.duration, blocking: e.blockingDuration ?? 0,
+        before: (e.renderStart || end) - e.startTime,
+        render: e.renderStart ? (e.styleAndLayoutStart || end) - e.renderStart : 0,
+        layout: e.styleAndLayoutStart ? end - e.styleAndLayoutStart : 0,
+        scripts: (e.scripts ?? []).map((s: any) => ({ key: `${s.invokerType} ${String(s.invoker).slice(0, 80)}`, duration: s.duration })),
+      });
+    }
+  };
+  const po = ok ? new PerformanceObserver((l) => take(l.getEntries())) : null;
+  po?.observe({ type: "long-animation-frame" });
+  return () => { if (po) { take(po.takeRecords()); po.disconnect(); } return ok ? rows : null; };
+}
+function loafSummary(rows: LoafRow[] | null, from = -Infinity, to = Infinity) {
+  if (!rows) return null;
+  const l = rows.filter((r) => r.start >= from && r.start < to);
+  const sum = (f: (r: LoafRow) => number) => Math.round(l.reduce((a, r) => a + f(r), 0));
+  const by = new Map<string, number>();
+  for (const r of l) for (const s of r.scripts) by.set(s.key, (by.get(s.key) ?? 0) + s.duration);
+  return {
+    count: l.length, total: sum((r) => r.duration), max: Math.round(Math.max(0, ...l.map((r) => r.duration))), blocking: sum((r) => r.blocking),
+    before: sum((r) => r.before), render: sum((r) => r.render), layout: sum((r) => r.layout),
+    scripts: [...by].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, Math.round(v)]),
+  };
+}
+
 type Phase = "delta" | "text" | "stats";
 function measureStream(pane: "main" | "split", session: string) {
   const field = pane === "main" ? "items" : "splitItems", selector = pane === "main" ? ".chat" : ".split-chat";
   const now = () => performance.now();
+  const stopLoaf = watchLoaf();
+  let firstAt = Infinity, textAt = Infinity;
   let active = true, phase: Phase | undefined, phaseAt = 0, last = 0, visible = !document.hidden;
   const updates: { phase: Phase; work: number; layout: number }[] = [], intervals: number[] = [];
   const timeline: Record<Phase, number[]> = { delta: [], text: [], stats: [] };
@@ -152,6 +193,8 @@ function measureStream(pane: "main" | "split", session: string) {
   Timeline.prototype.apply = function (kind, ...args) {
     if (this.session !== session || (kind !== "delta" && kind !== "text" && kind !== "stats")) return apply.call(this, kind, ...args);
     phase = kind; phaseAt = now();
+    if (kind === "delta" && firstAt === Infinity) firstAt = phaseAt;
+    if (kind === "text" && textAt === Infinity) textAt = phaseAt;
     try { return apply.call(this, kind, ...args); } finally { timeline[kind].push(now() - phaseAt); }
   };
   const pending = new Set<Promise<void>>();
@@ -180,7 +223,8 @@ function measureStream(pane: "main" | "split", session: string) {
     active = false;
     await Promise.all(pending);
     off(); Timeline.prototype.apply = apply;
-    return { visible, updates, intervals, timeline, ended };
+    const loafs = stopLoaf();
+    return { visible, updates, intervals, timeline, ended, loaf: { stream: loafSummary(loafs, firstAt, textAt), finish: loafSummary(loafs, textAt) } };
   };
 }
 let finishMeasure: ReturnType<typeof measureStream>;
@@ -265,8 +309,44 @@ async function typeSeries(pane: "main" | "split", times: number) {
   return { ms, work, mutations };
 }
 
+/**
+ * 发一条消息：从点发送到飞行替身落地消失。替身没出现（窗口看不见、减弱动效）flew 为假，只量到自己那条出现。
+ * 量这段时间里的帧间隔和长帧。
+ */
+async function sendFlight(text: string) {
+  type(text);
+  const start = performance.now();
+  let btn: HTMLButtonElement | null = null;
+  while (!(btn = document.querySelector<HTMLButtonElement>(".primary-pane .composer .inline-send:not(:disabled)"))) {
+    if (performance.now() - start > 5000) throw new Error("发送按钮点不了");
+    await tick();
+  }
+  const stopLoaf = watchLoaf(), intervals: number[] = [], visible = !document.hidden;
+  let on = true, last = 0;
+  const loop = (t: number) => { if (!on) return; if (last) intervals.push(t - last); last = t; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  const users = () => [...document.querySelectorAll(".chat .m.user .bubble")];
+  const before = users().length, t0 = performance.now();
+  btn.click();
+  let seen = false, bubble = 0;
+  for (;;) {
+    const at = performance.now() - t0;
+    if (!bubble && users().length > before) bubble = at;
+    if (document.querySelector(".send-ghost")) seen = true;
+    else if (seen || (bubble && at - bubble > 600)) break;
+    if (at > 10_000) throw new Error("10 秒没等到自己那条消息");
+    await frame();
+  }
+  const ms = performance.now() - t0;
+  on = false;
+  const loaf = loafSummary(stopLoaf(), t0);
+  return { flew: seen, bubble, ms, intervals, loaf, visible: visible && !document.hidden, length: text.length };
+}
+
 export const bench = {
-  boot, open, timeToAnswer, respond, traceResponse, key, type, press, row, watchStream,
+  boot, open, timeToAnswer, respond, traceResponse, key, type, press, row, watchStream, sendFlight,
+  /** 逐字渐显开关（设置里的那一项） */
+  setReveal: (on: boolean) => useUiPrefs.getState().setChatReveal(on),
   measureStream: (pane: "main" | "split", session: string) => { finishMeasure = measureStream(pane, session); },
   finishMeasure: () => finishMeasure(),
   watchSplit: () => { finishSplit = watchSplit(); },

@@ -1,6 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { boot, js, q, server, shut, until } from '../smoke/harness.mjs';
-import { longAnswer, stream } from './data.mjs';
+import { longAnswer, longCode, stream } from './data.mjs';
+
+/** 只在 BENCH_STREAM_CASE 点名时才跑的对照：渐显关掉的同一份长回答，和整段只有一个代码块的回答 */
+const EXTRA = [
+  ['answer-20000-main-noreveal', () => longAnswer(20000, 42), false],
+  ['code-20000-main', () => longCode(20000, 42), true],
+  ['code-20000-main-noreveal', () => longCode(20000, 42), false],
+];
 
 export const beginProfile = `window.__spanRows = {}; window.__benchSpan = (name, start) => {
   const t = typeof start === "number" ? start : performance.now();
@@ -26,15 +33,18 @@ export async function setWindow() {
 
 export async function longStreams({ world, openTalk, expand, median, same }) {
   const { s, c } = await world('long-streams');
-  for (const n of [20000, 50000]) for (const pane of ['main', 'split']) for (let i = 0; i < 3; i++) {
-    const v = c.add(`answer-${n}-${pane}-${i}`, `长回答 ${n} ${pane} ${i}`, [['user', '准备'], ['text', '准备好了'], ['stats', { ms: 1 }]], { folder: '/长回答' });
+  const ids = [];
+  for (const n of [20000, 50000]) for (const pane of ['main', 'split']) for (let i = 0; i < 3; i++) ids.push([`answer-${n}-${pane}-${i}`, `长回答 ${n} ${pane} ${i}`]);
+  for (const [label] of EXTRA) for (let i = 0; i < 3; i++) ids.push([`${label}-${i}`, `对照 ${label} ${i}`]);
+  for (const [id, title] of ids) {
+    const v = c.add(id, title, [['user', '准备'], ['text', '准备好了'], ['stats', { ms: 1 }]], { folder: '/长回答' });
     v.ready = '准备好了';
   }
   await boot('long-streams', s);
   await setWindow(); await same();
   // The existing world has 600 talks; the added entries must be visible as well.
   await expand();
-  await until('长回答都在侧栏', () => js('return app.bench.expand() >= 612'));
+  await until('长回答都在侧栏', () => js(`return app.bench.expand() >= ${600 + ids.length}`));
   const warm = c.get('t-1');
   await openTalk(warm);
   const all = {};
@@ -72,9 +82,14 @@ export async function longStreams({ world, openTalk, expand, median, same }) {
     await same();
     const work = r.updates.filter((u) => u.phase === 'delta').map((u) => u.work).sort((a, b) => a - b);
     if (!work.length || !r.ended.length || !r.timeline.stats.length) throw new Error(`没有完整的流式/收尾样本：${label}`);
+    const gaps = r.visible ? [...r.intervals].sort((a, b) => a - b) : [];
     const summary = {
       work: work.reduce((a, b) => a + b, 0) / work.length, workP95: work[Math.ceil(work.length * .95) - 1],
       gap: r.visible && r.intervals.length ? median(r.intervals) : null, driverGap: r.intervals.length ? median(r.intervals) : null, type: type?.total,
+      // 帧间隔 P95 和掉帧比例（超过中位数 1.5 倍的帧占多少），只在窗口看得见时有
+      gapP95: gaps.length ? gaps[Math.ceil(gaps.length * .95) - 1] : null,
+      slow: gaps.length ? Math.round(gaps.filter((x) => x > 1.5 * median(gaps)).length / gaps.length * 1000) / 10 : null,
+      longFrames: r.loaf?.stream?.count ?? null, longFrameMs: r.loaf?.stream?.total ?? null,
       textWork: r.ended.find((u) => u.phase === 'text')?.work,
       statsWork: r.ended.find((u) => u.phase === 'stats')?.work,
       finishFrame: Math.max(...r.ended.map((u) => u.frame)),
@@ -92,6 +107,46 @@ export async function longStreams({ world, openTalk, expand, median, same }) {
     const label = `answer-${n}-${pane}`;
     if (selected(label)) await measure(c.get(`answer-${n}-${pane}-${i}`), pane, label, longAnswer(n, 42), 50, profiling);
   }
+  for (const [label, text, reveal] of EXTRA) {
+    if (!only.split(',').includes(label)) continue;
+    await js(`app.bench.setReveal(${reveal})`);
+    for (let i = 0; i < 3; i++) await measure(c.get(`${label}-${i}`), 'main', label, text(), 50, profiling);
+    await js('app.bench.setReveal(true)');
+  }
+  return all;
+}
+
+/**
+ * 发消息：短的和长的（粘贴一大段代码）各发 5 次，量飞行动画期间的帧间隔和长帧。
+ * 在 1200 条历史的对话里发，另在 12 条的短对话里发短消息对照：看发送那一下的卡顿跟不跟着历史变长。
+ */
+export async function sending({ world, openTalk, expand, median, same }) {
+  const { c, s } = await world('sending');
+  await boot('sending', s); await setWindow(); await expand(); await same();
+  const short = '帮我看一下这个函数为什么会慢';
+  const long = Array.from({ length: 80 }, (_, i) => `  const value${i} = await load("${i}.json", { retry: 3 }); // 第 ${i} 行`).join('\n');
+  const cases = [['short-12', 't-1', short], ['short-1200', 'l-1200-0', short], ['long-1200', 'l-1200-0', long]];
+  const all = {};
+  for (let i = 0; i < 6; i++) for (const [label, id, text] of cases) {
+    const v = c.get(id);
+    // 发过消息以后最后一段不再是「第 N 答完」，不能用 openTalk 等
+    await js(`app.chat.pick(${q(v.title)})`);
+    await until('对话打开了', () => js(`const st = app.useC2.getState(); return st.current === ${q(v.id)} && !st.loading && st.items.length > 0`));
+    await delay(300);
+    const r = await js(`return await app.bench.sendFlight(${q(text)})`);
+    // 发出去之前会去掉首尾空白
+    await until('服务器收到这条', () => s.last('chat_send')?.text === text.trim())
+      .catch((e) => { throw new Error(`${e.message}：最后收到 ${JSON.stringify(s.got.slice(-3)).slice(0, 600)}；这次 ${JSON.stringify(r).slice(0, 300)}`); });
+    c.done(v);
+    await until('这一轮结束', () => js('return !app.useC2.getState().sessions.find((x) => x.id === app.useC2.getState().current)?.running'));
+    await delay(300);
+    if (!i) continue; // 第一次是热身
+    const gaps = [...r.intervals].sort((a, b) => a - b);
+    const summary = { flew: r.flew, bubble: Math.round(r.bubble), ms: Math.round(r.ms), gap: gaps.length ? median(gaps) : null, gapMax: gaps.at(-1) ?? null, longFrames: r.loaf?.count ?? null, longFrameMs: r.loaf?.total ?? null };
+    (all[label] ??= []).push({ ...r, summary });
+    console.log(`  发送 ${label}（${text.length} 字）#${all[label].length} ${JSON.stringify(summary)}`);
+  }
+  await same();
   return all;
 }
 

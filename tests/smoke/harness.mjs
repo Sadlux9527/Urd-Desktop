@@ -1,8 +1,10 @@
 // 端到端测试共用的一套：真程序（coretest 开发构建）、本机假服务器、假官方、从外面点按钮和读界面。
-// HOME 和凭据都在临时文件夹里，不碰真账号、真钥匙串。仅 macOS。
+// HOME 和凭据都在临时文件夹里，不碰真账号、真钥匙串。假官方只有 macOS 版。
+// Windows 上数据目录跟着系统的「漫游应用数据」走，换不了：测试配置写进 %APPDATA%\C2Refresh 里 coretest 自己那份，跑前备份、跑完放回；
+// 工作目录和 WebView2 的存储放在临时文件夹里。
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as https } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +17,7 @@ export const box = mkdtempSync(join(tmpdir(), 'c2-e2e-'));
 const shotDir = process.env.C2DESK_E2E_SHOTS;
 export const KERNEL = 'com.c2ly.cloud.e2e', sha = (b) => createHash('sha256').update(b).digest('hex');
 const children = new Set();
+const win = process.platform === 'win32';
 
 export async function until(what, fn, ms = 20_000) {
   const t0 = Date.now(); let last;
@@ -26,7 +29,9 @@ export async function until(what, fn, ms = 20_000) {
 }
 
 // ---- 假服务器：登录四步，其余按 on[t] 回答 ----
-execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost',
+// Windows 上 PATH 里一般没有 openssl，用 Git 自带的（原生版，不改写 /CN= 这种参数）
+const gitOpenssl = 'C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe';
+execFileSync(process.env.OPENSSL ?? (win && existsSync(gitOpenssl) ? gitOpenssl : 'openssl'), ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost',
   '-keyout', join(box, 'k.pem'), '-out', join(box, 'c.pem')], { stdio: 'ignore' });
 const tls = { key: readFileSync(join(box, 'k.pem')), cert: readFileSync(join(box, 'c.pem')) };
 export const pin = sha(new X509Certificate(tls.cert).raw);
@@ -165,11 +170,22 @@ export const online = (ms) => until('在线', () => js('return app.useConn.getSt
 let child;
 const appEnv = { ...process.env };
 for (const k of ['NO_PROXY', 'no_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) delete appEnv[k];
+/** Windows：WebView2 的进程不是子进程，主进程退了它们还要过一阵才退。等用这个数据目录的都退了再往下走 */
+function webviewGone(home) {
+  if (!win || !home) return;
+  const dir = join(home, 'webview').replace(/'/g, "''");
+  execFileSync('powershell', ['-NoProfile', '-Command',
+    `for ($i = 0; $i -lt 200; $i++) { if (-not (Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ? { $_.CommandLine -like '*${dir}*' })) { exit 0 }; Start-Sleep -Milliseconds 150 }; exit 1`],
+    { stdio: 'ignore' });
+}
+let childHome = '';
 export async function open(home, { env, benchStartup = false } = {}) {
+  childHome = home;
   mkdirSync(join(home, 'Library/Application Support'), { recursive: true });
   mkdirSync(join(home, '../keys'), { recursive: true });
   child = spawn(binary, [], { stdio: ['ignore', 'pipe', 'pipe'], env: {
     ...appEnv, ...env, HOME: home, CFFIXED_USER_HOME: home, C2DESK_TEST_KEYS: join(home, '../keys'), C2_KERNEL_ID: KERNEL,
+    ...(win ? { WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview') } : {}),
     C2DESK_START: `tests/smoke/core-e2e.html?port=${control.address().port}${benchStartup ? '&benchStartup=1' : ''}`,
   } });
   children.add(child);
@@ -182,7 +198,7 @@ export const pid = () => child.pid;
 export const alive = () => child.exitCode === null && child.signalCode === null;
 export const exitCode = () => child.exitCode;
 export const output = () => child.out;
-export async function shut(signal = 'SIGTERM') { child.kill(signal); await child.gone; await until('页面断开', () => !page); }
+export async function shut(signal = 'SIGTERM') { child.kill(signal); await child.gone; webviewGone(childHome); await until('页面断开', () => !page); }
 /** 临时 HOME 里每个文件都翻一遍 */
 export function leaks(home, secrets) {
   const bad = [];
@@ -195,8 +211,22 @@ export function leaks(home, secrets) {
   for (const s of secrets) if (logs.includes(s)) bad.push(`输出: ${s}`);
   return bad;
 }
-export const dataFile = (home, name) => join(home, 'Library/Application Support/C2Refresh', name);
-export const corePrefs = (home) => JSON.parse(readFileSync(dataFile(home, 'core-prefs.io.urd.desktop.coretest.json'), 'utf8'));
+export const dataFile = (home, name) => join(win ? process.env.APPDATA : join(home, 'Library/Application Support'), 'C2Refresh', name);
+const corePrefsName = 'core-prefs.io.urd.desktop.coretest.json';
+/** Windows：这份配置不在临时文件夹里，第一次写之前留一份原样的，run() 结束时放回 */
+let keptPrefs;
+function keepRealPrefs() {
+  if (!win || keptPrefs !== undefined) return;
+  const file = dataFile('', corePrefsName);
+  keptPrefs = existsSync(file) ? join(box, corePrefsName) : null;
+  if (keptPrefs) copyFileSync(file, keptPrefs);
+}
+function restoreRealPrefs() {
+  if (keptPrefs === undefined) return;
+  const file = dataFile('', corePrefsName);
+  if (keptPrefs) copyFileSync(keptPrefs, file); else rmSync(file, { force: true });
+}
+export const corePrefs = (home) => JSON.parse(readFileSync(dataFile(home, corePrefsName), 'utf8'));
 
 // ---- 已经登记好的账号，和服务器上的对话 ----
 const privacy = /PRIVACY_VERSION = "([^"]+)"/.exec(readFileSync(new URL('../../src/core/privacy-text.ts', import.meta.url), 'utf8'))[1];
@@ -206,9 +236,13 @@ export async function boot(name, s, prefs = {}, options) {
   mkdirSync(join(home, 'Library/Application Support/C2Refresh'), { recursive: true });
   mkdirSync(join(home, '../keys'), { recursive: true });
   writeFileSync(join(home, '../keys/com.c2ly.cloud.device_key_e2e'), Buffer.alloc(32, 7).toString('base64'));
-  writeFileSync(dataFile(home, 'core-prefs.io.urd.desktop.coretest.json'), q({
+  keepRealPrefs();
+  // root 为空时核心用「主目录\C2 Cloud」；Windows 上主目录换不了，指到临时文件夹
+  const root = win ? join(home, 'work') : '';
+  if (root) mkdirSync(root, { recursive: true });
+  writeFileSync(dataFile(home, corePrefsName), q({
     privacy, active: 'c1', connected: true, autoConnect: true, folders: [], consent: 'skip', place: 'computer', autoMove: false,
-    connections: [{ id: 'c1', name: '测试', url: s.url, pin, root: '', profile: 'e2e', joined: true }], ...prefs,
+    connections: [{ id: 'c1', name: '测试', url: s.url, pin, root, profile: 'e2e', joined: true }], ...prefs,
   }), { mode: 0o600 });
   await open(home, options); await online();
   return home;
@@ -298,6 +332,9 @@ export async function run(name, tests, { chain = false, only = process.argv[3] ?
     }
   } finally {
     for (const c of children) c.kill('SIGKILL');
+    await Promise.all([...children].map((c) => c.exitCode === null && c.signalCode === null ? c.gone : null));
+    webviewGone(childHome);
+    restoreRealPrefs();
     rmSync(box, { recursive: true, force: true });
   }
   process.exit(failed.length ? 1 : 0);

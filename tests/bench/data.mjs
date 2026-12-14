@@ -47,6 +47,14 @@ export function stream(count, size, seed) {
   return [...parts.join('\n\n')].slice(0, count * size).join('');
 }
 
+/** 整段只有一个代码块：拆不出稳定块，流式时每批都整段解析、高亮、消毒（最坏的情况）。最后合上代码块再写一句结束语。 */
+export function longCode(length, seed) {
+  const w = writer(seed), end = '\n```\n\n测量回答结束。';
+  let body = '```ts\n';
+  for (let i = 0; body.length + end.length < length; i++) body += `${i % 5 ? '  ' : ''}const value${i} = await load("${w.int(1, 999)}.json", { retry: ${w.int(1, 5)} }); // ${w.words(2)}\n`;
+  return body.slice(0, length - end.length).replace(/\n$/, '') + end;
+}
+
 /** End between complete Markdown blocks so the closing render sees valid code and tables. */
 export function longAnswer(length, seed) {
   const w = writer(seed), end = '\n\n测量回答结束。';

@@ -3,15 +3,18 @@
 // 在真程序里量，数据由固定种子生成。毫秒数只和同一台机器、同一种窗口状态（前台 / 看不见）的基准比。
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpus, release } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { boot, chats, js, online, open, pid, q, run, serveAgents, server, shut, until } from '../smoke/harness.mjs';
 import { conversation, stream } from './data.mjs';
 import { footprint, watchWebkit } from './procs.mjs';
-import { beginProfile, beginResponseProfile, diagnoseInteractions, endResponseProfile, longStreams, setWindow, splitTyping, startup } from './mac-cases.mjs';
+import { beginProfile, beginResponseProfile, diagnoseInteractions, endResponseProfile, longStreams, sending, setWindow, splitTyping, startup } from './mac-cases.mjs';
 
 const root = join(import.meta.dirname, '../..'), out = process.env.BENCH_OUT ?? join(root, 'tmp/bench'), baseFile = join(import.meta.dirname, 'baseline.json');
-spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' }); // 量的时候别让屏幕睡了，帧率会变
+const mac = process.platform === 'darwin';
+// 量的时候别让屏幕睡了，帧率会变。Windows 上没有对应的命令，跑的时候自己留意别锁屏
+if (mac) spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' });
 
 const TIERS = [300, 1200, 4800], COPIES = 5, TALKS = 600;
 const median = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -22,10 +25,11 @@ const note = (name, value, { unit = '毫秒', base = true } = {}) => { results[n
 const over = [];
 const limit = (what, value, max, unit = '') => { if (value > max) { over.push(`${what}：${value.toFixed(2)}${unit}，上限 ${Math.round(max * 100) / 100}${unit}`); console.log(`  ✖ 超标 ${over.at(-1)}`); } };
 
-let visible = null;
+let visible = null, dpr = null;
 /** 一轮测量里窗口状态不能变 */
 async function same() {
   const v = await js('return app.bench.visible()');
+  dpr ??= await js('return devicePixelRatio');
   if (visible !== null && v !== visible) throw new Error(v ? '窗口中途变成看得见了，这次的数字不能用' : '窗口中途被挡住或锁屏了，这次的数字不能用');
   visible = v;
 }
@@ -270,7 +274,13 @@ test('长对话分叉', async () => {
   note('1200 条对话，提交分叉到新对话首答排版完成', median(submissions));
 });
 
+test('阶段10 发送', async () => {
+  details.sending = await sending({ world, openTalk, expand, median, same });
+});
+
 test('内存', async () => {
+  // 进程内存靠 macOS 的 footprint；Windows 版还没做
+  if (!mac) { console.log('  Windows 上还没有内存这一项，跳过'); return; }
   const { s, c } = await world('mem'), fresh = watchWebkit();
   await boot('mem', s); await expand(); await same();
   const pids = [pid(), ...fresh()], used = [], rounds = 10;
@@ -294,7 +304,10 @@ test('内存', async () => {
 test('和基准比', async () => {
   if (visible === null) throw new Error('前面什么都没量到');
   const sys = (...a) => execFileSync(a[0], a.slice(1), { encoding: 'utf8' }).trim();
-  const machine = `${sys('sysctl', '-n', 'hw.model')}，${sys('sysctl', '-n', 'machdep.cpu.brand_string')}，macOS ${sys('sw_vers', '-productVersion')}，${visible ? '窗口在前台' : '窗口看不见'}`;
+  // Windows：屏幕缩放改变要画的像素数，不同缩放的数字不能比
+  const host = mac ? `${sys('sysctl', '-n', 'hw.model')}，${sys('sysctl', '-n', 'machdep.cpu.brand_string')}，macOS ${sys('sw_vers', '-productVersion')}`
+    : `${cpus()[0].model.trim()}，Windows ${release()}，缩放 ${dpr}`;
+  const machine = `${host}，${visible ? '窗口在前台' : '窗口看不见'}`;
   const all = existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, 'utf8')) : {}, base = all[machine];
   mkdirSync(out, { recursive: true });
   const record = { at: new Date().toISOString(), commit: sys('git', '-C', root, 'rev-parse', '--short', 'HEAD'), machine, results, details };

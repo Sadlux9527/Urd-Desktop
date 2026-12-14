@@ -13,7 +13,7 @@
         {
           "identifier": "test-window",
           "windows": ["main"],
-          "permissions": ["core:window:allow-close", "core:window:allow-hide"]
+          "permissions": ["core:window:allow-close", "core:window:allow-hide", "core:window:allow-set-focus"]
         }
       ]
     },
