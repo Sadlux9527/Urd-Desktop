@@ -416,8 +416,8 @@ dependencies = [
 
 [[package]]
 name = "c2ly-core"
-version = "0.1.60"
-source = "git+https://github.com/c2lycloud/c2-cloud-client.git?rev=3b67ef40483782939db81f9d6c057af03870f300#3b67ef40483782939db81f9d6c057af03870f300"
+version = "0.1.63"
+source = "git+https://github.com/c2lycloud/c2-cloud-client.git?rev=26177dd65b97d856efff80302c38dec2fbf1bd7e#26177dd65b97d856efff80302c38dec2fbf1bd7e"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -443,8 +443,8 @@ dependencies = [
 
 [[package]]
 name = "c2ly-protocol"
-version = "0.1.60"
-source = "git+https://github.com/c2lycloud/c2-cloud-client.git?rev=3b67ef40483782939db81f9d6c057af03870f300#3b67ef40483782939db81f9d6c057af03870f300"
+version = "0.1.63"
+source = "git+https://github.com/c2lycloud/c2-cloud-client.git?rev=26177dd65b97d856efff80302c38dec2fbf1bd7e#26177dd65b97d856efff80302c38dec2fbf1bd7e"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

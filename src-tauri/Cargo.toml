@@ -14,9 +14,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# 官方 v0.1.60。两条一起改，只钉正式版标签对应的提交（docs/指南/跟上游.md）
-c2ly-core = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "3b67ef40483782939db81f9d6c057af03870f300" }
-c2ly-protocol = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "3b67ef40483782939db81f9d6c057af03870f300" }
+# 官方 v0.1.63。两条一起改，只钉正式版标签对应的提交（docs/指南/跟上游.md）
+c2ly-core = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "26177dd65b97d856efff80302c38dec2fbf1bd7e" }
+c2ly-protocol = { git = "https://github.com/c2lycloud/c2-cloud-client.git", rev = "26177dd65b97d856efff80302c38dec2fbf1bd7e" }
 keyring = "3"
 tokio = { version = "1", features = ["sync", "time"] }
 zeroize = "1"
