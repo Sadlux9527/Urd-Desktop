@@ -394,6 +394,11 @@ html.c2win .top, html.c2win .side-top { -webkit-user-select: none; user-select: 
 .act-ic:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .act-ic.is-ok { color: var(--ok); }
 .m.ai .acts { margin-top: 2px; }
+/* 在对话里 @ 点名的其他助手的回答（官方 0.1.63）：头一行写是谁在答 */
+.guest-who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: var(--fs-s); color: var(--ink-3); }
+.guest-who b { font-weight: 600; color: var(--ink-2); }
+.m.ai.guest.live .guest-working { animation: text-breathe var(--dsh-claude-period-pulse) var(--dsh-claude-ease-in-out) infinite; }
+.guest-acts { margin-top: 2px; margin-left: -8px; }
 /* DSH message-actions：气泡原地内联编辑器 */
 .msg-editor { width: 100%; border: 1px solid var(--border-1); border-radius: var(--r-input); background: var(--card); box-shadow: var(--shadow); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
 .msg-editor:focus-within { border-color: var(--border-3); }
@@ -577,7 +582,7 @@ html.c2win .top, html.c2win .side-top { -webkit-user-select: none; user-select: 
 /* 整条横条只呼吸透明度：breathe 带 scale(0.8)，宽条会一缩一放像在弹 */
 .note.starting { animation: text-breathe var(--dsh-claude-period-pulse) var(--dsh-claude-ease-in-out) infinite; }
 @keyframes text-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-@media (prefers-reduced-motion: reduce) { .note.starting, .shellrun.live pre { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .note.starting, .shellrun.live pre, .m.ai.guest.live .guest-working { animation: none; } }
 
 /* DSH chat-wait：三圆点上下波浪（1200ms）+ 150ms 换词 + 安静计时器 + 状态小标签（灰 / 黄 / 红三档） */
 .working { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-m); line-height: 22px; padding: 4px 2px; }
@@ -1237,6 +1242,7 @@ select.dlg-input.att-input { padding-right: 6px; }
 .home-quota-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .home-quota-reset { font-size: var(--fs-s); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .home-quota-pace { font-size: var(--fs-s); color: var(--warn); font-variant-numeric: tabular-nums; }
+.home-quota-pace.calm { color: var(--ink-3); }
 .home-fun.is-warn { color: var(--warn); }
 .home-fun.is-bad { color: var(--bad); }
 .home-tpls { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 10px; }

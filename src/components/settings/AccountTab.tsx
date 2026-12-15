@@ -41,7 +41,8 @@ export function AccountTab() {
     : "";
   const loginLeft = a?.logged_in && a.login_expires_at ? Math.floor((a.login_expires_at * 1000 - Date.now()) / 86400000) : null;
 
-  const spans: [string, any][] = usage ? [["24 小时", usage.today], ["7 天", usage.week], ["30 天", usage.month]].filter(([, s]) => !!s) as [string, any][] : [];
+  // 5 小时一列：新服务器才报（0.1.61 的 five_hours），没有就不显示
+  const spans: [string, any][] = usage ? [["5 小时", usage.five_hours], ["24 小时", usage.today], ["7 天", usage.week], ["30 天", usage.month]].filter(([, s]) => !!s) as [string, any][] : [];
   const hit = (s: any) => {
     const a = (s?.input || 0) + (s?.cache_write || 0) + (s?.cache_read || 0);
     return a ? Math.round((100 * (s.cache_read || 0)) / a) + "%" : "—";

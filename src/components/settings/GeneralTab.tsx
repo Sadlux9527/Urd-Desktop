@@ -111,6 +111,9 @@ export function GeneralTab() {
       <SettingRow title="需要处理或出错时提醒" desc="要你批准、要你回答或者出错的时候">
         <Switch on={attn.notifyAttention} onChange={(v) => saveAttentionPrefs({ notifyAttention: v })} label="需要处理时提醒" />
       </SettingRow>
+      <SettingRow title="额度快用完时提醒" desc="5 小时或每周额度用到 80%、95% 时各提醒一次，Claude 和登录了的其他助手都算">
+        <Switch on={attn.notifyQuota} onChange={(v) => saveAttentionPrefs({ notifyQuota: v })} label="额度快用完时提醒" />
+      </SettingRow>
       <SettingRow title="提示音音量" desc="点一下试听">
         <div className="set-actions">
           <Segments<SoundLevel>

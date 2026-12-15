@@ -14,7 +14,9 @@ import { cloudDownloadable, stepDiff, sz } from "../cloud/steps";
 import { useArrive } from "./Motion";
 import { keys } from "../paths";
 import { listTitle } from "../title";
-import { isOtherAgent } from "../cloud/agents";
+import { agentName, isOtherAgent } from "../cloud/agents";
+import { serverText } from "../cloud/settings";
+import { AnswerBody } from "./AnswerBody";
 
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -83,6 +85,30 @@ export function ResumeNote({ item }: { item: Extract<Item, { k: "resume" }> }) {
     </div>
   );
 }
+
+/** 在对话里 @ 点名的其他助手：正在答时一行「ChatGPT 正在回答…」，答完换成它的回答，都能打开它自己那个对话看过程（照官方 0.1.63） */
+export const GuestCard = memo(function GuestCard({ item }: { item: Extract<Item, { k: "guest" }> }) {
+  const [copied, setCopied] = useState(false);
+  const name = agentName(item.agent);
+  return (
+    <div className={"m ai guest" + (item.state === "running" ? " live" : "") + useArrive()}>
+      <div className="guest-who">
+        <b>{name}</b>
+        {item.state === "running" && <span className="guest-working" role="status">正在回答…</span>}
+      </div>
+      {item.state === "done" && <AnswerBody text={item.text} streaming={false} />}
+      {item.state === "failed" && <div className="note err">{name} 没能回答：{serverText(item.error) || "原因不明"}</div>}
+      {(item.state === "done" || (item.child && item.state !== "failed")) && (
+        <div className="acts-row guest-acts">
+          {item.state === "done" && item.text && (
+            <button type="button" className="act" onClick={() => navigator.clipboard.writeText(item.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? "已复制" : "复制"}</button>
+          )}
+          {item.child && <button type="button" className="act" onClick={() => useC2.getState().open(item.child)}>看它的过程</button>}
+        </div>
+      )}
+    </div>
+  );
+});
 
 /** 这条提示还算不算数：对话停着，后面没有再发过消息 */
 const stillLast = (s: C2State, session: string | null, id: number) => {

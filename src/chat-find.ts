@@ -52,6 +52,7 @@ export function timelineFinder(
       case "ai": yield [{ text: markdownFindText(item.text, item.streaming), selector: ".prose" }]; break;
       case "note": yield [{ text: item.text }]; break;
       case "resume": if (!item.canceled) yield [{ text: item.text }]; break;
+      case "guest": if (item.state === "done") yield [{ text: markdownFindText(item.text), selector: ".prose" }]; break;
       case "file":
         yield [{ text: item.name, selector: ".cloud-file-name" }];
         yield [{ text: item.note, selector: ".cloud-file-note" }];

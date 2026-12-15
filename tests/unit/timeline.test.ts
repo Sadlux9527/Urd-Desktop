@@ -175,3 +175,29 @@ test("历史重放复用提示后翻页：相邻两页的同一 MCP 提示只显
   t.loadPage(events.slice(0, 1), true);
   expect(t.items.filter((it) => it.k === "note")).toHaveLength(1);
 });
+
+describe("同一个助手被点两次", () => {
+  // 再点同一个助手，服务端接着用它原来那个对话，两次的 child 一样
+  const g = (state: string, text = "") => ev("guest", { agent: "codex", name: "ChatGPT", state, text, child: "c1" });
+  const events = [user("@ChatGPT 一"), g("running"), g("done", "答一"), user("@ChatGPT 二"), g("running"), g("done", "答二")];
+  const cards = (t: Timeline) => t.items.filter((it) => it.k === "guest").map((it) => it.k === "guest" && it.text);
+
+  test("边收边画：两次回答各在各的位置", () => {
+    const t = new Timeline("s", null);
+    live(t, events);
+    expect(cards(t)).toEqual(["答一", "答二"]);
+  });
+
+  test.each([[[]], [[2]], [[3]], [[4]]])("重新打开（分页 %j）：两次回答都在", (cuts) => {
+    expect(cards(open(events, cuts))).toEqual(["答一", "答二"]);
+  });
+});
+
+test("先画缓存再收服务器那一页：上一页那张「正在回答」也会换成没答成", () => {
+  const events = [user("@ChatGPT 看看"), ev("guest", { agent: "codex", name: "ChatGPT", state: "running", child: "c1" }), ev("guest", { agent: "codex", name: "ChatGPT", state: "failed", error: "busy" })];
+  const t = new Timeline("s", null);
+  t.loadPage(events.slice(2), false, false, true); // 缓存
+  t.loadPage(events.slice(2), false, false, true); // 服务器回包，前缀相同
+  t.loadPage(events.slice(0, 2), true);
+  expect(t.items.filter((it) => it.k === "guest").map((it) => it.k === "guest" && it.state)).toEqual(["failed"]);
+});

@@ -10,6 +10,8 @@ export interface AttentionPrefs {
   notifyEnabled: boolean;
   notifyDone: boolean;
   notifyAttention: boolean;
+  /** 额度用到 80%、95% 时的系统通知（官方 0.1.61 的 ntf.quota） */
+  notifyQuota: boolean;
   soundLevel: SoundLevel;
   mascotPos: MascotPos;
   mascotBubble: boolean;
@@ -24,6 +26,7 @@ const DEFAULTS: AttentionPrefs = {
   notifyEnabled: true,
   notifyDone: true,
   notifyAttention: true,
+  notifyQuota: true,
   soundLevel: "medium",
   mascotPos: "hidden",
   mascotBubble: false,
@@ -258,6 +261,15 @@ export function reportAttention(event: AttentionEvent, body: string, title = "Ur
   if (batchTimer === null) {
     batchTimer = window.setTimeout(flushNotice, 200);
   }
+}
+
+/** 额度快用完：窗口在后台时发一条系统通知。不播我们自己的提示音（系统通知自带的声音照常，提示音调成「关」时也关掉）；
+ *  不进合并窗口：和任务提醒不是一类事，不该互相顶掉。 */
+export function reportQuota(body: string) {
+  const p = currentPrefs;
+  syncParentNotifyDedup(p); // 内嵌时原版自己也会提醒额度，换掉它的
+  if (!p.notifyEnabled || !p.notifyQuota || !isBackground()) return;
+  transport.invoke("notify", { title: "额度快用完", body, sound: p.soundLevel !== "off" }).catch(() => {});
 }
 
 /** 供设置页点击「测试系统通知」验证链路。 */

@@ -18,7 +18,7 @@ import { hydrateLocalImages } from "../localpath";
 import { useLocalLinks } from "./LocalLinks";
 import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
-import { FileCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
+import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
 import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
 import { SelectionBar } from "./SelectionBar";
@@ -239,6 +239,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
             if (it.k === "card") return <CardView key={it.id} item={it} />;
             if (it.k === "file") return <FileCard key={it.id} item={it} />;
             if (it.k === "resume") return <ResumeNote key={it.id} item={it} />;
+            if (it.k === "guest") return <GuestCard key={it.id} item={it} />;
             return <NoteRow key={it.id} item={it} session={s.id} />;
           })}
           <LocalNote id={s.id} />

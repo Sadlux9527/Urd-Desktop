@@ -21,6 +21,13 @@ const block = (id: string) => fc.oneof<fc.MaybeWeightedArbitrary<Block>[]>(
   { weight: 4, arbitrary: fc.nat(6).map((gap) => ({ now: [step(id)], late: [stepDone(id, `云 ${id}`)], gap })) },
   { weight: 2, arbitrary: fc.nat(8).map((gap) => ({ now: [agent(id)], late: [ev("agent_text", { id, text: "在看" }), agentDone(id, `报告 ${id}`)], gap })) },
   { weight: 1, arbitrary: fc.constant({ now: [agent(id)] }) }, // 一直没等到报告
+  // @ 点名的其他助手：先「正在回答」，隔几条答完或失败（可能隔到下一轮、下一页）。
+  // 同一个助手没答完时服务器不收再点它，所以每段用自己的助手，不会有同一个助手的两张卡同时在答
+  { weight: 2, arbitrary: fc.tuple(fc.nat(6), fc.boolean()).map(([gap, ok]) => ({
+    now: [ev("guest", { agent: `a-${id}`, name: "ChatGPT", state: "running", child: `g-${id}` })],
+    late: [ok ? ev("guest", { agent: `a-${id}`, name: "ChatGPT", state: "done", text: `答 ${id}`, child: `g-${id}` }) : ev("guest", { agent: `a-${id}`, name: "ChatGPT", state: "failed", error: "busy" })], // 没答成不带 child（协议原样）
+    gap,
+  })) },
   { weight: 1, arbitrary: fc.boolean().map((said) => ({ now: [question(id), ...(said ? [answer(id)] : [])] })) },
   { weight: 1, arbitrary: fc.constant({ now: [ev("approve", { id, tool: "Bash" }), ev("answer", { id, act: true, approve: true })] }) },
   { weight: 1, arbitrary: fc.constantFrom(ev("web_search", { query: "x" }), ev("file", { path: "out/a.txt", size: 3 }), ev("mcp_off", { server: "db" }), ev("todos", { todos: [] }), ev("mark", `m-${id}`), ev("compaction", "(9000 tokens before)"), ev("turn_cap"), ev("error", "出错了")).map((e) => ({ now: [e] })) },
@@ -93,7 +100,7 @@ test("实时一段段收下来，和重新打开看到的一样", () => {
 
 test("什么样的事件都不会抛异常", () => {
   const kind = fc.constantFrom("user", "attach", "delta", "text", "thinking_delta", "thinking", "tool_call", "tool_result", "tool_error", "tool_image", "step", "step_done", "todos", "web_search",
-    "agent", "agent_text", "agent_done", "stats", "question", "plan", "approve", "answer", "file", "notes_sync", "resume_at", "restarted", "compaction", "mark", "mcp_off", "auto_model", "turn_cap", "error", "没见过的");
+    "agent", "agent_text", "agent_done", "stats", "question", "plan", "approve", "answer", "file", "notes_sync", "resume_at", "restarted", "compaction", "mark", "mcp_off", "auto_model", "turn_cap", "error", "guest", "没见过的");
   const body = fc.oneof(fc.string(), fc.json(), fc.constantFrom("", "null", "[]", "{}", '{"id":"1"}', '{"id":1}', '{"id":"1","error":true}', "12", "exec({"));
   const events = fc.array(fc.record({ kind, text: body }), { maxLength: 30 }).map(seal);
   fc.assert(fc.property(events, fc.boolean(), fc.nat(), (list, running, x) => {

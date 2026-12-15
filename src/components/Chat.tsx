@@ -23,7 +23,7 @@ import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
 import { TurnFiles } from "./TurnFiles";
 import type { TurnSpan } from "../turn-files";
-import { FileCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
+import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
 import { SelectionBar } from "./SelectionBar";
 import { answerPick, quoteToComposer, type Picked } from "../quote";
 import { captureReading, keepRow, pinBlock, readingPositions, restoreReading, type ReadingRow } from "../chat-scroll";
@@ -455,6 +455,7 @@ const RowWrap = memo(function RowWrap({
       case "note": return <NoteRow item={item} session={session} />;
       case "file": return <FileCard item={item} />;
       case "resume": return <ResumeNote item={item} />;
+      case "guest": return <GuestCard item={item} />;
     }
   })();
 

@@ -21,7 +21,7 @@ import { ask, choose, tell } from "./ui";
 import { armFlight, disarmFlight } from "../send-flight";
 import { attachCaret } from "../caret";
 import { contextScale } from "../ctx-stats";
-import { AgentChip, AgentChoicePicker, ContextRing, EffortPicker, FolderPicker, MODELS, ModelPicker, PermPicker, PlaceChip, PlusMenu } from "./ComposerControls";
+import { AgentChip, AgentChoicePicker, ContextRing, EffortPicker, FolderPicker, MODELS, ModelPicker, PermPicker, PlaceChip, PlusMenu, ReplyChip } from "./ComposerControls";
 import * as native from "../native";
 import { ACCEPT_EXTS, IMAGE_LIMIT, SEND_LIMIT, books, decks, extract, kindOf, newId, ocrPending, pageList, pagesToAttach, renderPages, runOcr, slideImages, unsupportedHint, type Att } from "../attach/extract";
 import { IMAGE_BYTES, IMAGE_MIME, IMAGE_TYPES, shrinkToSend } from "../attach/image";
@@ -35,7 +35,7 @@ import { pickScopeKey, removePickedCard, updatePickedCard, usePickedCards } from
 import { hasRichMarkdown, md } from "../markdown";
 import { fuzzy } from "../fuzzy";
 import { useEscStop } from "../esc-stop";
-import { agentFixedTip, agentForNew, agentName, isOtherAgent, useAgents } from "../cloud/agents";
+import { agentFixedTip, agentForNew, agentName, agentsOn, isOtherAgent, mentionOf, replyFor, replySent, useAgents, withMention } from "../cloud/agents";
 
 const dropData = (id: string) => { books.delete(id); decks.delete(id); };
 
@@ -43,6 +43,8 @@ const base = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 const HIST_KEY = "c2-refresh-history";
 const HIST_MAX = 300;
 const fmtTok = (n: number) => (n >= 1_000_000 ? (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
+/** 点名另一个助手来答：@名字 放在整条消息最前面 */
+const named = (replyTo: string | null, body: string) => (replyTo ? withMention(replyTo, body) : body);
 const UP_HELD = "有文件没传上去，消息还没发送。点文件上的「重试」，或去掉它，再发送。";
 
 /** 一个正在传到云端容器的文件：名字、进度，没传上去时可以重试，× 去掉。 */
@@ -213,6 +215,8 @@ export function Composer({ home }: { home?: boolean }) {
   const cloudAcct = useC2(cloudOn);
   const cloudConv = useC2(convCloud);
   const newAgent = useAgents(() => s.current ? null : agentForNew(cloudAcct));
+  // 已开始的对话里左边有「回答：…」按钮时，右边不再重复放一个写着助手名的按钮
+  const replyShown = useAgents((st) => cloudAcct && !!s.current && agentsOn(st.state));
   // 这个对话存在本机，要先送回云端，可后台正在搬别的
   const queuedMove = useC2((st) => !!st.convMove && st.convMove.id !== st.current && !!st.sessions.find((c) => c.id === st.current)?.local);
   const ups = useUploads(useShallow((st) => scopeUploads(st.list, draftScope)));
@@ -544,11 +548,18 @@ export function Composer({ home }: { home?: boolean }) {
       items = fuzzy(pw.w.slice(1), s.prefs.snippets, (sn) => sn.n, (sn) => sn.v).slice(0, 12)
         .map((sn) => ({ v: sn.v, n: sn.n, d: sn.v.replace(/\s+/g, " ").slice(0, 60) }));
     } else {
-      if (!s.where) { setPop(null); return; }
       const q = pw.w.slice(1);
+      // 已开始的对话、消息开头打 @：先列可以点名来回答这一条的助手（官方 0.1.63），再列文件
+      const st = useAgents.getState().state;
+      const own = s.agent || "claude";
+      const agents: Opt[] = cloudAcct && s.current && pw.start === 0 && agentsOn(st)
+        ? fuzzy(q, [{ id: "claude", signed_in: true }, ...(st?.agents ?? [])].filter((a) => a.signed_in && a.id !== own).map((a) => agentName(a.id)), (n) => n)
+          .map((n) => ({ v: "@" + n + " ", n: "@" + n, d: `让 ${n} 回答这一条` }))
+        : [];
+      if (!s.where) { setPop(agents.length ? { kind: pw.kind, start: pw.start, word: pw.w, items: agents, idx: 0 } : null); return; }
       const files = await crawl(s.where);
       if (seq !== popSeq.current) return;
-      items = matchFiles(files, q).map((p) => ({ v: "@" + p + " ", n: p.split("/").pop()!, d: p }));
+      items = [...agents, ...matchFiles(files, q).map((p) => ({ v: "@" + p + " ", n: p.split("/").pop()!, d: p }))];
       if (!items.length && q) items = [{ v: null, n: "文件夹里没有匹配的文件", d: "" }];
     }
     setPop(items.length ? { kind: pw.kind, start: pw.start, word: pw.w, items, idx: 0 } : null);
@@ -592,7 +603,14 @@ export function Composer({ home }: { home?: boolean }) {
     if (s.conn !== "ready") { localNote("还没连上 C2，这条没有发。连上后再按一次发送。", "warn"); return; }
     setPop(null);
     if (ups.length && holdForUploads()) return;
-    if (hasAtt) { await goWithFiles(t, sentRaw); return; }
+    // 已开始的对话里点名另一个助手来答这一条：自己打了 @名字 开头，或者在「回答」按钮里选了。
+    // 点名放到整条消息最前面（附件、项目卡片之前），发件箱里的字也带着它：没发成还回输入框，再发还是给它
+    // 从某条重来走的是另一条发送路径（官方也只在普通发送里点名）：字原样发，「回答：…」的选择留到下一条
+    const rewinding = !!useC2.getState().rewind;
+    const typedTo = cloudAcct && s.current && !rewinding ? mentionOf(t) : null;
+    const replyTo = typedTo?.id ?? (rewinding ? null : replyFor(s.current));
+    const said = typedTo ? typedTo.rest : t;
+    if (hasAtt) { await goWithFiles(said, sentRaw, replyTo); return; }
     if (bang) {
       const cmd = t.slice(1).trim();
       if (!cmd) return;
@@ -600,7 +618,8 @@ export function Composer({ home }: { home?: boolean }) {
       await runShell(cmd);
       return;
     }
-    const [cmd, ...rest] = t.split(/\s+/), arg = rest.join(" ").toLowerCase();
+    // 打了 @名字 的整条交给那个助手，后面的 /… 不当本机命令
+    const [cmd, ...rest] = (typedTo ? "" : t).split(/\s+/), arg = rest.join(" ").toLowerCase();
     const done = () => { remember(t); put(""); };
     if (cmd === "/clear" || cmd === "/new") { useC2.getState().newChat(); done(); return; }
     if (cmd === "/plan" && !rest.length) { togglePlan(); done(); return; }
@@ -655,8 +674,8 @@ export function Composer({ home }: { home?: boolean }) {
     setSending(true);
     try {
       if (!await rr.restoreIfAsked()) return;
-      let out = t;
-      if (t.startsWith("/")) { try { out = (await expandCustom(t, to.folder)) ?? t; } catch { /* 读不了命令文件就原样发 */ } }
+      let out = said;
+      if (!typedTo && t.startsWith("/")) { try { out = (await expandCustom(t, to.folder)) ?? t; } catch { /* 读不了命令文件就原样发 */ } }
       if (!stillOn(to)) { disarmFlight(); return; }
       if (!sentImgs.length && useUiPrefs.getState().messageEnter === "flight") { armFlight(ta.current?.closest<HTMLElement>(".input-box") ?? null, out); setLaunching(true); setTimeout(() => setLaunching(false), 600); }
       if (projBlocks.length) {
@@ -664,7 +683,8 @@ export function Composer({ home }: { home?: boolean }) {
         if (full.length > SEND_LIMIT) { localNote(`加上项目卡片一共 ${fmtChars(full.length)}，超过一次 10 万字的上限。去掉几张卡片再发。`); disarmFlight(); return; }
         out = full;
       }
-      await send(withUploads(out), ownPictures(sentImgs, []), to.session);
+      await send(named(replyTo, withUploads(out)), ownPictures(sentImgs, []), to.session);
+      if (replyTo) replySent(to.session);
       remember(t);
       useDrafts.getState().clearSent(to.draftScope, { text: sentRaw, imgs: sentImgs });
       restoreRwDraft();
@@ -694,7 +714,7 @@ export function Composer({ home }: { home?: boolean }) {
   const stillHere = (to: SendTarget) => useC2.getState().current === to.session && useC2.getState().prefs.active === to.account;
 
   // 带文件附件的发送：不走斜杠命令和 ! 命令，附件块在前、打的字在后
-  const goWithFiles = async (t: string, sentRaw: string) => {
+  const goWithFiles = async (t: string, sentRaw: string, replyTo: string | null) => {
     const to = sendTarget();
     const sentImgs = imgs;
     const sentAtts = atts;
@@ -755,8 +775,9 @@ export function Composer({ home }: { home?: boolean }) {
         }
       }
       if (!stillOn(to)) return;
-      await send(withUploads(compose()), pics, to.session);
-      remember(t);
+      await send(named(replyTo, withUploads(compose())), pics, to.session);
+      if (replyTo) replySent(to.session);
+      remember(sentRaw.trim()); // ↑ 翻历史时连 @名字 一起
       sentUpIds.forEach(dropUpload);
       if (skipped.length) useC2.getState().localNoteFor(to.session, `有图片没附上（超出 ${IMAGE_LIMIT} 张上限、太小或格式不支持）：${skipped.join("；")}`);
       sentAtts.forEach((a) => dropData(a.id));
@@ -1042,6 +1063,7 @@ export function Composer({ home }: { home?: boolean }) {
             />
             {!home && cloudAcct && <PlaceChip />}
             {!home && cloudAcct && !s.current && <AgentChip />}
+            {!home && cloudAcct && s.current && <ReplyChip conv={s.current} own={s.agent || "claude"} onPicked={() => ta.current?.focus()} />}
             {!home && !s.current && !(cloudAcct && cloudConv) && (
               <FolderPicker
                 folder={s.folder}
@@ -1058,7 +1080,7 @@ export function Composer({ home }: { home?: boolean }) {
           <div className="bar-right">
             {s.agent ? (
               // 其他助手：模型和强度在对话开始时定了，Claude 的那套对它没有意义
-              <button type="button" className="chip agentchip fixed" title={agentFixedTip(s.agent)}
+              !replyShown && <button type="button" className="chip agentchip fixed" title={agentFixedTip(s.agent)}
                 onClick={() => void tell({ title: "这个对话的助手", body: agentFixedTip(s.agent) })}>{agentName(s.agent)}</button>
             ) : newAgent ? (
               <>

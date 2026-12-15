@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { control } from "../bridge";
 import { tell } from "../components/ui";
 import { serverText } from "./settings";
+import { quotaName } from "./resets";
 
 /** 那个助手自己的模型或思考强度：value 发给服务器，name 给人看，current 是它的默认 */
 export interface AgentChoice {
@@ -48,9 +49,11 @@ interface AgentsStore {
   pickNow: boolean;
   /** 在等哪个助手的登录或退出（官方的 agentWait）；它没完时来的无会话出错算它的 */
   wait: string;
+  /** 已开始的对话里，下一条交给另一个助手回答（官方 0.1.63 的 replyTo）：发出时在前面加「@名字 」，发完回到对话自己的助手 */
+  replyTo: { conv: string; id: string } | null;
 }
 
-const initial = (): AgentsStore => ({ state: null, asking: false, newAgent: "claude", dialog: null, pickNow: false, wait: "" });
+const initial = (): AgentsStore => ({ state: null, asking: false, newAgent: "claude", dialog: null, pickNow: false, wait: "", replyTo: null });
 export const useAgents = create<AgentsStore>(initial);
 const set = useAgents.setState;
 const get = useAgents.getState;
@@ -95,6 +98,14 @@ export function agentQuota(id: string, st: AgentsState | null, now = Date.now())
     groups: [...groups].map(([group, rows]) => ({ group, rows })),
     at: u?.at,
   };
+}
+
+/** 登录了的其他助手各自的额度窗口，交给额度提醒（resets.ts 的 quotaAlerts）。分了组的 label 带组名，照官方 drawAgentQuota */
+export function agentAlertRows(st: AgentsState | null, now = Date.now()) {
+  return (st?.agents ?? []).filter((a) => a.signed_in && a.usage?.windows?.length).map((a) => {
+    const q = agentQuota(a.id, st, now), many = q.groups.length > 1;
+    return { who: agentName(a.id, st), rows: q.groups.flatMap(({ group, rows }) => rows.map((w) => ({ ...w, label: (many && group ? group + " · " : "") + (quotaName(w.name) || w.name) }))) };
+  });
 }
 
 /** 新对话真正用哪个其他助手（本机、云端都行）；是 Claude 时 null（chat_send 不带 agent） */
@@ -166,6 +177,24 @@ export function closeAgentDialog() { set({ dialog: null }); }
 /** 选下一个新对话的助手（界面调；运行位置由调用方一起改） */
 export function pickNewAgent(id: string) { set({ newAgent: canPick(id) ? id : "claude" }); }
 
+/** 这个对话的下一条谁来答：选了另一个助手就是它的 id，否则 null（对话自己的助手） */
+export const replyFor = (conv: string | null, s: Pick<AgentsStore, "replyTo"> = get()) => (conv && s.replyTo?.conv === conv ? s.replyTo.id : null);
+/** 选谁来答这个对话的下一条；id 是对话自己的助手或 null 时回到它 */
+export function pickReply(conv: string, id: string | null, own: string) { set({ replyTo: id && id !== own ? { conv, id } : null }); }
+/** 这一条发出去了：选择只管这一条，回到对话自己的助手（和官方一样） */
+export function replySent(conv: string | null) { if (conv && get().replyTo?.conv === conv) set({ replyTo: null }); }
+
+/** 服务器认的点名：消息开头 @ 或全角 ＠ 加助手名，名字不分大小写（上游 docs/chat.md 第 8 节） */
+const MENTION = /^\s*[@＠](claude|chatgpt|gemini)(?=\s|$)\s*/i;
+const MENTION_ID: Record<string, string> = { claude: "claude", chatgpt: "codex", gemini: "gemini" };
+/** 打的字开头点了哪个助手：返回它的 id 和去掉点名后的字；没点（含 @文件 这种引用）返回 null */
+export function mentionOf(text: string): { id: string; rest: string } | null {
+  const m = MENTION.exec(text);
+  return m ? { id: MENTION_ID[m[1].toLowerCase()], rest: text.slice(m[0].length) } : null;
+}
+/** 点名放在整条消息最前面：附件、项目卡片、! 命令的输出都排在它后面，不然服务器认不出 */
+export const withMention = (id: string, text: string) => `@${agentName(id)} ${text}`;
+
 /** 让新对话的助手按钮打开，等用户选 */
 export function askAgentPick() { set({ pickNow: true }); }
 export function pickAsked() { set({ pickNow: false }); }
@@ -207,6 +236,7 @@ export function onAgents(raw: any, hooks: { isNew(): boolean }) {
   }
   const na = patch.newAgent ?? s.newAgent;
   if (na !== "claude" && !canPick(na, next)) patch.newAgent = "claude"; // 退出了、或服务器不再列出它
+  if (s.replyTo && !canPick(s.replyTo.id, next)) patch.replyTo = null; // 选来答下一条的助手退出了
   set(patch);
   if (msg) say(msg);
 }

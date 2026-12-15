@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { liveQuota, useC2 } from "../store";
-import { expiryLeft, paceText } from "../cloud/resets";
+import { expiryLeft, paceAtText, paceText, weekPace } from "../cloud/resets";
 import { ChevronRightIcon } from "./icons";
 import { Composer } from "./Composer";
 import { Consents } from "./Consent";
@@ -329,10 +329,13 @@ function HomeUsagePanel() {
                       {q.reset ? "已重置，下次对话后更新" : `重置时间：${new Date(q.resets_at * 1000).toLocaleString()}`}
                     </div>
                   )}
-                  {q.name === "five_hour" && !q.reset && usage?.forecast ? (() => {
-                    const p = paceText(usage.forecast);
-                    return p ? <div className="home-quota-pace">{p}</div> : null;
-                  })() : null}
+                  {(() => {
+                    // 5 小时：重置前会用完说几点用完（提醒），不会就说重置时用到多少；每周：用得比时间快时提醒
+                    if (q.reset) return null;
+                    const warn = q.name === "five_hour" ? (usage?.forecast ? paceText(usage.forecast) : "") : weekPace(q, q.utilization);
+                    const calm = q.name === "five_hour" && !usage?.forecast ? paceAtText(usage?.forecast_pct) : "";
+                    return warn || calm ? <div className={"home-quota-pace" + (warn ? "" : " calm")}>{warn || calm}</div> : null;
+                  })()}
                 </div>
               ))}
             </div>

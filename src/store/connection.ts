@@ -1,15 +1,15 @@
 import { control, isCoreMode, isEmbedded, readParentPrefs, transport } from "../bridge";
-import { syncParentNotifyDedup } from "../attention";
+import { reportQuota, syncParentNotifyDedup } from "../attention";
 import { adoptFormer } from "../cloud/convs";
 import { setOnline } from "../cloud/files";
 import { PROXY_BAD, onProxyStatus, watchNetworkBack } from "../cloud/net";
-import { expiryReminder, fetchResets } from "../cloud/resets";
+import { expiryReminder, fetchResets, quotaAlerts } from "../cloud/resets";
 import { fetchAgents, offlineAgents } from "../cloud/agents";
 import { offlineCloudSet } from "../cloud/settings";
 import { ask } from "../components/ui";
 import { lostRewinds, resendUnacked, type Waiting } from "../cloud/send";
 import type { SetC2, GetC2 } from "./types";
-import { cloudOn } from "./selectors";
+import { cloudOn, liveQuota } from "./selectors";
 import { saveUsageCache } from "./local-cache";
 
 interface ConnectionHooks {
@@ -99,6 +99,7 @@ export function bindConnection(set: SetC2, get: GetC2, hooks: ConnectionHooks) {
     const me = account();
     set({ usage: p }); saveUsageCache(get().prefs.active, p);
     if (p?.cloud && !resetsAsked && get().status === "online") { resetsAsked = true; fetchResets(); fetchAgents(); }
+    for (const body of quotaAlerts(String(p?.me || get().prefs.me || ""), "Claude", liveQuota(p))) reportQuota(body);
     const soon = expiryReminder(p);
     if (soon) {
       if (!document.hasFocus()) invoke("notify", { title: "Urd", body: soon, sound: false }).catch(() => {});

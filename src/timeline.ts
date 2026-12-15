@@ -25,6 +25,8 @@ export type Item = { eventId?: number } & (
   // 下面两条只有 C2 Cloud 有：交过来的文件（在云端容器里，path 是容器里的路径）；额度重置后自动继续（live 的能取消）
   | { k: "file"; id: number; path: string; name: string; size: number; note: string }
   | { k: "resume"; id: number; text: string; live: boolean; canceled?: boolean; session: string }
+  // 在对话里 @ 点名的其他助手的回答（官方 0.1.63 的 guest 事件）。child 是它自己那个对话，正在答和答完是同一张卡
+  | { k: "guest"; id: number; agent: string; state: "running" | "done" | "failed"; text: string; error: string; child: string }
   // more：任务到了单次上限，带「继续」；handoff：带「带摘要开新对话」
   // back：分叉出来的对话，点了回到原对话
   | { k: "note"; id: number; text: string; tone?: "err" | "warn" | "starting"; more?: boolean; handoff?: boolean; back?: string });
@@ -78,6 +80,7 @@ function sameItem(a: Item, b: Item): boolean {
     case "note": return b.k === "note" && a.text === b.text && a.tone === b.tone;
     case "file": return b.k === "file" && a.path === b.path && a.size === b.size && a.note === b.note;
     case "resume": return b.k === "resume" && a.text === b.text && a.live === b.live && a.canceled === b.canceled;
+    case "guest": return b.k === "guest" && a.child === b.child && a.state === b.state && a.text === b.text && a.error === b.error;
   }
 }
 /** 模型自己发出来的事件（不含工具结果）。 */
@@ -432,6 +435,22 @@ export class Timeline {
         this.push({ k: "file", id: nid(), path, name: String(v.name || path.slice(path.lastIndexOf("/") + 1)), size: Number(v.size) || 0, note: String(v.note || "") });
         return;
       }
+      case "guest": {
+        // 用户 @ 了另一个助手：它在自己的对话里答，这里先放「正在回答」，答完或失败时按 child 换掉同一张卡
+        const g = json(text);
+        if (!g.agent && !g.child) return;
+        this.endGroup(); this.streaming = null;
+        const state = g.state === "done" || g.state === "failed" ? g.state : "running";
+        const card = { k: "guest" as const, id: nid(), agent: String(g.agent || ""), state, text: String(g.text || ""), error: String(g.error || ""), child: String(g.child || "") };
+        // 只换还在答的那张：再点同一个助手会接着用它那个对话，child 和上次一样，上次的回答要留着。
+        // 没答成不一定带 child：换掉同一个助手最近那张还在答的卡
+        const i = card.child ? this.items.findIndex((it) => it.k === "guest" && it.child === card.child && it.state === "running") : state === "failed" ? lastRunningGuest(this.items, card.agent) : -1;
+        if (i >= 0) { this.set(i, { ...card, id: this.items[i].id, eventId: this.eventId ?? this.items[i].eventId }); return; }
+        this.push(card);
+        // 那张卡可能在更早的一页：翻出来时再换（join）
+        if (!card.child && state === "failed") this.head.waiting.push({ kind, text, at, note: card.id });
+        return;
+      }
       case "notes_sync": {
         const n = notesSync(text);
         if (n) this.note(n.text, n.err ? "err" : undefined);
@@ -508,7 +527,7 @@ export class Timeline {
           for (let i = 0; i < lim; i++) {
             const item = this.items[i], prev = prevItems[i];
             if (!sameItem(prev, item)) break;
-            if (item.k === "note") notes.set(item.id, prev.id);
+            if (item.k === "note" || item.k === "guest") notes.set(item.id, prev.id); // 等着翻页时再认的条目：换成了缓存里的编号
             this.items[i] = prev;
           }
           for (const waiting of this.head.waiting) {
@@ -575,11 +594,23 @@ export class Timeline {
   private join(sub: Timeline, running: boolean) {
     const h = this.head, gone = new Set<number>();
     for (const w of h.waiting) {
+      if (w.kind === "guest") {
+        const i = lastRunningGuest(sub.items, String(json(w.text).agent || ""));
+        const failed = this.items.find((it) => it.id === w.note);
+        if (i >= 0 && failed) { sub.items[i] = { ...failed, id: sub.items[i].id }; gone.add(failed.id); } else sub.head.waiting.push(w);
+        continue;
+      }
       if (w.kind !== "tool_result" && w.kind !== "tool_error" && w.kind !== "tool_image") { sub.apply(w.kind, w.text, w.at, true); continue; } // 按编号找；还找不到就记在 sub 里，等再往上翻
       if (sub.lastTool) { sub.apply(w.kind, w.text, w.at, true); if (w.note) gone.add(w.note); }
       else if (sub.head.tool) { sub.head.waiting.push(w); if (w.note) sub.head.tool = false; }
     }
     for (const [name, id] of this.mcpOff) if (sub.mcpOff.has(name)) gone.add(id);
+    // 被 @ 的助手「正在回答」在更早那一页、答完在这一页：并成一张卡，留在前面那个位置
+    sub.items.forEach((it, j) => {
+      if (it.k !== "guest" || !it.child || it.state !== "running") return;
+      const later = this.items.find((x) => x.k === "guest" && x.child === it.child);
+      if (later) { sub.items[j] = { ...later, id: it.id }; gone.add(later.id); }
+    });
     this.mcpOff = new Map([...this.mcpOff, ...sub.mcpOff]);
 
     // 这一页接着那组步骤往下做：并成一组
@@ -617,6 +648,12 @@ export class Timeline {
     s.turn &&= h.turn; s.group &&= h.group; s.tool &&= h.tool;
     this.head = s;
   }
+}
+
+/** 这个助手最近一张还在答的 @ 点名卡 */
+function lastRunningGuest(items: Item[], agent: string) {
+  for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it.k === "guest" && it.state === "running" && it.agent === agent) return i; }
+  return -1;
 }
 
 /** 提问、计划、权限卡片上你的决定 */

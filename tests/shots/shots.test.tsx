@@ -17,7 +17,7 @@ import { useUiPrefs } from "../../src/ui-prefs";
 import { applyTheme, loadTheme, updateTheme } from "../../src/theme";
 import { projectSnapId } from "../../src/rewind";
 import { useDrafts } from "../../src/drafts";
-import { fetchAgents, pickNewAgent, resetAgents, signIn } from "../../src/cloud/agents";
+import { fetchAgents, pickNewAgent, pickReply, resetAgents, signIn } from "../../src/cloud/agents";
 import { HANDOFF_PROMPT } from "../../src/cloud/handoff";
 
 const now = Math.floor(Date.now() / 1000);
@@ -170,6 +170,31 @@ const agentHandoff = async () => {
 Object.assign(shots, {
   "agent-handoff": agentHandoff,
   "agent-handoff-narrow": async () => { await page.viewport(720, 820); await agentHandoff(); },
+});
+/** 官方 0.1.63：Claude 的对话里 @ 点名 ChatGPT，一张答完、一张正在答，输入框旁选了「回答：Gemini」 */
+const mention = async () => {
+  await agentsCloud();
+  await chat({ t: "agents", state: { on: true, agents: [{ id: "codex", signed_in: true }, { id: "gemini", signed_in: true }] } });
+  st().open("a");
+  await history("a", [...talk,
+    { kind: "user", text: "@ChatGPT 你也看看，有没有更省事的办法" },
+    { kind: "guest", text: JSON.stringify({ agent: "codex", name: "ChatGPT", state: "done", child: "g1", text: "可以先把 **pdf.js** 换成按需加载，xlsx 只在导出时再引入。改动只在两个文件里。" }) },
+    { kind: "user", text: "@Gemini 你觉得呢" },
+    { kind: "guest", text: JSON.stringify({ agent: "gemini", name: "Gemini", state: "running", child: "g2" }) },
+  ] as never);
+  pickReply("a", "gemini", "claude");
+};
+/** 官方 0.1.61：5 小时窗口重置时约用到多少、本周用得比时间快 */
+const quotaPace = async () => {
+  resetAgents();
+  await push("c2ly-usage", { me: "me-a", forecast_pct: 72, quota: [{ name: "five_hour", utilization: 41, resets_at: now + 9000 }, { name: "seven_day", utilization: 78, resets_at: now + 3 * 86400 }] });
+  await talking();
+};
+Object.assign(shots, {
+  "agent-mention": mention,
+  "agent-mention-narrow": async () => { await page.viewport(720, 820); await mention(); },
+  "agent-mention-menu": async () => { await mention(); await page.getByRole("button", { name: /^回答：/ }).click(); },
+  "quota-pace": quotaPace,
 });
 Object.assign(shots, {
   "agent-chat": otherAgent,

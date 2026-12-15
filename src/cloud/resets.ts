@@ -79,16 +79,78 @@ export function expiryReminder(u: { expires_at?: number; label?: string } | null
 
 const WEEKDAY = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-/** 5 小时窗口的消耗速度预测：同一天写 HH:MM，跨天写 周X HH:MM。 */
-export function paceText(forecastSec: number, now = Date.now()): string {
-  if (!forecastSec || forecastSec * 1000 <= now) return "";
-  const at = new Date(forecastSec * 1000);
-  const cur = new Date(now);
+/** 某个时刻：同一天写 HH:MM，跨天写 周X HH:MM。 */
+export function atText(sec: number, now = Date.now()): string {
+  const at = new Date(sec * 1000);
   const hh = String(at.getHours()).padStart(2, "0");
   const mm = String(at.getMinutes()).padStart(2, "0");
-  const same = at.toDateString() === cur.toDateString();
-  const when = same ? `${hh}:${mm}` : `${WEEKDAY[at.getDay()]} ${hh}:${mm}`;
-  return `照现在的速度，约 ${when} 用完`;
+  return at.toDateString() === new Date(now).toDateString() ? `${hh}:${mm}` : `${WEEKDAY[at.getDay()]} ${hh}:${mm}`;
+}
+
+/** 5 小时窗口的消耗速度预测：照现在的速度，重置前就会用完的时刻。 */
+export function paceText(forecastSec: number, now = Date.now()): string {
+  if (!forecastSec || forecastSec * 1000 <= now) return "";
+  return `照现在的速度，约 ${atText(forecastSec, now)} 用完`;
+}
+
+/** 5 小时窗口到重置时不会用完：照现在的速度，重置时用到百分之几（0.1.61 的 forecast_pct）。 */
+export function paceAtText(pct: unknown): string {
+  return typeof pct === "number" && Number.isFinite(pct) ? `照现在的速度，重置时约用到 ${Math.round(pct)}%` : "";
+}
+
+const WEEK = 7 * 86400;
+/**
+ * 每周窗口用得比时间过得快：照到现在的速度，在重置前哪天用完（照官方 0.1.61 的 weekPace）。
+ * 本周过了不到一成、用量不到 5%、或照这个速度到重置也用不完，都不说，免得一个忙碌的上午就报警。
+ */
+export function weekPace(w: { name: string; resets_at: number; reset?: boolean }, usedPct: number, now = Date.now()): string {
+  const t = now / 1000;
+  if (w.reset || !/^seven_day/.test(w.name) || w.name === "seven_day_oauth_apps" || !w.resets_at || w.resets_at <= t) return "";
+  const start = w.resets_at - WEEK, gone = (t - start) / WEEK;
+  if (gone < 0.1 || gone > 1 || usedPct < 5) return "";
+  const runsOut = start + ((t - start) * 100) / usedPct;
+  if (runsOut >= w.resets_at) return "";
+  return `本周过了 ${Math.round(gone * 100)}%，已用 ${Math.round(usedPct)}%：照这个速度约 ${atText(Math.max(t, runsOut), now)} 用完`;
+}
+
+/** 额度快用完的提醒记在这里：哪个窗口提醒到了哪一档、到什么时候作废（重置时间） */
+const ALERTS_KEY = "c2desk-quota-alerts";
+/** 额度窗口的中文名，照官方 qname：按模型分的周额度写成「本周（opus）」；第三方应用那一项不提 */
+export function quotaName(n: string): string | null {
+  if (n === "five_hour") return "5 小时";
+  if (n === "seven_day") return "本周";
+  if (n === "seven_day_overage_included") return "本周 Fable（订阅内）";
+  if (n === "seven_day_oauth_apps") return null;
+  return n.startsWith("seven_day_") ? `本周（${n.slice(10)}）` : n;
+}
+
+/**
+ * 5 小时、每周窗口过 80% 提醒一次，过 95% 再提醒一次（照官方 0.1.61 的 quotaAlerts）。
+ * 同一窗口同一档只提醒一次，重启后也不重复；窗口重置后作废，下一个窗口重新算。
+ * me 是 C2 账号（usage.me），who 是助手名，label 区分 Gemini 的模型组。返回这次要提醒的话，由调用方发通知。
+ */
+export function quotaAlerts(
+  me: string, who: string,
+  rows: { name: string; label?: string; utilization: number; resets_at: number; reset?: boolean }[],
+  now = Date.now(), store: Pick<Storage, "getItem" | "setItem"> = localStorage,
+): string[] {
+  let told: Record<string, { level: number; until: number }> = {};
+  try { told = JSON.parse(store.getItem(ALERTS_KEY) || "{}") || {}; } catch { /* 坏了就从头记 */ }
+  const t = now / 1000, out: string[] = [];
+  let changed = false;
+  for (const [k, v] of Object.entries(told)) if (!(v?.until > t)) { delete told[k]; changed = true; }
+  for (const w of rows) {
+    if (w.reset || !w.resets_at || w.resets_at <= t) continue;
+    if (!(w.name === "five_hour" || /^seven_day/.test(w.name)) || !quotaName(w.name)) continue;
+    const level = w.utilization >= 95 ? 2 : w.utilization >= 80 ? 1 : 0;
+    const key = [me, who, w.name, w.label || "", w.resets_at].join("|");
+    if (!level || (told[key]?.level ?? 0) >= level) continue;
+    told[key] = { level, until: w.resets_at }; changed = true;
+    const name = w.label || quotaName(w.name) || w.name;
+    out.push(`${who} ${name} 已用 ${Math.round(w.utilization)}%，${atText(w.resets_at, now)} 重置`);
+  }
+  if (changed) try { store.setItem(ALERTS_KEY, JSON.stringify(told)); } catch { /* 存不下就算了 */ }
+  return out;
 }
 
 /** 新对话空白页快捷模板（C2 Cloud，照原版 app.js:2116）。点一下放进输入框，并选中第一个【…】。 */

@@ -39,6 +39,7 @@ export const SETTINGS_INDEX: SettingIndexItem[] = [
   { title: "默认外部编辑器", aliases: ["编辑器", "VS Code", "Cursor", "Zed", "Windsurf", "IDEA", "editor"], tab: "general", tabLabel: "通用与权限" },
   { title: "关闭窗口后保持运行", aliases: ["关窗口后继续运行", "后台运行", "常驻", "托盘", "keep running"], tab: "general", tabLabel: "通用与权限" },
   { title: "后台系统通知", aliases: ["通知", "提醒", "桌面通知", "系统通知", "notification"], tab: "general", tabLabel: "通用与权限" },
+  { title: "额度快用完时提醒", aliases: ["额度", "用量", "限额", "quota", "80%", "95%"], tab: "general", tabLabel: "通用与权限" },
   { title: "提示音音量", aliases: ["提示音", "声音", "音效", "铃声", "静音", "sound"], tab: "general", tabLabel: "通用与权限" },
   { title: "天鹅位置", aliases: ["天鹅", "吉祥物", "宠物", "隐藏天鹅", "mascot"], tab: "general", tabLabel: "通用与权限" },
   { title: "天鹅头顶像素气泡", aliases: ["天鹅", "天鹅气泡", "吉祥物", "气泡", "额度气泡", "mascot"], tab: "general", tabLabel: "通用与权限", fallback: "天鹅" },

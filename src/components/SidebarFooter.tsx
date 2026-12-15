@@ -11,7 +11,7 @@ import { Popover, PopItem, Segments, menuKeys } from "./ui";
 import { LimitResets } from "./Cloud";
 import { useCorePrompt } from "./CoreConn";
 import { unreadOf, useBilling } from "../cloud/billing";
-import { paceText } from "../cloud/resets";
+import { paceAtText, paceText, weekPace } from "../cloud/resets";
 import { keys } from "../paths";
 
 /** C2 Cloud 内核的账号标记 */
@@ -136,6 +136,9 @@ function resetText(resetsAt: number, now: number) {
 
 const QUOTA_LABEL: Record<string, string> = { five_hour: "5 小时", seven_day: "本周" };
 
+/** 额度条下面那句速度预测（5 小时几点用完、重置时用到多少、本周用得太快） */
+const Pace = ({ text, calm }: { text: string; calm?: boolean }) => (text ? <span className={"quota-pace" + (calm ? " calm" : "")}>{text}</span> : null);
+
 /** 现在这个对话用的其他助手：已开始的看对话自己的，新对话看输入框旁选的；是 Claude 时空 */
 function useOtherAgent() {
   const cur = useC2((s) => s.current ? (s.sessions.find((c) => c.id === s.current)?.agent ?? "") : null);
@@ -167,6 +170,7 @@ function AgentQuota({ id, now }: { id: string; now: number }) {
                 <progress aria-labelledby={key} max={100} value={pct} className={pct > 85 ? "hot" : undefined} />
                 <span className="pct">{Math.round(pct)}%</span>
                 <span className="quota-reset">{w.reset ? "已重置" : resetText(w.resets_at, now)}</span>
+                <Pace text={weekPace(w, pct, now)} />
               </div>
             );
           })}
@@ -196,7 +200,9 @@ export function SidebarFooter() {
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(i); }, []);
   const quota = liveQuota(usage, now).filter((q) => label[q.name]);
   const cachedAt: number | undefined = usage?.cachedAt;
+  // 重置前会用完是提醒（橙色）；用不完时只说重置时用到多少（淡色），和官方 0.1.61 一样
   const pace = usage?.forecast ? paceText(usage.forecast, now) : "";
+  const paceAt = usage?.forecast ? "" : paceAtText(usage?.forecast_pct); // 有预测时间就不说百分比（时间过了也不说），照官方
 
   return (
     <div className="side-foot">
@@ -208,7 +214,7 @@ export function SidebarFooter() {
           <progress aria-labelledby={`quota-${q.name}`} max={100} value={Math.min(100, Math.max(0, q.utilization))} className={q.utilization > 85 ? "hot" : undefined} />
           <span className="pct">{Math.round(q.utilization)}%</span>
           <span className="quota-reset">{q.reset ? "已重置" : resetText(q.resets_at, now)}</span>
-          {q.name === "five_hour" && !q.reset && pace && <span className="quota-pace">{pace}</span>}
+          {q.name === "five_hour" ? !q.reset && <Pace text={pace || paceAt} calm={!pace} /> : <Pace text={weekPace(q, q.utilization, now)} />}
         </div>
       ))}
       <LimitResets compact />

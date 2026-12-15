@@ -7,7 +7,8 @@ import { createExports } from "./store/exports";
 import { create } from "zustand";
 import { control, isCoreMode, isEmbedded, readParentPrefs, readParentUsage, transport } from "./bridge";
 import { Timeline, emptyStats, type ChatEvent, type Item } from "./timeline";
-import { reportAttention } from "./attention";
+import { reportAttention, reportQuota } from "./attention";
+import { quotaAlerts } from "./cloud/resets";
 import { splitMessage } from "./attach/format";
 import { bootMark, clearOlderHistory, olderForHead, olderForPage, peekHistoryHead, readPage, readSessionsCache, rebaseOlder, rememberOlder, samePage, savePage, type HistoryPage } from "./history-cache";
 import { clearReadingPositions } from "./chat-scroll";
@@ -16,7 +17,7 @@ import type { CloudRecord } from "./cloud/panel";
 import { setUploadNote, useUploads } from "./cloud/upload";
 import { cloudShell } from "./cloud/shell";
 import { onSettingsError, onSettingsMsg, serverText, watchClipboardCode } from "./cloud/settings";
-import { agentErr, agentForNew, agentName, agentPick, agentsOn, askAgentPick, canPick, fetchAgents, isOtherAgent, onAgents, pickNewAgent, resetNewAgent } from "./cloud/agents";
+import { agentAlertRows, agentErr, agentForNew, agentName, agentPick, agentsOn, askAgentPick, canPick, fetchAgents, isOtherAgent, mentionOf, onAgents, pickNewAgent, resetNewAgent, useAgents, withMention } from "./cloud/agents";
 import {
   CTX_ADVICE_AT, HANDOFF_PROMPT, checkIdleAdvice, ctxAdvice, dropHandoff, handoffReady, keepSummary,
   noteIdleSession, onHandoffEvent, onHandoffHistory, takePick, takeSummary, touchIdleSession, wantPick, watchHandoff,
@@ -423,7 +424,13 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (onSettingsMsg(v)) return;
     if (v.t === "account") { set({ accountInfo: v.state || null }); if (v.state?.cloud) loginReminder(v.state); return; }
     if (v.t === "cloud") { set({ cloudState: v.state || {} }); return; }
-    if (v.t === "agents") { onAgents(v.state, { isNew: () => !get().current }); return; }
+    if (v.t === "agents") {
+      onAgents(v.state, { isNew: () => !get().current });
+      // 其他助手的额度快用完：只要有数就查，不必打开它的对话（官方只在画它的额度时查）
+      const me = String(get().usage?.me || get().prefs.me || "");
+      for (const a of agentAlertRows(useAgents.getState().state)) for (const body of quotaAlerts(me, a.who, a.rows)) reportQuota(body);
+      return;
+    }
     if (v.t === "card") {
       const when = v.expires_at ? new Date(v.expires_at * 1000).toLocaleString() : "";
       set({ cardNotice: { ok: !!v.ok, text: v.ok ? (when ? `续期成功，有效期至 ${when}` : serverText(String(v.message || "兑换成功"))) : serverText(String(v.message || "兑换失败")) } });
@@ -979,7 +986,9 @@ export const useC2 = create<C2State>((set, get, api) => {
       const done = directRewind ? [] : s.shell.filter((r) => !r.running);
       // 没跑起来的（云端服务器拒绝、没回应）不告诉 Claude，发出后一起清掉
       const notes = done.filter((r) => !r.never).map((r) => `<bash-input>${r.command}</bash-input>\n<bash-stdout>${r.out}</bash-stdout>` + (r.code ? `\n<bash-exit-code>${r.code}</bash-exit-code>` : "")).join("\n\n");
-      const text = notes ? notes + "\n\n" + typed : typed;
+      // 输入框把「@名字 」放在了最前面：! 命令的输出也要排在它后面，服务器只认消息开头的 @
+      const named = notes ? mentionOf(typed) : null;
+      const text = named ? withMention(named.id, notes + "\n\n" + named.rest) : notes ? notes + "\n\n" + typed : typed;
       // 新对话选了其他助手：带上 agent 和那个助手自己的模型、强度（只在这里加，回退、定时任务、分屏都不走这条）
       // 按现在的选择算（拍快照时用户可能刚换了助手或运行位置），和 chatSend 读的运行位置一致
       const agent = !cur && !rw ? agentForNew(cloudOn(get())) : null;

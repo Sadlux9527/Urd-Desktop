@@ -1,6 +1,7 @@
 // 会话导出格式化（照 c2-frontend/export.js）：Markdown、独立 HTML、完整 JSONL 转 Markdown。
 import type { Session } from "./store";
 import { said } from "./timeline";
+import { serverText } from "./cloud/settings";
 
 export interface RawEvent {
   id?: number;
@@ -40,11 +41,12 @@ export function exportToMarkdown(title: string, conv: Partial<Session>, events: 
   const meta = [conv.folder ? `项目：${conv.folder}` : "", `导出时间：${when(Date.now() / 1000)}`].filter(Boolean);
   out.push(`> ${meta.join(" · ")}`, "");
 
-  let who: "user" | "claude" | null = null;
-  const head = (w: "user" | "claude", at?: number) => {
+  // 谁在说：user、claude，或者在对话里 @ 点名的其他助手的名字
+  let who: string | null = null;
+  const head = (w: string, at?: number) => {
     if (who === w) return;
     who = w;
-    out.push(`## ${w === "user" ? "你" : "Claude"}${at ? ` · ${when(at)}` : ""}`, "");
+    out.push(`## ${w === "user" ? "你" : w === "claude" ? "Claude" : w}${at ? ` · ${when(at)}` : ""}`, "");
   };
 
   for (const r of events) {
@@ -87,6 +89,14 @@ export function exportToMarkdown(title: string, conv: Partial<Session>, events: 
       case "tool_error":
         out.push(`  - 错误：${code(r.text.slice(0, 300))}`, "");
         break;
+      case "guest": {
+        // @ 点名的其他助手：只导出它的回答，「正在回答」不写
+        const v = jsonOf(r.text);
+        const name = String(v.name || v.agent || "其他助手");
+        if (v.state === "done") { head(name, r.at); out.push(String(v.text || ""), ""); }
+        else if (v.state === "failed") { head(name, r.at); out.push(`_（${name} 没能回答：${serverText(v.error) || "原因不明"}）_`, ""); }
+        break;
+      }
       case "question": {
         try {
           const v = JSON.parse(r.text);
@@ -160,6 +170,11 @@ export function exportToHtml(title: string, conv: Partial<Session>, events: RawE
       blocks.push(`<div class="step">想执行：${escHtml(String(v.title || v.command || "一个操作").slice(0, 300))}</div>`);
     } else if (r.kind === "answer") {
       blocks.push(`<div class="m user">${escHtml(said(jsonOf(r.text)))}</div>`);
+    } else if (r.kind === "guest") {
+      // @ 点名的助手：只导出回答和没答成，「正在回答」不写
+      const v = jsonOf(r.text), name = String(v.name || v.agent || "其他助手");
+      if (v.state === "done") blocks.push(`<div class="m ai"><b>${escHtml(name)}</b><div class="prose">${escHtml(String(v.text || ""))}</div></div>`);
+      else if (v.state === "failed") blocks.push(`<p class="sys err">⚠️ ${escHtml(`${name} 没能回答：${serverText(v.error) || "原因不明"}`)}</p>`);
     } else if (r.kind === "error" || r.kind === "budget") {
       blocks.push(`<p class="sys err">⚠️ ${escHtml(r.text)}</p>`);
     }

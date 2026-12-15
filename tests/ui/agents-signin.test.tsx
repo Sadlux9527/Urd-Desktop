@@ -416,7 +416,9 @@ test("输入框替换 Claude 的选项，切到本机仍用选的助手，已开
   await list(conv("started", "已开始", { agent: "codex" }));
   state().open("started");
   await history("started", []);
-  await expect.element(page.getByRole("button", { name: "ChatGPT", exact: true })).toBeVisible();
+  // 开放了其他助手：已开始的对话里换成「回答：ChatGPT」（选谁答下一条，官方 0.1.63），不再另放一个写着助手名的按钮
+  await expect.element(page.getByRole("button", { name: "回答：ChatGPT", exact: true })).toBeVisible();
+  expect(page.getByRole("button", { name: "ChatGPT", exact: true }).query()).toBeNull();
   await expect.element(chip).not.toBeInTheDocument();
 });
 

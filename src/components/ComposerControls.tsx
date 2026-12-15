@@ -7,7 +7,7 @@ import { SwapText } from "./Motion";
 import { contextScale, fixedTokens, timeRows, tok, tokenRows, type StatRow } from "../ctx-stats";
 import { createEffortSlider, effortTint } from "../effort";
 import { baseName, folderLabels, keys } from "../paths";
-import { agentName, agentPick, agentsOn, fetchAgents, pickAsked, pickNewAgent, setAgentPick, signIn, useAgents } from "../cloud/agents";
+import { agentName, agentPick, agentsOn, fetchAgents, pickAsked, pickNewAgent, pickReply, replyFor, setAgentPick, signIn, useAgents } from "../cloud/agents";
 
 export const MODELS: { id: string; name: string; short: string; desc: string }[] = [
   { id: "", name: "默认模型", short: "默认模型", desc: "跟随服务器当前默认配置" },
@@ -285,6 +285,50 @@ export function AgentChip() {
                   else signIn(a.id);
                 }}>
                 {name}<span className="place-tag">{a.signed_in ? "本机和云端" : "未登录"}</span>
+              </PopItem>
+            );
+          })}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+/**
+ * 已开始的对话里：下一条谁来答（官方 0.1.63）。默认是对话自己的助手；选了另一个，它先看这个对话的内容再在这里答，
+ * 发完这一条回到对话自己的助手。也可以直接打 @ChatGPT、@Gemini、@Claude 开头。服务器没开放其他助手时不显示。
+ */
+export function ReplyChip({ conv, own, onPicked }: { conv: string; own: string; onPicked?: () => void }) {
+  const state = useAgents((s) => s.state);
+  const to = useAgents((s) => replyFor(conv, s));
+  const btn = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  if (!agentsOn(state)) return null;
+  const ownName = agentName(own), who = to || own;
+  const others = [{ id: "claude", signed_in: true }, ...(state?.agents ?? [])].filter((a) => a.id !== own);
+  const pick = (id: string) => { setOpen(false); pickReply(conv, id, own); onPicked?.(); };
+  return (
+    <>
+      <button ref={btn} type="button"
+        className={"chip agentchip" + (open ? " open" : "") + (to ? " other" : "")}
+        aria-haspopup="menu" aria-expanded={open}
+        title={`选谁来回答下一条消息。默认是这个对话的 ${ownName}；选别的助手，它会先看这个对话的内容，再在这里回答，标出它的名字。也可以直接打 @ChatGPT、@Gemini、@Claude 开头。`}
+        onClick={() => { if (!open) fetchAgents(); setOpen(!open); }}>
+        <span className="chip-trunc">回答：{agentName(who)}</span>
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={btn} side="above-left" className="perm-pop agent-pop" label="谁来回答下一条">
+        <div role="menu" className="pop-body" onKeyDown={menuKeys}>
+          <div className="pop-label">谁来回答下一条</div>
+          <PopItem tick={who === own} desc="这个对话自己的助手。" onClick={() => pick(own)}>{ownName}</PopItem>
+          {others.map((a) => {
+            const n = agentName(a.id);
+            return (
+              <PopItem key={a.id} tick={who === a.id}
+                desc={a.signed_in
+                  ? `${n} 先看这个对话的内容，再在这里回答${a.id === "claude" ? "" : `，用的是你自己的 ${n} 账号`}。发完这一条就换回 ${ownName}。`
+                  : `点一下用你自己的 ${n} 账号登录。`}
+                onClick={() => { if (a.signed_in) pick(a.id); else { setOpen(false); signIn(a.id); } }}>
+                {n}{!a.signed_in && <span className="place-tag">未登录</span>}
               </PopItem>
             );
           })}
