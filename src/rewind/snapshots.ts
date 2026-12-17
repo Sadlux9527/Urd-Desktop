@@ -1,11 +1,11 @@
 import * as native from "../native";
 import {
-  DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SNAPSHOTS, DEFAULT_MAX_REPO_BYTES, DEFAULT_MIN_FREE_BYTES,
+  DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SNAPSHOTS, DEFAULT_MAX_REPO_BYTES, DEFAULT_MIN_FREE_BYTES, DEFAULT_GC_BACKOFF_MS,
   type SnapshotRecord, type SnapshotOptions,
 } from "./types";
 import {
   withSnapLock, REPO_REL, gitEnv, resolveWorkTree, readMeta, writeMeta, readInterruptedRestore,
-  ensureBareRepo, checkDiskAndRepoSize, captureWorktree,
+  ensureBareRepo, cleanPackTemps, hasPackFiles, checkDiskAndRepoSize, captureWorktree,
 } from "./repository";
 
 export async function createSnapshotRef(
@@ -38,6 +38,23 @@ export async function pruneSnapshots(
   return withSnapLock(ctx.projectId, () => pruneUnlocked(ctx.real, ctx.dataDir, ctx.projectId, opts));
 }
 
+async function runSafeGc(
+  workTree: string,
+  dataDir: string,
+  pid: string,
+  env: Record<string, string>,
+  timeoutMs = 120_000,
+): Promise<{ ok: boolean; timedOut: boolean }> {
+  try {
+    const res = await native.runGit(["gc", "--prune=now", "--quiet"], { cwd: workTree, env, timeoutMs });
+    return { ok: res.code === 0 && !res.timedOut, timedOut: !!res.timedOut };
+  } catch {
+    return { ok: false, timedOut: false };
+  } finally {
+    await cleanPackTemps(dataDir, pid).catch(() => {});
+  }
+}
+
 async function pruneUnlocked(
   workTree: string,
   dataDir: string,
@@ -49,6 +66,9 @@ async function pruneUnlocked(
   const repoDir = `${dataDir}/${REPO_REL(pid)}`;
   const meta = await readMeta(dataDir, pid, workTree);
   const env = gitEnv(repoDir, workTree);
+
+  // 先清理可能残留的 tmp_pack_* / gc.pid，避免它们虚高仓库体积并误删正常快照
+  await cleanPackTemps(dataDir, pid).catch(() => {});
 
   const journal = await readInterruptedRestore(workTree);
   const protectedIds = new Set<string>();
@@ -74,28 +94,59 @@ async function pruneUnlocked(
 
   let { repoBytes } = await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ freeBytes: 0, repoBytes: 0 }));
   let ranGc = false;
+  let ranPrune = false;
+  let gcFailed = false;
+  let metaChanged = false;
+  const gcCoolingDown = !opts.forceGc && typeof meta.gcBackoffUntilMs === "number" && Date.now() < meta.gcBackoffUntilMs;
+
+  const runLoosePrune = async (): Promise<void> => {
+    await native.runGit(["prune", "--expire=now"], { cwd: workTree, env, timeoutMs: 60_000 }).catch(() => {});
+    ranPrune = true;
+    repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
+  };
+
+  const tryFullGc = async (): Promise<boolean> => {
+    if (gcCoolingDown || gcFailed) return false;
+    const res = await runSafeGc(workTree, dataDir, pid, env);
+    repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
+    if (res.ok) {
+      ranGc = true;
+      meta.snapsSinceGc = 0;
+      if (meta.gcBackoffUntilMs !== undefined) {
+        delete meta.gcBackoffUntilMs;
+        metaChanged = true;
+      }
+      return true;
+    }
+    gcFailed = true;
+    meta.gcBackoffUntilMs = Date.now() + DEFAULT_GC_BACKOFF_MS;
+    metaChanged = true;
+    return false;
+  };
 
   if (repoBytes > maxRepoBytes) {
     // 先删最旧快照直到低于上限或只剩受保护的
     while (repoBytes > maxRepoBytes && meta.snapshots.length > 3) {
       if (!await dropOldest()) break;
-      // 每删一批跑一次 gc 以准确衡量真实体积
+      // 每删一批先用轻量的 git prune 清理松散对象（不生成 tmp_pack_*），若仍超限且存在旧 .pack 文件再尝试全量 gc
       if (removedIds.length % 5 === 1 || meta.snapshots.length <= 4) {
-        await native.runGit(["gc", "--prune=now", "--quiet"], { cwd: workTree, env, timeoutMs: 120_000 }).catch(() => {});
-        ranGc = true;
-        repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
+        await runLoosePrune();
+        if (repoBytes > maxRepoBytes && !gcCoolingDown && !gcFailed && await hasPackFiles(pid)) {
+          await tryFullGc();
+        }
       }
     }
   }
 
-  if ((removedIds.length > 0 || opts.forceGc || meta.snapsSinceGc >= 20) && !ranGc) {
-    await native.runGit(["gc", "--prune=now", "--quiet"], { cwd: workTree, env, timeoutMs: 120_000 }).catch(() => {});
-    ranGc = true;
-    repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
+  if (removedIds.length > 0 && !ranPrune && !ranGc) {
+    await runLoosePrune();
   }
 
-  if (ranGc) meta.snapsSinceGc = 0;
-  if (removedIds.length > 0 || ranGc) await writeMeta(meta);
+  if ((opts.forceGc || meta.snapsSinceGc >= 20) && !ranGc && !gcFailed && !gcCoolingDown) {
+    await tryFullGc();
+  }
+
+  if (removedIds.length > 0 || ranGc || metaChanged) await writeMeta(meta);
   return { removedIds, ranGc, repoBytesAfter: repoBytes };
 }
 

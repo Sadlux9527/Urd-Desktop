@@ -2,6 +2,7 @@ export const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024; // 单文件 20 MB 以�
 export const DEFAULT_MAX_SNAPSHOTS = 60;
 export const DEFAULT_MAX_REPO_BYTES = 512 * 1024 * 1024; // 快照仓库总上限 512 MB
 export const DEFAULT_MIN_FREE_BYTES = 100 * 1024 * 1024; // 剩余磁盘低于 100 MB 时拒绝操作
+export const DEFAULT_GC_BACKOFF_MS = 6 * 60 * 60 * 1000; // git gc 失败/超时后冷却 6 小时，避免大仓库反复撞墙堆积 tmp_pack_*
 
 export interface SkippedLargeFile {
   path: string;
@@ -130,4 +131,6 @@ export interface SnapshotMetaFile {
   snapshots: SnapshotRecord[];
   lastLarge: string[];
   snapsSinceGc: number;
+  /** 上次 git gc 失败或超时后的退避截止时间戳（ms）。 */
+  gcBackoffUntilMs?: number;
 }

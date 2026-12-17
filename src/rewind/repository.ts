@@ -43,11 +43,20 @@ export function gitEnv(repoDir: string, workTree: string, indexFile?: string): R
     GIT_COMMITTER_NAME: "C2 Snapshot",
     GIT_COMMITTER_EMAIL: "snapshot@c2.local",
     // 快照按字节存取。Windows 上的 Git 默认开 autocrlf，会在恢复时把 LF 换成 CRLF；长路径也要自己打开
-    GIT_CONFIG_COUNT: "2",
+    // 同时关闭后台 auto-gc 与耗时的大文件 delta/zlib 重压，防止 gc 超时留下 GB 级 tmp_pack_*
+    GIT_CONFIG_COUNT: "6",
     GIT_CONFIG_KEY_0: "core.autocrlf",
     GIT_CONFIG_VALUE_0: "false",
     GIT_CONFIG_KEY_1: "core.longpaths",
     GIT_CONFIG_VALUE_1: "true",
+    GIT_CONFIG_KEY_2: "gc.auto",
+    GIT_CONFIG_VALUE_2: "0",
+    GIT_CONFIG_KEY_3: "pack.compression",
+    GIT_CONFIG_VALUE_3: "0",
+    GIT_CONFIG_KEY_4: "pack.window",
+    GIT_CONFIG_VALUE_4: "0",
+    GIT_CONFIG_KEY_5: "core.bigFileThreshold",
+    GIT_CONFIG_VALUE_5: "1m",
   };
 }
 
@@ -93,6 +102,7 @@ export async function readMeta(dataDir: string, pid: string, folder: string): Pr
           snapshots: parsed.snapshots,
           lastLarge: Array.isArray(parsed.lastLarge) ? parsed.lastLarge : [],
           snapsSinceGc: typeof parsed.snapsSinceGc === "number" ? parsed.snapsSinceGc : 0,
+          ...(typeof parsed.gcBackoffUntilMs === "number" ? { gcBackoffUntilMs: parsed.gcBackoffUntilMs } : {}),
         };
       }
     } catch { /* 损坏则重建元数据视图 */ }
@@ -143,13 +153,47 @@ export async function ensureBareRepo(dataDir: string, pid: string): Promise<stri
     await native.call("fs.remove", { path: `${REPO_REL(pid)}/c2-index` }).catch(() => {});
     await native.writeData(attrsRel, "* -text -filter -ident -working-tree-encoding\n");
   }
-  // 清理上次异常强杀残留的 index 锁（在项目串行锁内安全）
+  // 清理上次异常强杀残留的 index 锁与 pack 临时文件（在项目串行锁内安全）
   const lockRel = `${REPO_REL(pid)}/c2-index.lock`;
   const lockSt = await native.stat(`${dataDir}/${lockRel}`).catch(() => null);
   if (lockSt?.exists) {
     await native.call("fs.remove", { path: lockRel }).catch(() => {});
   }
+  await cleanPackTemps(dataDir, pid).catch(() => {});
   return repoDir;
+}
+
+const PACK_TEMP_RE = /^tmp_(?:pack|idx|bitmap|rev|mtimes)_/;
+
+/**
+ * 清理上次异常强杀或超时残留的 pack 临时文件与 gc.pid（必须在项目串行锁内调用）。
+ * Git 打包中断不会自动回收 tmp_pack_*，反复超时会把磁盘撑爆。
+ */
+export async function cleanPackTemps(dataDir: string, pid: string): Promise<number> {
+  let removed = 0;
+  const packRel = `${REPO_REL(pid)}/objects/pack`;
+  const listed = await native.call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel }).catch(() => null);
+  if (listed?.entries?.length) {
+    for (const entry of listed.entries) {
+      if (PACK_TEMP_RE.test(entry.name)) {
+        const ok = await native.call("fs.remove", { path: `${packRel}/${entry.name}` }).then(() => true, () => false);
+        if (ok) removed++;
+      }
+    }
+  }
+  const gcPidRel = `${REPO_REL(pid)}/gc.pid`;
+  const gcPidSt = await native.stat(`${dataDir}/${gcPidRel}`).catch(() => null);
+  if (gcPidSt?.exists) {
+    await native.call("fs.remove", { path: gcPidRel }).catch(() => {});
+  }
+  return removed;
+}
+
+/** 检查仓库里是否存在正式 .pack 文件（仅有松散对象时用 git prune 即可释放，无需全量 repack）。 */
+export async function hasPackFiles(pid: string): Promise<boolean> {
+  const packRel = `${REPO_REL(pid)}/objects/pack`;
+  const listed = await native.call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel }).catch(() => null);
+  return !!listed?.entries?.some((entry) => entry.name.endsWith(".pack") && !PACK_TEMP_RE.test(entry.name));
 }
 
 /** 数据目录所在磁盘的剩余空间；给了 repoDir 就顺便算快照仓库多大。 */

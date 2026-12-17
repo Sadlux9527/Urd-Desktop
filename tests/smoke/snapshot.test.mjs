@@ -1,7 +1,7 @@
 // 工作区快照：真的 Git、真的文件，只有原生通道是假的（照 src-tauri/src/native 的返回写）。
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -21,6 +21,8 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 
 // 非 0 时代替原生给「列未跟踪文件」那条命令的输出上限，用来造出列表被截断，不用真建几十万个文件
 let procCap = 0;
+let usageOverride = null;
+let procHook = null;
 const OTHERS = "ls-files --others --exclude-standard -z";
 const inData = (p) => (isAbsolute(p) ? p : join(dataDir, p));
 const ops = {
@@ -36,7 +38,7 @@ const ops = {
   "fs.read": ({ path }) => { const b = readFileSync(path); return { b64: b.toString("base64"), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 0 }; },
   "fs.write": ({ path, text }) => { mkdirSync(dirname(inData(path)), { recursive: true }); writeFileSync(inData(path), text); return { path, length: text.length }; },
   "fs.remove": ({ path }) => rmSync(inData(path), { recursive: true }),
-  "fs.usage": () => ({ freeBytes: 1e12, sizeBytes: 0 }),
+  "fs.usage": (a) => (usageOverride ? usageOverride(a) : { freeBytes: 1e12, sizeBytes: 0 }),
   // 和 tree.rs 一样：整棵树里大于 minBytes 的普通文件，跳过 .git，分隔符一律用 /；repos 是里面有 .git 的子目录
   "fs.large": ({ path, minBytes }) => {
     const all = readdirSync(path, { recursive: true, withFileTypes: true })
@@ -52,6 +54,8 @@ const ops = {
   "fs.pruneDirs": () => null,
   // 和 proc.rs 一样：输出默认收 1 MB，最多 8 MB，超出部分丢掉并标 truncated
   "proc.run": ({ args, cwd, env, maxOutput }) => {
+    const hooked = procHook?.({ args, cwd, env, maxOutput });
+    if (hooked) return hooked;
     const cap = (procCap && args.join(" ") === OTHERS && procCap) || Math.min(Math.max(maxOutput ?? 1 << 20, 1024), 8 << 20);
     const r = spawnSync("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 64 << 20 });
     const truncated = r.stdout.length > cap || r.stderr.length > cap;
@@ -59,7 +63,7 @@ const ops = {
   },
 };
 globalThis.window = { webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } } };
-const { restoreToSnapshot, takeSnapshot, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
+const { restoreToSnapshot, takeSnapshot, pruneSnapshots, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
 
 let n = 0;
 function project(files) {
@@ -240,4 +244,100 @@ test("项目自己的 .git/info/exclude 后来排除了整个文件夹：之前�
   assert.equal((await takeSnapshot(dir)).fileCount, 2);
   writeFileSync(join(dir, ".git", "info", "exclude"), "secret/\n");
   assert.equal((await takeSnapshot(dir)).fileCount, 1);
+});
+
+test("异常残留的 tmp_pack_*、tmp_idx_* 和 gc.pid 会自动清掉，不影响正式 pack 文件", async () => {
+  const dir = project({ "a.txt": "v1" });
+  const first = await takeSnapshot(dir);
+  const repo = join(dataDir, "snapshots", `${first.projectId}.git`);
+  const packDir = join(repo, "objects", "pack");
+  mkdirSync(packDir, { recursive: true });
+  const tmpPack = join(packDir, "tmp_pack_LEAKED1");
+  const tmpIdx = join(packDir, "tmp_idx_LEAKED2");
+  const realPack = join(packDir, "pack-keep.pack");
+  const gcPid = join(repo, "gc.pid");
+  writeFileSync(tmpPack, "junk");
+  chmodSync(tmpPack, 0o444);
+  writeFileSync(tmpIdx, "junk");
+  writeFileSync(realPack, "real");
+  writeFileSync(gcPid, "12345 host\n");
+
+  await takeSnapshot(dir);
+  assert.deepEqual(readdirSync(packDir), ["pack-keep.pack"]);
+  assert.equal(lstatSync(gcPid, { throwIfNoEntry: false }), undefined);
+});
+
+test("大仓库只有松散对象时超限淘汰只跑 git prune，不触发全量 git gc", async () => {
+  const dir = project({ "a.txt": "v1" });
+  const gitOps = [];
+  for (let i = 0; i < 3; i++) {
+    writeFileSync(join(dir, "a.txt"), `v${i}`);
+    await takeSnapshot(dir, { skipPrune: true });
+  }
+  usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
+  procHook = ({ args }) => { gitOps.push(args[0]); return null; };
+  try {
+    writeFileSync(join(dir, "a.txt"), "v3");
+    await takeSnapshot(dir, { maxRepoBytes: 1024 });
+  } finally {
+    usageOverride = null;
+    procHook = null;
+  }
+  assert.ok(gitOps.includes("prune"), `期望执行 git prune，实际：${gitOps.join(",")}`);
+  assert.ok(!gitOps.includes("gc"), `不应触发全量 git gc，实际：${gitOps.join(",")}`);
+});
+
+test("git gc 超时会立刻删掉遗留的 tmp_pack_* 并进入冷却期，不再每轮重复撞墙", async () => {
+  const dir = project({ "a.txt": "v1" });
+  const first = await takeSnapshot(dir, { skipPrune: true });
+  const repo = join(dataDir, "snapshots", `${first.projectId}.git`);
+  const packDir = join(repo, "objects", "pack");
+  const metaPath = join(dataDir, "snapshots", `${first.projectId}.meta.json`);
+
+  let gcCalls = 0;
+  let lastGcEnv = null;
+  procHook = ({ args, env }) => {
+    if (args[0] !== "gc") return null;
+    gcCalls++;
+    lastGcEnv = env;
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(join(packDir, `tmp_pack_TIMEOUT_${gcCalls}`), "partial pack");
+    return { code: -1, signal: 9, stdout: "", stderr: "", truncated: false, timedOut: true, ms: 120_000 };
+  };
+  try {
+    // 1. 首次 gc 超时：立即清理残留 tmp_pack_*，并写入冷却截止时间
+    const failed = await pruneSnapshots(dir, { forceGc: true });
+    assert.equal(failed.ranGc, false);
+    assert.equal(gcCalls, 1);
+    assert.deepEqual(readdirSync(packDir), []);
+    assert.equal(lastGcEnv.GIT_CONFIG_KEY_2, "gc.auto");
+    assert.equal(lastGcEnv.GIT_CONFIG_VALUE_2, "0");
+    assert.equal(lastGcEnv.GIT_CONFIG_KEY_3, "pack.compression");
+    assert.equal(lastGcEnv.GIT_CONFIG_VALUE_3, "0");
+    assert.equal(lastGcEnv.GIT_CONFIG_KEY_4, "pack.window");
+    assert.equal(lastGcEnv.GIT_CONFIG_VALUE_4, "0");
+
+    const metaAfterFail = JSON.parse(readFileSync(metaPath, "utf8"));
+    assert.ok(typeof metaAfterFail.gcBackoffUntilMs === "number" && metaAfterFail.gcBackoffUntilMs > Date.now());
+
+    // 2. 冷却期内即便 snapsSinceGc >= 20 且存在旧 pack 文件也不再自动触发 gc
+    writeFileSync(join(packDir, "pack-old.pack"), "old");
+    metaAfterFail.snapsSinceGc = 25;
+    writeFileSync(metaPath, JSON.stringify(metaAfterFail, null, 2));
+    usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
+    const cooled = await pruneSnapshots(dir, { maxRepoBytes: 1024 });
+    assert.equal(cooled.ranGc, false);
+    assert.equal(gcCalls, 1);
+  } finally {
+    usageOverride = null;
+    procHook = null;
+  }
+
+  // 3. 手动 forceGc 成功执行后应清掉冷却标记
+  rmSync(join(packDir, "pack-old.pack"), { force: true });
+  const ok = await pruneSnapshots(dir, { forceGc: true });
+  assert.equal(ok.ranGc, true);
+  const metaAfterOk = JSON.parse(readFileSync(metaPath, "utf8"));
+  assert.equal(metaAfterOk.gcBackoffUntilMs, undefined);
+  assert.equal(metaAfterOk.snapsSinceGc, 0);
 });
