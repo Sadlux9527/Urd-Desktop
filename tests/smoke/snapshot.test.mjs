@@ -14,8 +14,10 @@ registerHooks({
   },
 });
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "urd-snapshot-")));
-const dataDir = join(root, "data");
+// 和原生 shown() 一样：Windows 上给页面的路径一律用 /（快照仓库名、盘点 id 都从这个路径算）
+const slash = (p) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p);
+const root = slash(realpathSync(mkdtempSync(join(tmpdir(), "urd-snapshot-"))));
+const dataDir = slash(join(root, "data"));
 mkdirSync(dataDir);
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -32,9 +34,9 @@ const ops = {
   // 和 fs.rs 一样：isLink 看链接本身，type 看链接指向的东西
   "fs.stat": ({ path }) => {
     const p = path === "~" ? homedir() : path, lst = lstatSync(p, { throwIfNoEntry: false });
-    if (!lst) return { exists: false, path: p };
+    if (!lst) return { exists: false, path: slash(p) };
     const st = statSync(p, { throwIfNoEntry: false }) ?? lst;
-    return { exists: true, path: p, realpath: realpathSync(p), type: st.isDirectory() ? "dir" : "file", isLink: lst.isSymbolicLink(), size: statSize?.(p) ?? st.size, mtimeMs: st.mtimeMs };
+    return { exists: true, path: slash(p), realpath: slash(realpathSync(p)), type: st.isDirectory() ? "dir" : "file", isLink: lst.isSymbolicLink(), size: statSize?.(p) ?? st.size, mtimeMs: st.mtimeMs };
   },
   "fs.list": ({ path }) => ({ entries: readdirSync(inData(path), { withFileTypes: true }).map((e) => ({ name: e.name, type: e.isDirectory() ? "dir" : "file" })) }),
   "fs.read": ({ path }) => { const b = readFileSync(path); return { b64: b.toString("base64"), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 0 }; },
@@ -127,7 +129,7 @@ test("工作区目录不在了、设置里存的是反斜杠路径（Windows）�
   assert.equal(rows.filter((r) => r.folder === dir || r.folder.includes("\\")).length, 1);
 });
 function project(files) {
-  const dir = join(root, `p${++n}`);
+  const dir = slash(join(root, `p${++n}`));
   mkdirSync(dir);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   return dir;
@@ -398,10 +400,7 @@ test("git gc 超时会立刻删掉遗留的 tmp_pack_* 并进入冷却期，不�
   assert.equal(metaAfterOk.snapsSinceGc, 0);
 });
 
-const snapRepoOf = (dir) => {
-  const name = readdirSync(join(dataDir, "snapshots")).find((f) => f.startsWith(`${dir.split(sep).pop()}-`) && f.endsWith(".git"));
-  return join(dataDir, "snapshots", name);
-};
+const snapRepoOf = (dir) => join(dataDir, "snapshots", `${projectSnapId(dir)}.git`);
 const hashOf = (file) => execFileSync("git", ["hash-object", file]).toString().trim();
 const repoHas = (repo, oid) => spawnSync("git", ["--git-dir", repo, "cat-file", "-e", oid]).status === 0;
 
