@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.7.0] - 2026-12-17
+
 ### 新增
 
 - 可以从外面直接让 Urd 开新对话：打开 `urd://new?folder=<文件夹>&prompt=<要说的话>` 链接，或者用命令行启动 Urd 时带上文件夹和要说的话。Urd 会到前面来，按这个文件夹开新对话，把话填进输入框，不会自动发出去。文件夹还不在工作区里会自动加进去，找不到时给提示。
@@ -250,7 +252,8 @@
 
 第一个公开版本：Tauri v2 跨平台桌面壳，带 PDF、OCR 和 Windows 适配，上下文占用明细，推理强度，工作区选择。
 
-[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...HEAD
+[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.4...v0.4.5

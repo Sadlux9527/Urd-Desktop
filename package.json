@@ -2,7 +2,7 @@
   "name": "urd-desktop",
   "private": true,
   "license": "Apache-2.0",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "packageManager": "pnpm@10.32.1",
   "engines": {
