@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { isCoreMode } from "../../bridge";
 import { mcpIsOn, mcpKey, parseRemoteMcp, sameMcp, type McpRuntimeState, type McpServerCfg } from "../../mcp";
 import { McpForm, remoteMcpLogin, remoteMcpScope } from "../McpForm";
+import { ManualMcpTools, McpToolTester } from "./McpToolTester";
 import { useC2 } from "../../store";
 import { Switch, ask } from "../ui";
 import { previewMcpCommand } from "../../preview-bus";
@@ -16,16 +18,26 @@ import {
 function McpCard({ s, rt, owned, onEdit, onDelete }: { s: McpServerCfg; rt?: McpRuntimeState; owned: boolean; onEdit: () => void; onDelete: () => void }) {
   const { toggleMcp, reconnectMcp } = useC2.getState();
   const on = mcpIsOn(s), state = on ? rt?.state : undefined;
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const canTest = isCoreMode && !owned && state === "ready";
+  if (open && !canTest) setOpen(false);
   const envN = Object.keys(s.env || {}).length;
   const remote = s.url ? null : parseRemoteMcp(s.command);
   const failed = remote && state === "failed";
   const missingNpx = failed && /\bnpx['"]?(?:: (?:command )?not found| is not recognized| 不是[内內]部或外部命令)|command not found:\s*npx\b|spawn npx ENOENT/i.test(rt?.error || "");
   return (
-    <div className="mcp-card" data-remote={remote ? true : undefined}>
+    <div className="mcp-card mcp-server">
       <div className="mcp-info">
         <b>{s.name}{remote && <span className="mcp-remote-tag">远程</span>}</b>
         <span className="set-d mcp-cmd">{s.url || remote?.url || s.command}{envN ? ` · ${envN} 个环境变量` : ""}</span>
-        {state === "ready" && rt!.tools.length > 0
+        {canTest
+          ? (
+            <button type="button" className="mcp-st ok mcp-tools-btn" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+              {open ? "▼" : "▶"} 已连接 · {rt!.tools.length} 个工具 · 查看与试调
+            </button>
+          )
+          : state === "ready" && rt!.tools.length > 0
           ? (
             <details className="mcp-tools">
               <summary className="mcp-st ok">已连接 · {rt!.tools.length} 个工具</summary>
@@ -45,6 +57,7 @@ function McpCard({ s, rt, owned, onEdit, onDelete }: { s: McpServerCfg; rt?: Mcp
         {!owned && <button type="button" className="p-btn danger" onClick={onDelete}>删除</button>}
         <Switch on={on} onChange={(v) => toggleMcp(s.name, v)} label={`开关 ${s.name}`} />
       </div>
+      {canTest && open && <ManualMcpTools id={panelId} name={s.name} />}
     </div>
   );
 }
@@ -60,9 +73,6 @@ export function McpTab() {
   const [inspecting, setInspecting] = useState<McpbInspectResult | null>(null);
   const [cfgDraft, setCfgDraft] = useState<Record<string, string>>({});
   const [expandedExt, setExpandedExt] = useState<string | null>(null);
-  const [callTool, setCallTool] = useState<Record<string, string>>({});
-  const [callArgs, setCallArgs] = useState<Record<string, string>>({});
-  const [callOut, setCallOut] = useState<Record<string, string>>({});
   const hasPreviewMcp = mcp.some((m) => sameMcp(m.name, "c2-preview"));
 
   const reloadExts = async () => {
@@ -138,26 +148,6 @@ export function McpTab() {
       );
     } catch (e: any) {
       setNote(`安装失败：${e?.message || String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const runToolTest = async (ext: McpbInstalledExt) => {
-    const tool = callTool[ext.extId] || ext.tools[0]?.name;
-    if (!tool) return;
-    setBusy(true);
-    setCallOut((m) => ({ ...m, [ext.extId]: "正在试调…" }));
-    try {
-      const raw = (callArgs[ext.extId] || "{}").trim();
-      const parsed = raw ? JSON.parse(raw) : {};
-      const r = await callInstalledMcpbTool(ext.extId, tool, parsed);
-      setCallOut((m) => ({
-        ...m,
-        [ext.extId]: r.ok ? JSON.stringify(r.result, null, 2) : `调用失败：${r.error || "未知错误"}`,
-      }));
-    } catch (e: any) {
-      setCallOut((m) => ({ ...m, [ext.extId]: `参数或调用出错：${e?.message || String(e)}` }));
     } finally {
       setBusy(false);
     }
@@ -259,7 +249,6 @@ export function McpTab() {
           <div className="mcp-list">
             {exts.map((ext) => {
               const open = expandedExt === ext.extId;
-              const selTool = callTool[ext.extId] || ext.tools[0]?.name || "";
               return (
                 <div key={ext.extId} className="mcp-card" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -323,38 +312,23 @@ export function McpTab() {
                     </div>
                   </div>
                   {open && (
-                    <div style={{ borderTop: "1px solid var(--border-2)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                        <select
-                          className="set-sel"
-                          value={selTool}
-                          onChange={(e) => setCallTool((m) => ({ ...m, [ext.extId]: e.target.value }))}
-                        >
-                          {ext.tools.map((t) => <option key={t.name} value={t.name}>{t.name}{t.description ? ` — ${t.description.slice(0, 40)}` : ""}</option>)}
-                        </select>
-                        <button type="button" className="p-btn" disabled={busy} onClick={async () => {
-                          setBusy(true);
-                          try {
-                            const p = await probeInstalledMcpb(ext.extId);
-                            await reloadExts();
-                            setNote(p.ok ? `${ext.displayName} 探测成功：${(p.tools || []).length} 个工具` : `探测失败：${p.error}`);
-                          } finally { setBusy(false); }
-                        }}>重新探测工具</button>
-                        <button type="button" className="p-btn primary" disabled={busy || !selTool} onClick={() => runToolTest(ext)}>试调工具</button>
-                      </div>
-                      <textarea
-                        className="set-textarea"
-                        rows={2}
-                        placeholder='工具参数 JSON，例如 {"text":"hello"}'
-                        value={callArgs[ext.extId] ?? "{}"}
-                        onChange={(e) => setCallArgs((m) => ({ ...m, [ext.extId]: e.target.value }))}
-                      />
-                      {callOut[ext.extId] && (
-                        <pre style={{ margin: 0, padding: 8, borderRadius: 6, background: "var(--surface)", overflow: "auto", maxHeight: 160, fontSize: 12 }}>
-                          {callOut[ext.extId]}
-                        </pre>
-                      )}
-                    </div>
+                    <McpToolTester tools={ext.tools} busy={busy} call={async (tool, args) => {
+                      setBusy(true);
+                      try {
+                        const r = await callInstalledMcpbTool(ext.extId, tool, args);
+                        if (!r.ok) throw new Error(r.error || "未知错误");
+                        return r.result ?? {};
+                      } finally { setBusy(false); }
+                    }}>
+                      <button type="button" className="p-btn" disabled={busy} onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const p = await probeInstalledMcpb(ext.extId);
+                          await reloadExts();
+                          setNote(p.ok ? `${ext.displayName} 探测成功：${(p.tools || []).length} 个工具` : `探测失败：${p.error}`);
+                        } finally { setBusy(false); }
+                      }}>重新探测工具</button>
+                    </McpToolTester>
                   )}
                 </div>
               );

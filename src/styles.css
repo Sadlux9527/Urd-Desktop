@@ -1716,10 +1716,18 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .mcp-st.bad { color: var(--bad); overflow-wrap: anywhere; }
 .mcp-cmd { overflow-wrap: anywhere; }
 .mcp-remote-tag { margin-left: 8px; padding: 2px 6px; border-radius: 6px; color: var(--accent); background: var(--surface); font-size: var(--fs-s); }
-.mcp-card[data-remote] { flex-wrap: wrap; }
-.mcp-card[data-remote] .mcp-info { flex-basis: 300px; overflow-wrap: anywhere; }
-.mcp-card[data-remote] .mcp-acts { margin-left: auto; flex-wrap: wrap; max-width: 100%; }
+.mcp-server { flex-wrap: wrap; }
+.mcp-server .mcp-info { flex-basis: 300px; overflow-wrap: anywhere; }
+.mcp-server .mcp-acts { margin-left: auto; flex-wrap: wrap; max-width: 100%; }
+.mcp-tester { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; border-top: var(--hairline) solid var(--border-2); padding-top: 10px; overflow-wrap: anywhere; }
+.mcp-tester .set-sel { flex: 1 1 180px; min-width: 0; max-width: 100%; }
+.mcp-tester .set-t { white-space: pre-wrap; }
+.mcp-tester code { color: var(--ink); font-family: var(--font-code); }
+.mcp-tester > button { align-self: flex-start; }
+.mcp-tester pre { margin: 0; padding: 10px; border-radius: var(--r-s); background: var(--surface); overflow: auto; max-height: 14rem; font: var(--fs-s)/1.5 var(--font-code); white-space: pre-wrap; }
 .mcp-tools summary { width: fit-content; cursor: pointer; }
+.mcp-tools-btn { width: fit-content; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.mcp-tester-wrap { width: 100%; min-width: 0; }
 .mcp-tools > span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .snip-add { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: var(--hairline) solid var(--divider); }
 .usage-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-m); font-variant-numeric: tabular-nums; }

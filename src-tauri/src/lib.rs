@@ -188,6 +188,7 @@ pub fn run() {
             c2::commands::project::set_hooks,
             c2::commands::mcp::set_mcp,
             c2::commands::mcp::test_mcp,
+            c2::commands::mcp::call_mcp,
             c2::commands::mcp::mcp_status,
             c2::commands::mcp::mcp_reconnect,
             c2::commands::mcp::import_mcp,

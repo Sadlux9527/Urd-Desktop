@@ -2,6 +2,7 @@
 //! Apache-2.0, Copyright 2026 The C2 Cloud authors.
 
 use c2ly_core::mcp::ServerConfig;
+use serde_json::{json, Value};
 
 /// This computer's MCP servers, offered to Claude (see c2ly_core::mcp).
 #[tauri::command]
@@ -69,6 +70,23 @@ async fn configure_stdio(mut servers: Vec<ServerConfig>) {
 pub(crate) async fn test_mcp() -> serde_json::Value {
     c2ly_core::mcp::list().await
 }
+
+fn call_params(server: &str, tool: &str, arguments: Value) -> (String, Value) {
+    let arguments = if arguments.is_null() { json!({}) } else { arguments };
+    (format!("{server}__{tool}"), arguments)
+}
+
+#[tauri::command]
+pub(crate) async fn call_mcp(server: String, tool: String, arguments: Value) -> Result<Value, String> {
+    if server.is_empty() || tool.is_empty() {
+        return Err("缺少服务器或工具名".into());
+    }
+    let (name, arguments) = call_params(&server, &tool, arguments);
+    c2ly_core::mcp::call(&name, Some(&tool), arguments)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub(crate) fn mcp_status() -> serde_json::Value {
     c2ly_core::mcp::status()
@@ -84,6 +102,17 @@ pub(crate) async fn mcp_reconnect(name: String) -> serde_json::Value {
 #[tauri::command]
 pub(crate) fn import_mcp() -> serde_json::Value {
     c2ly_core::mcp::import_official()
+}
+
+#[cfg(test)]
+#[test]
+fn mcp_call_preserves_original_tool_and_defaults_null_arguments() {
+    assert_eq!(
+        call_params("docs", "find.v2", json!(null)),
+        ("docs__find.v2".to_owned(), json!({}))
+    );
+    let args = json!({"query": "hello"});
+    assert_eq!(call_params("docs", "find", args.clone()).1, args);
 }
 
 #[cfg(all(test, unix))]
