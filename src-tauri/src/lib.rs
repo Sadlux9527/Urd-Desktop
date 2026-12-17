@@ -11,6 +11,7 @@ mod native;
 mod open_intent;
 #[cfg(unix)]
 mod shell_path;
+mod tray;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -120,6 +121,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // 托盘建不起来（个别系统没有托盘区）不影响主窗口
+            if let Err(e) = tray::setup(app.handle()) {
+                log::warn!("托盘没建起来：{e}");
+            }
             let cwd = std::env::current_dir().unwrap_or_default();
             if let Some(intent) = open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd) {
                 app.state::<open_intent::OpenIntents>().push(app.handle(), intent);
@@ -135,6 +140,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            tray::set_attention_badge,
             keepawake::keepawake_lease,
             keepawake::keepawake_release,
             cli_install::cli_status,

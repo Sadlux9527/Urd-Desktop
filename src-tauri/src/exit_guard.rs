@@ -34,10 +34,14 @@ pub fn main_exit_guard_ready(app: AppHandle, state: State<ExitGuard>, asking: bo
     }
 }
 
+fn should_consult_page(kind: &str, visible: bool, minimized: bool) -> bool {
+    kind == "quit" || visible || minimized
+}
+
 fn request(window: &WebviewWindow, kind: &'static str) -> bool {
     let app = window.app_handle();
-    // 最小化的窗口在 macOS 上不算可见，但点 Dock 就能回来，照样问；藏到后台的不问。
-    (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
+    // 退出时由页面判断后台是否有本机任务；需要确认才通过 asking 唤回主窗口。
+    should_consult_page(kind, window.is_visible().unwrap_or(false), window.is_minimized().unwrap_or(false))
         && app.state::<ExitGuard>().ask()
         && app.emit_to(EventTarget::webview_window("main"), "urd-exit-requested", kind).is_ok()
 }
@@ -106,6 +110,13 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
 #[cfg(test)]
 mod tests {
     use super::ExitGuard;
+
+    #[test]
+    fn tray_quit_checks_for_local_work_even_when_hidden() {
+        assert!(super::should_consult_page("quit", false, false));
+        assert!(!super::should_consult_page("close", false, false));
+        assert!(super::should_consult_page("close", false, true));
+    }
 
     #[test]
     fn unanswered_request_lets_the_next_one_through() {

@@ -20,6 +20,7 @@ import { ownsCore } from "./core/conn";
 import { watchMainExit } from "./exit-guard";
 import { watchKeepAwake } from "./keepawake";
 import { watchOpenIntents } from "./open-intent";
+import { watchTrayBadge } from "./tray-badge";
 import { jumpToNextBlocking, toggleInbox } from "./inbox";
 import { isPopout } from "./popout-link";
 import { DialogHost, hasOpenPopovers, subscribePopovers } from "./components/ui";
@@ -50,6 +51,7 @@ export default function App() {
   useEffect(() => isShell ? watchMainExit() : undefined, []);
   useEffect(() => isShell ? watchKeepAwake() : undefined, []);
   useEffect(() => isShell ? watchOpenIntents() : undefined, []);
+  useEffect(() => isShell ? watchTrayBadge(isPopout) : undefined, []);
   useEffect(() => ownsCore ? watchCloudPortRestore() : undefined, []);
   const s = useC2(useShallow((s) => ({
     current: s.current,
