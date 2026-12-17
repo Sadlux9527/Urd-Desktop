@@ -18,6 +18,7 @@ import { ConnBar } from "./components/ConnBar";
 import { CoreDialogs } from "./components/CoreDialogs";
 import { ownsCore } from "./core/conn";
 import { watchMainExit } from "./exit-guard";
+import { watchOpenIntents } from "./open-intent";
 import { DialogHost, hasOpenPopovers, subscribePopovers } from "./components/ui";
 import { AgentLoginDialog } from "./components/AgentLogin";
 import type { FindRequest } from "./chat-find";
@@ -44,6 +45,7 @@ const paneOf = (target: EventTarget | null): Pane | undefined =>
 
 export default function App() {
   useEffect(() => isShell ? watchMainExit() : undefined, []);
+  useEffect(() => isShell ? watchOpenIntents() : undefined, []);
   useEffect(() => ownsCore ? watchCloudPortRestore() : undefined, []);
   const s = useC2(useShallow((s) => ({
     current: s.current,

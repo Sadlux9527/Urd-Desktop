@@ -1,0 +1,246 @@
+use crate::native::expand;
+use serde::{Deserialize, Serialize};
+use std::{path::Path, sync::Mutex};
+use tauri::{AppHandle, Emitter, EventTarget, State, WebviewWindow};
+use url::Url;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenIntent {
+    folder: Option<String>,
+    prompt: Option<String>,
+    warning: Option<String>,
+}
+
+fn directory(raw: &str, cwd: Option<&Path>) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let path = expand(raw, cwd.unwrap_or(Path::new("")));
+    if cwd.is_none() && !path.is_absolute() {
+        return None;
+    }
+    path.is_dir().then(|| {
+        dunce::canonicalize(&path)
+            .unwrap_or_else(|_| dunce::simplified(&path).to_owned())
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+pub fn parse_deep_link(raw: &str) -> Option<OpenIntent> {
+    let url = Url::parse(raw).ok()?;
+    let action = url
+        .host_str()
+        .filter(|host| !host.is_empty())
+        .unwrap_or_else(|| url.path().trim_matches('/'));
+    if url.scheme() != "urd" || !(action.is_empty() || action.eq_ignore_ascii_case("new")) {
+        return None;
+    }
+    let mut intent = OpenIntent::default();
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "folder" if !value.is_empty() => {
+                intent.folder = directory(&value, None);
+                intent.warning = intent.folder.is_none().then(|| "找不到指定的文件夹".into());
+            }
+            "prompt" if !value.is_empty() => intent.prompt = Some(value.into_owned()),
+            _ => {}
+        }
+    }
+    Some(intent)
+}
+
+pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
+    let mut args = args.iter().skip(1);
+    let mut words = Vec::new();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--urd-cli" => {}
+            "--urd-cwd" => {
+                args.next();
+            }
+            s if s.starts_with("-psn_") || s.is_empty() => {}
+            s => words.push(s),
+        }
+    }
+    let first = words.first()?;
+    if words.len() == 1
+        && first
+            .get(..6)
+            .is_some_and(|s| s.eq_ignore_ascii_case("urd://"))
+    {
+        return parse_deep_link(first);
+    }
+    let folder = directory(first, Some(cwd));
+    let rest = &words[usize::from(folder.is_some())..];
+    Some(OpenIntent {
+        folder,
+        prompt: (!rest.is_empty()).then(|| rest.join(" ")),
+        warning: None,
+    })
+}
+
+#[derive(Default)]
+struct Inner {
+    ready: bool,
+    pending: Vec<OpenIntent>,
+}
+
+#[derive(Default)]
+pub struct OpenIntents(Mutex<Inner>);
+
+impl OpenIntents {
+    fn enqueue(&self, intent: OpenIntent) -> Option<OpenIntent> {
+        let mut inner = self.0.lock().unwrap();
+        if inner.ready {
+            Some(intent)
+        } else {
+            inner.pending.push(intent);
+            None
+        }
+    }
+
+    pub fn push(&self, app: &AppHandle, intent: OpenIntent) {
+        if let Some(intent) = self.enqueue(intent) {
+            let _ = app.emit_to(
+                EventTarget::webview_window("main"),
+                "urd-open-intent",
+                intent,
+            );
+        }
+    }
+
+    fn take(&self) -> Vec<OpenIntent> {
+        let mut inner = self.0.lock().unwrap();
+        inner.ready = true;
+        std::mem::take(&mut inner.pending)
+    }
+
+    pub fn reset(&self) {
+        self.0.lock().unwrap().ready = false;
+    }
+}
+
+#[tauri::command]
+pub fn take_open_intents(window: WebviewWindow, state: State<OpenIntents>) -> Vec<OpenIntent> {
+    if window.label() == "main" {
+        state.take()
+    } else {
+        Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn launch(args: &[&str], cwd: &Path) -> Option<OpenIntent> {
+        parse_launch(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), cwd)
+    }
+
+    #[test]
+    fn launch_arguments() {
+        let temp = tempfile::tempdir().unwrap();
+        let cwd = dunce::canonicalize(temp.path()).unwrap();
+        let child = cwd.join("子 目录");
+        std::fs::create_dir(&child).unwrap();
+        for args in [
+            vec!["urd"],
+            vec!["urd", "-psn_0_12345"],
+            vec!["urd", "--urd-cli", "--urd-cwd", "dir"],
+        ] {
+            assert_eq!(launch(&args, &cwd), None);
+        }
+        for (arg, path) in [(".", &cwd), ("子 目录", &child)] {
+            let intent = launch(&["urd", arg], &cwd).unwrap();
+            assert_eq!(intent.folder.as_deref(), path.to_str());
+            assert_eq!(intent.prompt, None);
+        }
+        for args in [vec!["urd", "修复登录 bug"], vec!["urd", "修复登录", "bug"]] {
+            let intent = launch(&args, &cwd).unwrap();
+            assert_eq!(intent.folder, None);
+            assert_eq!(intent.prompt.as_deref(), Some("修复登录 bug"));
+        }
+        let intent = launch(&["urd", ".", "看看", "README"], &cwd).unwrap();
+        assert_eq!(intent.folder.as_deref(), cwd.to_str());
+        assert_eq!(intent.prompt.as_deref(), Some("看看 README"));
+        assert_eq!(
+            launch(
+                &["urd", "--urd-cli", "--urd-cwd", "dir", ".", "看看 README"],
+                &cwd
+            ),
+            Some(intent)
+        );
+    }
+
+    #[test]
+    fn dash_prompts() {
+        let temp = tempfile::tempdir().unwrap();
+        for prompt in ["- 帮我列清单", "--help"] {
+            let intent = launch(&["urd", prompt], temp.path()).unwrap();
+            assert_eq!(intent.prompt.as_deref(), Some(prompt));
+        }
+    }
+
+    #[test]
+    fn link_expands_home() {
+        let home = dunce::canonicalize(crate::native::home()).unwrap();
+        let intent = parse_deep_link("urd://new?folder=~").unwrap();
+        assert_eq!(intent.folder.as_deref(), home.to_str());
+    }
+
+    #[test]
+    fn link_rejects_relative_folder() {
+        for folder in [".", "tmp"] {
+            let intent = parse_deep_link(&format!("urd://new?folder={folder}&prompt=hi")).unwrap();
+            assert_eq!(intent.folder, None);
+            assert_eq!(intent.warning.as_deref(), Some("找不到指定的文件夹"));
+            assert_eq!(intent.prompt.as_deref(), Some("hi"));
+        }
+    }
+
+    #[test]
+    fn link_ignores_unknown_actions() {
+        for raw in ["urd://other", "urd:///other"] {
+            assert_eq!(parse_deep_link(raw), None);
+        }
+    }
+
+    #[test]
+    fn links() {
+        let temp = tempfile::tempdir().unwrap();
+        let child = temp.path().join("子 目录");
+        std::fs::create_dir(&child).unwrap();
+        let folder = child.to_str().unwrap().replace(' ', "%20");
+        let raw = format!("urd://new?folder={folder}&prompt=%E4%BD%A0%E5%A5%BD%20world");
+        let intent = launch(&["urd", &raw], temp.path()).unwrap();
+        assert_eq!(
+            intent.folder.as_deref(),
+            dunce::canonicalize(child).unwrap().to_str()
+        );
+        assert_eq!(intent.prompt.as_deref(), Some("你好 world"));
+        assert_eq!(intent.warning, None);
+        for base in ["urd://new", "urd:///new", "urd://"] {
+            let missing =
+                parse_deep_link(&format!("{base}?folder={folder}/missing&prompt=hi")).unwrap();
+            assert_eq!(missing.folder, None);
+            assert_eq!(missing.prompt.as_deref(), Some("hi"));
+            assert!(missing.warning.is_some());
+        }
+    }
+
+    #[test]
+    fn queue_across_reload() {
+        let queue = OpenIntents::default();
+        let a = parse_deep_link("urd://new?prompt=a").unwrap();
+        let b = parse_deep_link("urd://new?prompt=b").unwrap();
+        assert_eq!(queue.enqueue(a.clone()), None);
+        assert_eq!(queue.enqueue(b.clone()), None);
+        assert_eq!(queue.take(), vec![a.clone(), b.clone()]);
+        assert!(queue.take().is_empty());
+        assert_eq!(queue.enqueue(b.clone()), Some(b));
+        queue.reset();
+        assert_eq!(queue.enqueue(a.clone()), None);
+        assert_eq!(queue.take(), vec![a]);
+    }
+}

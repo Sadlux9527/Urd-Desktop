@@ -81,6 +81,7 @@ export interface C2State {
   consentReplies: ReadonlySet<string>;
   rememberedConsentCommands: Set<string>;
   autoAllowedConsent: string | null;
+  prefsLoaded: boolean;
   prefs: Prefs; model: string; effort: string; folder: string; planBy: Record<string, boolean>;
   /** 下一个新对话在哪跑。每次都从本机开始，选云端只管那一个，不存盘（官方 0.1.49 起） */
   newPlace: "cloud" | "computer";

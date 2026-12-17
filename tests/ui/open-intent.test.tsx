@@ -1,0 +1,112 @@
+import { conv, fake, got, hide, list, push, show } from "./mount";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { emit } from "@tauri-apps/api/event";
+import App from "../../src/App";
+import { useC2 } from "../../src/store";
+import { useDrafts } from "../../src/drafts";
+import { IS_WIN } from "../../src/paths";
+
+const box = page.getByRole("combobox");
+const folder = IS_WIN ? "C:\\proj\\示例" : "/proj/示例";
+const intent = { folder, prompt: "帮我看看" };
+async function showReady(queue: object[] = []) {
+  let taken = false;
+  fake.on.take_open_intents = () => { taken = true; return queue; };
+  await show(<App />, false);
+  await expect.poll(() => taken).toBe(true);
+}
+const open = (payload: object) => emit("urd-open-intent", payload);
+let initial: ReturnType<typeof useC2.getState>;
+
+beforeEach(() => {
+  initial = useC2.getState();
+  useDrafts.getState().setText("c1::__new__", "");
+});
+afterEach(async () => {
+  hide();
+  useC2.getState().closeSettings();
+  delete fake.on.take_open_intents;
+  delete fake.on.set_folders;
+  fake.prefs.folders = initial.prefs.folders;
+  useC2.setState({ prefs: initial.prefs, prefsLoaded: initial.prefsLoaded, folder: initial.folder, error: initial.error });
+  await push("c2ly-status", "online");
+});
+
+async function checkDraft(text = intent.prompt) {
+  await expect.element(box).toHaveValue(text);
+  await expect.element(page.getByRole("main").getByRole("button", { name: "示例", exact: true })).toBeVisible();
+  await expect.element(box).toHaveFocus();
+  await expect.poll(() => (box.element() as HTMLTextAreaElement).selectionStart).toBe(text.length);
+  expect(got("chat_send")).toEqual([]);
+}
+
+test("冷启动取出原生队列，选中并保存工作区，只填草稿", async () => {
+  await showReady([intent]);
+  await checkDraft();
+  expect(fake.prefs.folders).toEqual([folder]);
+});
+
+test("从已有对话和设置页切回新对话", async () => {
+  await list(conv("s1"));
+  useC2.getState().open("s1");
+  useC2.getState().openSettings("general");
+  await showReady();
+  const settings = page.getByRole("switch", { name: "允许联网" });
+  await expect.element(settings).toBeVisible();
+  await open(intent);
+  await expect.element(settings).not.toBeInTheDocument();
+  await checkDraft();
+});
+
+test("离线时也能切换工作区和填草稿", async () => {
+  await push("c2ly-status", "stopped");
+  await showReady();
+  await open(intent);
+  await checkDraft();
+});
+
+test("文件夹不存在时显示提示并保留提示词", async () => {
+  await showReady();
+  await open({ warning: "找不到指定的文件夹", prompt: intent.prompt });
+  await expect.element(box).toHaveValue(intent.prompt);
+  await expect.element(page.getByText(/找不到指定的文件夹/)).toBeVisible();
+  expect(got("chat_send")).toEqual([]);
+});
+
+test("添加工作区失败时保留原选择，在新对话显示错误和提示词", async () => {
+  const old = IS_WIN ? "C:\\old" : "/old";
+  fake.prefs.folders = [old];
+  useC2.setState({ prefs: { ...initial.prefs, folders: [old] }, folder: old });
+  await list(conv("s1"));
+  useC2.getState().open("s1");
+  await showReady();
+  fake.on.set_folders = () => { throw new Error("内核未收到"); };
+  await open(intent);
+  await expect.element(box).toHaveValue(intent.prompt);
+  await expect.element(page.getByRole("main").getByRole("button", { name: "old", exact: true })).toBeVisible();
+  await expect.element(page.getByText(/添加工作区失败：内核未收到/)).toBeVisible();
+  expect(fake.prefs.folders).toEqual([old]);
+  expect(got("chat_send")).toEqual([]);
+});
+
+test("偏好读回来之前不覆盖磁盘上的工作区", async () => {
+  const folders = ["/old"];
+  fake.prefs.folders = folders;
+  useC2.setState({ prefsLoaded: false, prefs: { ...initial.prefs, folders: [] } });
+  await showReady([intent]);
+  await userEvent.fill(box, "等待期间");
+  expect(fake.prefs.folders).toEqual(folders);
+  useC2.setState({ prefsLoaded: true, prefs: { ...initial.prefs, folders } });
+  await checkDraft("等待期间\n\n帮我看看");
+  expect(fake.prefs.folders).toEqual([folder, ...folders]);
+});
+
+test("保留已有草稿，按顺序追加，重复点同一链接不重复填", async () => {
+  await showReady();
+  await userEvent.fill(box, "原稿");
+  await open(intent);
+  await open(intent);
+  await open({ prompt: "下一条" });
+  await checkDraft("原稿\n\n帮我看看\n\n下一条");
+});

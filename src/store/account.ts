@@ -59,6 +59,7 @@ export function bindAccount(set: SetC2, get: GetC2, hooks: AccountHooks) {
       };
       const listed = (f?: string) => (f && folders.some((x: string) => normKey(x) === normKey(f)) ? f : "");
       set((s) => ({
+        prefsLoaded: true,
         prefs,
         sessions: s.sessions.length ? s.sessions : (readSessionsCache<Session>(prefs.active) || []),
         usage: s.usage || loadUsageCache(prefs.active),

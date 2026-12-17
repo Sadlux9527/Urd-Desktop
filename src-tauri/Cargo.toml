@@ -45,6 +45,8 @@ log = "0.4"
 regex = "1"
 time = { version = "0.3", features = ["formatting"] }
 rfd = { version = "0.18", default-features = false }
+tauri-plugin-deep-link = "2.6.3"
+url = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

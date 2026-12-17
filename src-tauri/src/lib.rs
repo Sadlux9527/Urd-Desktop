@@ -6,11 +6,13 @@ mod crash;
 mod exit_guard;
 mod kernel;
 mod native;
+mod open_intent;
 #[cfg(unix)]
 mod shell_path;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// 页面调原生操作：native.call(op, args)
 #[tauri::command]
@@ -79,9 +81,13 @@ pub fn run() {
         }
     });
     let built = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            show_main(app);
+            if let Some(intent) = open_intent::parse_launch(&args, cwd.as_ref()) {
+                app.state::<open_intent::OpenIntents>().push(app, intent);
+            }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         // 只记 Urd 自己写的（都经过 crash::scrub 打码），依赖库的日志不进文件，免得网址里带的凭据落盘
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -101,12 +107,18 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(c2::Core::default())
         .manage(exit_guard::ExitGuard::default())
+        .manage(open_intent::OpenIntents::default())
         .on_page_load(|webview, page| {
             if webview.label() == "main" && page.event() == tauri::webview::PageLoadEvent::Started {
                 webview.state::<exit_guard::ExitGuard>().reset();
+                webview.state::<open_intent::OpenIntents>().reset();
             }
         })
         .setup(|app| {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            if let Some(intent) = open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd) {
+                app.state::<open_intent::OpenIntents>().push(app.handle(), intent);
+            }
             #[cfg(unix)]
             shell_path::start();
             if let Ok(d) = app.path().app_log_dir() {
@@ -124,6 +136,7 @@ pub fn run() {
             kernel_info,
             kernel_ctl,
             relaunch,
+            open_intent::take_open_intents,
             exit_guard::main_exit_guard_ready,
             exit_guard::finish_main_exit,
             c2::core_prepare,
@@ -217,6 +230,16 @@ pub fn run() {
             std::process::exit(1);
         }
     };
+    // macOS 冷启动时 Opened 可能早于 Ready（此时才执行 setup）。
+    let handle = app.handle().clone();
+    app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+            if let Some(intent) = open_intent::parse_deep_link(url.as_str()) {
+                show_main(&handle);
+                handle.state::<open_intent::OpenIntents>().push(&handle, intent);
+            }
+        }
+    });
     app.run(|app, event| match event {
             tauri::RunEvent::ExitRequested { code: Some(0), api, .. } => {
                 if exit_guard::request_quit(app) {

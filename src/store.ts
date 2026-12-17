@@ -797,6 +797,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     ...accountUiDefaults({ sessions: bootSessions, unreadSessions: saved.unread }),
     conn: "connecting", status: "", current: null,
     items: [], todos: [], context: 0, compactedFrom: null, stats: emptyStats(), hasMore: false, historyError: "",
+    prefsLoaded: false,
     prefs: {
       folders: [], lastFolder: "", model: "", effort: "", name: "", accounts: [], active: "", snippets: [], editor: "vscode",
       consent: "skip", denyAsk: false, writesInFolder: false, net: true, hooks: false, keepRunning: false, mcp: [], askFirst: false, filesPlace: "", exportWork: false, desktop: true, me: "",
