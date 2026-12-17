@@ -100,7 +100,9 @@ test(".mcpb 显示参数说明，仍用已安装扩展的 runner 试调", async 
       return { code: 0, stdout: JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "扩展已返回" }] } }) };
     },
   });
+  // findNode 先看常见位置：macOS 和 Windows 各放一个，免得落到问 PATH（模拟的 proc.run 只认 runner 的调用）
   put("/usr/local/bin/node", "");
+  put("C:/Program Files/nodejs/node.exe", "");
   put("/data/extensions/demo/meta.json", JSON.stringify({ extId: "demo", displayName: "演示", mcpName: "demo", activeVersion: "1", versions: ["1"], secretKeys: [], enabled: true, tools: [tool] }));
   fake.on.mcp_status = () => [];
   await show(<McpTab />);
