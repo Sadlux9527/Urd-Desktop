@@ -1,6 +1,6 @@
 //! 出错留记录：页面报的错和 Rust 的 panic 写进日志（tauri-plugin-log，在应用的日志文件夹），
 //! panic 另写一份报告，下次启动时提示；启动失败弹系统对话框，不再一闪就没。
-//! 只记错误信息、调用栈、版本和系统。网址只留到主机，长串和登录码打码（凭据不落盘）。
+//! 只记错误信息、调用栈、版本和系统。外部网址只留到主机，凭据、邮箱和用户目录名打码。
 
 use regex::Regex;
 use std::path::{Path, PathBuf};
@@ -30,19 +30,79 @@ fn dir() -> Option<PathBuf> {
     DIR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-static URL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\b((?:https?|wss?)://[^/\s?#"'<>)\]]+)[^\s"'<>)\]]*"#).unwrap());
+/// 页面日志可能在私钥中间截断，缺少结束标记时一直遮到文本末尾。
+static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?s)-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----.*?",
+        r"(?:-----END (?:[A-Z0-9-]+ )*PRIVATE KEY-----|\z)",
+    )).unwrap()
+});
+static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[A-Za-z0-9.!#$%&'*+=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?-u:\b)").unwrap()
+});
+static HOME: LazyLock<Regex> = LazyLock::new(|| {
+    // 只有 Windows 用户名后还有路径分隔符时，才把空格算进用户名。
+    Regex::new(concat!(
+        r"(?im)([a-z]:(?:/|\\{1,2})users(?:/|\\{1,2}))",
+        r#"[^\s/\\"'<>:;,()\[\]]+(?:(?: +[^\s/\\"'<>:;,()\[\]]+)+([/\\]))?"#,
+        r#"|((?:^|[\s"'(\[<=,;]|file://)/(?:Users|home)/)[^\s/\\"'<>:;,()\[\]]+"#,
+    )).unwrap()
+});
+static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)(\b(?:(?:[a-z0-9_-]+_)?(?:token|key|password|secret)|passwd|authorization",
+        r"|accessToken|refreshToken|authToken|apiKey|clientSecret|privateKey)",
+        r#"(?:\\?["'])?[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?|\bbearer[ \t\r\n]+)"#,
+        r"(?:(?:bearer|basic)[ \t\r\n]+)?",
+        // 转义 JSON、普通引号值和裸值都不跨行。
+        r#"(\\"(?:\\\\\\[^\r\n]|\\\\|[^"\\\r\n])*(?:\\")?"#,
+        r#"|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#,
+        r"|[^\s:,;&}\])][^\s,;&}\])]*)",
+    )).unwrap()
+});
+static URL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b((?:https?|wss?)://)([^/\s?#"'<>)\]]+)([^\s"'<>)\]]*)"#).unwrap()
+});
 /// 登录码、激活码、卡密：四个一组用 - 连起来
 static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[A-Z0-9]{4}(?:-[A-Z0-9]{4})+\b").unwrap());
 /// token、c2ly1. 长码这类：32 个字符以上不带 / 和 . 的一串
 static LONG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_\-+=]{32,}").unwrap());
 
-/// 去掉可能是凭据的部分：网址只留主机，登录码和长串换成 …
+/// 先处理完整的私钥和网址，再匹配散落在报错和调用栈里的敏感字段。
 pub fn scrub(s: &str) -> String {
-    let s = URL.replace_all(s, |c: &regex::Captures| {
-        let all = &c[0];
-        let host = &c[1];
-        if all.len() > host.len() { format!("{host}/…") } else { host.to_string() }
+    let s = PRIVATE_KEY.replace_all(s, "…");
+    let s = URL.replace_all(&s, |c: &regex::Captures| {
+        let (scheme, authority, tail) = (&c[1], &c[2], &c[3]);
+        let hidden = if tail.is_empty() { "" } else { "/…" };
+        if let Some((_, host)) = authority.rsplit_once('@') {
+            return format!("{scheme}…@{host}{hidden}");
+        }
+        // 开发版和 Windows 正式版的页面栈帧需要文件名与行列号。
+        let host = authority.split(':').next().unwrap_or_default();
+        let path = match host.to_ascii_lowercase().as_str() {
+            "localhost" | "127.0.0.1" | "tauri.localhost" => tail.split(['?', '#']).next().unwrap_or_default(),
+            _ => hidden,
+        };
+        format!("{scheme}{authority}{path}")
+    });
+    let s = CREDENTIAL.replace_all(&s, |c: &regex::Captures| {
+        // 键盘事件里的常见按键名保留；key= 和其他不确定的短值照常遮掉。
+        if c[1].trim_end() == "key:"
+            && matches!(&c[2], "\"Enter\"" | "\"Escape\"" | "\"Tab\"" | "\"Backspace\"")
+        {
+            c[0].to_string()
+        } else {
+            format!("{}…", &c[1])
+        }
+    });
+    let s = HOME.replace_all(&s, "${1}${3}…${2}");
+    let s = EMAIL.replace_all(&s, |c: &regex::Captures| {
+        // WebKit 的函数名@文件:行:列和 Git 的 user@host:repo 不是邮箱。
+        if s[c.get(0).unwrap().end()..].starts_with(':') {
+            c[0].to_string()
+        } else {
+            "…".to_string()
+        }
     });
     let s = CODE.replace_all(&s, "…");
     LONG.replace_all(&s, "…").into_owned()
@@ -174,6 +234,139 @@ mod tests {
             assert!(!s.contains(gone), "{gone} 还在：{s}");
         }
         assert!(s.contains("src/components/Chat.tsx:12"), "{s}");
+    }
+
+    #[test]
+    fn scrub_hides_email_addresses() {
+        assert_eq!(
+            scrub("登录失败：someone@example.com, retry <dev+qa@sub.example.org>"),
+            "登录失败：…, retry <…>"
+        );
+    }
+
+    #[test]
+    fn scrub_keeps_file_locations_without_home_names() {
+        for (path, masked) in [
+            ("/Users/alice/Desktop/x.rs:3", "/Users/…/Desktop/x.rs:3"),
+            ("/home/bob/src/main.rs:42", "/home/…/src/main.rs:42"),
+            (r"C:\Users\Jane Doe\app\x.js:8", r"C:\Users\…\app\x.js:8"),
+            ("D:/Users/小明/app/x.js:8", "D:/Users/…/app/x.js:8"),
+        ] {
+            assert_eq!(scrub(path), masked);
+        }
+    }
+
+    #[test]
+    fn scrub_hides_whole_private_keys_even_if_log_is_cut_short() {
+        let s = scrub(
+            "parse -----BEGIN RSA PRIVATE KEY-----\r\nabc=\r\n-----END RSA PRIVATE KEY----- failed\n\
+             -----BEGIN PRIVATE KEY-----\nxyz=\n-----END PRIVATE KEY-----\n\
+             -----BEGIN OPENSSH PRIVATE KEY-----\npartial",
+        );
+        assert_eq!(s, "parse … failed\n…\n…");
+    }
+
+    #[test]
+    fn scrub_hides_short_authorization_values() {
+        let s = scrub("Bearer ab.cd+/=, Authorization: bEaReR xy.z; authorization=Basic dGVzdA== failed");
+        for gone in ["ab.cd", "xy.z", "dGVzdA"] {
+            assert!(!s.contains(gone), "{s}");
+        }
+        assert!(s.ends_with(" failed"), "{s}");
+    }
+
+    #[test]
+    fn scrub_hides_credential_fields_but_keeps_diagnostics() {
+        let details = r#"Urd 0.5.0 出错 at src/components/Chat.tsx:12 urd_desktop_lib::panic std::panic::key::read key: "Enter""#;
+        let s = scrub(&format!(
+            r#"TOKEN=short&access_token=a.b+c== key=abc "api_key": "xyz" password='two words' passwd:123 secret="a\"TAIL99" {details}"#
+        ));
+        for gone in ["short", "a.b+c", "abc", "xyz", "two", "words", "123", "TAIL99"] {
+            assert!(!s.contains(gone), "{s}");
+        }
+        assert!(s.ends_with(details), "{s}");
+    }
+
+    #[test]
+    fn scrub_handles_debug_windows_paths() {
+        assert_eq!(
+            scrub(r#"{"path":"C:\\Users\\alice\\Desktop\\x.rs:3"}"#),
+            r#"{"path":"C:\\Users\\…\\Desktop\\x.rs:3"}"#
+        );
+    }
+
+    #[test]
+    fn scrub_distinguishes_home_roots_from_source_paths() {
+        let frames = "at src/home/x.ts:12 at src/components/users/List.tsx:8";
+        let trace = "std::backtrace at /Users/alice/.cargo/registry/src/index.crates.io-6f17d22bba15001f/tokio-1.40.0/src/lib.rs:10";
+        let input = format!("{frames}\n{trace}\n(file:///home/alice/file) path=/Users/alice/a");
+        assert_eq!(scrub(&input), input.replace("alice", "…"));
+    }
+
+    #[test]
+    fn scrub_keeps_errors_after_bare_home_dirs() {
+        let input = "failed to read /Users/alice (permission denied)\ncannot open '/Users/alice', EACCES\ncopy /Users/alice to /tmp/x";
+        assert_eq!(scrub(input), input.replace("alice", "…"));
+    }
+
+    #[test]
+    fn scrub_distinguishes_email_from_versions_and_frames() {
+        let input = "react@19.0.0 @tauri-apps/api@2.9.0 node_modules/.pnpm/react@19.0.0/index.js:1 \
+                     git@github.com:org/repo sendMessage@Chat.tsx:42:5 联系alice@example.com失败 dir/alice@example.com";
+        assert_eq!(scrub(input), input.replace("alice@example.com", "…"));
+    }
+
+    #[test]
+    fn scrub_hides_escaped_json_values() {
+        assert_eq!(
+            scrub(r#"body="{\"token\":\"abc123\",\"api_key\":\"xyz789\"}" failed"#),
+            r#"body="{\"token\":…,\"api_key\":…}" failed"#
+        );
+    }
+
+    #[test]
+    fn scrub_hides_folded_authorization() {
+        assert_eq!(
+            scrub("Authorization: Bearer\nabc123\nAuthorization:\n  Basic dGVzdA==\nfailed"),
+            "Authorization: …\nAuthorization:\n  …\nfailed"
+        );
+    }
+
+    #[test]
+    fn scrub_hides_url_userinfo_without_losing_hosts() {
+        assert_eq!(
+            scrub("http://admin:s3cr3t@localhost:8080/api https://alice:s3cr3t@api.example.com/v1/chat"),
+            "http://…@localhost:8080/… https://…@api.example.com/…"
+        );
+    }
+
+    #[test]
+    fn scrub_stops_unclosed_quotes_at_stack_frames() {
+        assert_eq!(
+            scrub("Error: invalid key: \"unclosed\n    at App (src/App.tsx:12:3)"),
+            "Error: invalid key: …\n    at App (src/App.tsx:12:3)"
+        );
+    }
+
+    #[test]
+    fn scrub_hides_compound_credentials_not_ordinary_words() {
+        for field in [
+            "refresh_token", "client_secret", "auth_token", "db_password", "signing_key",
+            "accessToken", "refreshToken", "authToken", "apiKey", "clientSecret", "privateKey",
+        ] {
+            assert_eq!(
+                scrub(&format!(r#""{field}":"abc123" monkey=yes turkey=no"#)),
+                format!(r#""{field}":… monkey=yes turkey=no"#)
+            );
+        }
+    }
+
+    #[test]
+    fn scrub_keeps_local_frames_without_queries_or_fragments() {
+        assert_eq!(
+            scrub("at App (http://localhost:5198/src/App.tsx:12:3?abc) at onClick (http://tauri.localhost/assets/index-Abc123.js:42:15#xyz) http://127.0.0.1/a.js:1:2 https://localhost.example/api"),
+            "at App (http://localhost:5198/src/App.tsx:12:3) at onClick (http://tauri.localhost/assets/index-Abc123.js:42:15) http://127.0.0.1/a.js:1:2 https://localhost.example/…"
+        );
     }
 
     const CHILD_DIR: &str = "URD_CRASH_TEST_DIR";
