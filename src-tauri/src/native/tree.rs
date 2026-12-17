@@ -17,13 +17,25 @@ fn list_arg(a: &Value, k: &str) -> Vec<String> {
 
 /// path 所在磁盘的余量；给了 sizeOf 再算那个目录里文件的总大小。
 fn usage(a: &Value) -> R {
-    let free = fs4::available_space(dir_arg(a, "path")?).map_err(|e| format!("查不到磁盘余量：{e}"))?;
-    let size: u64 = match s(a, "sizeOf").filter(|p| !p.is_empty()) {
-        Some(d) => WalkDir::new(expand(d, &home())).into_iter().flatten()
-            .filter(|e| !e.file_type().is_dir()).filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum(),
-        None => 0,
-    };
-    Ok(json!({ "freeBytes": free, "sizeBytes": size }))
+    let path = dir_arg(a, "path")?;
+    let free = fs4::available_space(&path).map_err(|e| format!("查不到磁盘余量：{e}"))?;
+    let (mut size, mut temp_bytes, mut temp_count) = (0u64, 0u64, 0u64);
+    if let Some(d) = s(a, "sizeOf").filter(|p| !p.is_empty()) {
+        let root = expand(d, &home());
+        let pack = root.join("objects/pack");
+        for e in WalkDir::new(&root).follow_root_links(false).into_iter().flatten() {
+            if !e.file_type().is_file() { continue; }
+            let Ok(meta) = e.metadata() else { continue };
+            size += meta.len();
+            if e.file_name().as_encoded_bytes().starts_with(b"tmp_") && e.path().parent() == Some(pack.as_path()) {
+                temp_bytes += meta.len();
+                temp_count += 1;
+            }
+        }
+    }
+    let mut result = json!({ "freeBytes": free, "sizeBytes": size, "tempPackBytes": temp_bytes, "tempPackCount": temp_count });
+    if let Ok(total) = fs4::total_space(path) { result["totalBytes"] = json!(total); }
+    Ok(result)
 }
 
 /// 大于 minBytes 的普通文件；不跟符号链接，跳过 .git 目录和 skip 里的路径（git 列出的被忽略项，文件夹带 /）。
@@ -200,6 +212,33 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn usage_packs() {
+        let d = tmp("packs");
+        let pack = d.join("objects/pack");
+        fs::create_dir_all(&pack).unwrap();
+        fs::write(pack.join("tmp_pack_a"), b"abc").unwrap();
+        fs::write(pack.join("tmp_idx_b"), b"de").unwrap();
+        fs::write(pack.join("pack-a.pack"), b"1234").unwrap();
+        fs::write(d.join("tmp_x"), b"x").unwrap();
+        let u = usage(&json!({ "path": d, "sizeOf": d })).unwrap();
+        assert_eq!(u["tempPackCount"], 2);
+        assert_eq!(u["tempPackBytes"], 5);
+        assert_eq!(u["sizeBytes"], 10);
+        assert!(u["totalBytes"].as_u64().unwrap() >= u["freeBytes"].as_u64().unwrap());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn usage_skips_links() {
+        let d = tmp("links");
+        fs::write(d.join("file"), b"x").unwrap();
+        std::os::unix::fs::symlink(d.join("file"), d.join("link")).unwrap();
+        assert_eq!(usage(&json!({ "path": d, "sizeOf": d })).unwrap()["sizeBytes"], 1);
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

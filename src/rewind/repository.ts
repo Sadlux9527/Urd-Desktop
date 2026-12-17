@@ -29,7 +29,7 @@ export function projectSnapId(folderReal: string): string {
 }
 
 const META_REL = (pid: string) => `snapshots/${pid}.meta.json`;
-const JOURNAL_REL = (pid: string) => `snapshots/${pid}.journal.json`;
+export const JOURNAL_REL = (pid: string) => `snapshots/${pid}.journal.json`;
 export const REPO_REL = (pid: string) => `snapshots/${pid}.git`;
 
 export function gitEnv(repoDir: string, workTree: string, indexFile?: string): Record<string, string> {
@@ -85,9 +85,15 @@ export async function resolveWorkTree(folder: string): Promise<{ ok: true; real:
   return { ok: true, real, dataDir: dataReal, projectId: projectSnapId(real) };
 }
 
-export async function readMeta(dataDir: string, pid: string, folder: string): Promise<SnapshotMetaFile> {
-  const txt = await native.readText(`${dataDir}/${META_REL(pid)}`, 4 * 1024 * 1024).catch(() => "");
-  if (txt) {
+export async function readMeta(dataDir: string, pid: string, folder: string, strict = false): Promise<SnapshotMetaFile> {
+  const path = `${dataDir}/${META_REL(pid)}`;
+  const txt = await native.readText(path, 4 * 1024 * 1024).catch(async (error) => {
+    // 记录失败时不能把没读到的旧快照清空。只有文件确实不存在才能新建。
+    if (strict && (await native.stat(path)).exists) throw error;
+    return null;
+  });
+  // 0 字节的文件也算损坏，不当成没有记录
+  if (txt !== null) {
     try {
       const parsed = JSON.parse(txt) as Partial<SnapshotMetaFile>;
       if (Array.isArray(parsed.snapshots)) {
@@ -95,12 +101,15 @@ export async function readMeta(dataDir: string, pid: string, folder: string): Pr
           projectId: pid,
           folder: parsed.folder || folder,
           snapshots: parsed.snapshots,
+          lastAttempt: parsed.lastAttempt,
+          lastTurnEndError: parsed.lastTurnEndError,
           lastLarge: Array.isArray(parsed.lastLarge) ? parsed.lastLarge : [],
           snapsSinceGc: typeof parsed.snapsSinceGc === "number" ? parsed.snapsSinceGc : 0,
           ...(typeof parsed.gcBackoffUntilMs === "number" ? { gcBackoffUntilMs: parsed.gcBackoffUntilMs } : {}),
         };
       }
     } catch { /* 损坏则重建元数据视图 */ }
+    if (strict) throw new Error("快照元数据损坏");
   }
   return { projectId: pid, folder, snapshots: [], lastLarge: [], snapsSinceGc: 0 };
 }

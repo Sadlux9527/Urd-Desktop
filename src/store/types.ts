@@ -7,7 +7,7 @@ import type { StoreApi } from "zustand";
 import type { PanelTab } from "./panel-tabs";
 import type { TurnView } from "../turn-files";
 
-export type SettingsTab = "general" | "appearance" | "claude" | "instructions" | "mcp" | "snippets" | "schedules" | "cloud" | "plugins" | "subscription" | "support" | "account";
+export type SettingsTab = "general" | "appearance" | "snapshots" | "claude" | "instructions" | "mcp" | "snippets" | "schedules" | "cloud" | "plugins" | "subscription" | "support" | "account";
 export type ExportFormat = "md" | "html" | "full" | "raw" | "copy";
 export type SearchTab = "all" | "sessions" | "folders" | "skills" | "actions";
 

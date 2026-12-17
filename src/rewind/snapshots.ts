@@ -2,7 +2,7 @@ import * as native from "../native";
 import {
   DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SNAPSHOTS, DEFAULT_MAX_REPO_BYTES, DEFAULT_MIN_FREE_BYTES, DEFAULT_GC_BACKOFF_MS,
   DEFAULT_MAX_CAPTURE_BYTES, GC_MIN_SNAPS_BETWEEN,
-  type SnapshotRecord, type SnapshotOptions,
+  type SnapshotRecord, type SnapshotOptions, type SnapshotFailure,
 } from "./types";
 import {
   withSnapLock, REPO_REL, gitEnv, resolveWorkTree, readMeta, writeMeta, readInterruptedRestore,
@@ -177,14 +177,23 @@ export async function takeSnapshot(folder: string, opts: SnapshotOptions = {}): 
   }
 }
 
+function classifySnapshotError(error: unknown, atMs: number): SnapshotFailure {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("这次要存的文件有 ")) return { atMs, code: "over-limit", reason: message };
+  if (message.startsWith("磁盘空间不足")) return { atMs, code: "low-disk", reason: message };
+  if (/^(存文件|工作区快照|原生操作)超时/.test(message)) return { atMs, code: "timeout", reason: message };
+  // 不把 Git 的原始 stderr 写进元数据。
+  return { atMs, code: "other", reason: message.split("：")[0].slice(0, 120) || "快照失败" };
+}
+
 async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadline?: () => void): Promise<SnapshotRecord> {
   const ctx = await resolveWorkTree(folder);
-  checkDeadline?.();
   if (!ctx.ok) throw new Error(ctx.error);
+  const kind = opts.kind ?? "turn";
   const minFreeBytes = opts.minFreeBytes ?? DEFAULT_MIN_FREE_BYTES;
   const maxFileBytes = opts.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
 
-  return withSnapLock(ctx.projectId, async () => {
+  const capture = async () => {
     // 超时后仍持有项目锁，等正在执行的 Git 操作结束再让下一次快照使用索引。
     checkDeadline?.();
     const t0 = performance.now();
@@ -199,7 +208,6 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
     const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
     const meta = await readMeta(ctx.dataDir, ctx.projectId, ctx.real);
     checkDeadline?.();
-    const kind = opts.kind ?? "turn";
     // 只拦每轮自动快照；恢复前的备份不拦，不然工作区变大以后就回不去了
     const maxCaptureBytes = kind === "turn" ? opts.maxCaptureBytes ?? DEFAULT_MAX_CAPTURE_BYTES : undefined;
     const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, maxFileBytes, undefined, checkDeadline, maxCaptureBytes);
@@ -234,6 +242,7 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
       checkDeadline?.();
       await writeMeta({
         ...meta,
+        lastAttempt: kind === "turn" ? { ok: true, atMs, streak: 0 } : meta.lastAttempt,
         snapshots: [
           ...meta.snapshots.map((s) => (s.id === opts.closes && !s.afterTurnTree ? { ...s, afterTurnTree: cap.tree, afterTurnAtMs: atMs } : s)),
           rec,
@@ -245,7 +254,9 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
       checkDeadline?.();
     } catch (error) {
       // 元数据写入若赶上期限，仍在项目锁内撤下本轮记录再清理 ref。
-      if (published) await writeMeta(meta);
+      if (published) {
+        try { await writeMeta(meta); } catch { throw error; } // 回滚失败，不能再删元数据仍引用的 ref
+      }
       await native.runGit(["update-ref", "-d", `refs/c2/snaps/${id}`], { cwd: ctx.real, env: gitEnv(repoDir, ctx.real) }).catch(() => {});
       throw error;
     }
@@ -257,6 +268,19 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
       }).catch(() => {});
     }
     return rec;
+  };
+  return withSnapLock(ctx.projectId, async () => {
+    try {
+      return await capture();
+    } catch (error) {
+      if (kind === "turn") {
+        await readMeta(ctx.dataDir, ctx.projectId, ctx.real, true).then((meta) => writeMeta({
+          ...meta,
+          lastAttempt: { ...classifySnapshotError(error, Date.now()), ok: false, streak: (meta.lastAttempt?.streak ?? 0) + 1 },
+        })).catch(() => {});
+      }
+      throw error;
+    }
   }).then((rec) => {
     if (!opts.skipPrune && opts.backgroundPrune) {
       void withSnapLock(ctx.projectId, () => pruneUnlocked(ctx.real, ctx.dataDir, ctx.projectId, {
@@ -320,16 +344,18 @@ export async function markTurnEnd(folder: string, sessionId: string | null, snap
       }
     }
     if (!target || target.afterTurnTree) return null;
-    const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
-    // 这一轮里放进来几 GB 资料时一样拦：不记轮末树，恢复预览只是少一项「对话停下后手动改过的」提示
-    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, target.maxFileBytes || DEFAULT_MAX_FILE_BYTES, undefined, undefined, DEFAULT_MAX_CAPTURE_BYTES);
-    // 用单独 ref 钉住 afterTurnTree，防止 gc 回收
-    const commit = await createSnapshotRef(ctx.real, repoDir, `${target.id}-after`, cap.tree, `c2 after-turn ${sessionId}`);
-    void commit;
-    target.afterTurnTree = cap.tree;
-    target.afterTurnAtMs = Date.now();
-    await writeMeta(meta);
-    return cap.tree;
+    try {
+      const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
+      // 这一轮里放进来几 GB 资料时一样拦：不记轮末树，恢复预览只是少一项「对话停下后手动改过的」提示
+      const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, target.maxFileBytes || DEFAULT_MAX_FILE_BYTES, undefined, undefined, DEFAULT_MAX_CAPTURE_BYTES);
+      await createSnapshotRef(ctx.real, repoDir, `${target.id}-after`, cap.tree, `c2 after-turn ${sessionId}`);
+      const after = { ...target, afterTurnTree: cap.tree, afterTurnAtMs: Date.now() };
+      await writeMeta({ ...meta, snapshots: meta.snapshots.map((s) => s === target ? after : s), lastTurnEndError: undefined });
+      return cap.tree;
+    } catch (error) {
+      await writeMeta({ ...meta, lastTurnEndError: classifySnapshotError(error, Date.now()) }).catch(() => {});
+      throw error;
+    }
   });
 }
 

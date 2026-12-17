@@ -1,7 +1,7 @@
 // 工作区快照：真的 Git、真的文件，只有原生通道是假的（照 src-tauri/src/native 的返回写）。
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -69,9 +69,63 @@ const ops = {
   },
 };
 globalThis.window = { webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } } };
-const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, markTurnEnd, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
+const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, markTurnEnd, formatSnapshotSkipSummary, projectSnapId } = await import("../../src/rewind.ts");
 
 let n = 0;
+const metaPath = (dir) => join(dataDir, "snapshots", `${projectSnapId(dir)}.meta.json`);
+const metaOf = (dir) => JSON.parse(readFileSync(metaPath(dir), "utf8"));
+
+test("首次磁盘不足不建仓，建仓失败累计，备份不改轮初状态，拍成功归零", async () => {
+  const dir = project({ a: "1" });
+  await assert.rejects(takeSnapshot(dir, { minFreeBytes: 2e12 }), /磁盘空间不足/);
+  assert.equal(existsSync(join(dataDir, "snapshots", `${projectSnapId(dir)}.git`)), false);
+  assert.equal(metaOf(dir).lastAttempt.code, "low-disk");
+  procHook = ({ args }) => args[0] === "init" ? { code: 1, stderr: "init failed" } : null;
+  try {
+    await assert.rejects(takeSnapshot(dir), /初始化快照仓库失败/);
+    const fresh = project({});
+    await assert.rejects(takeSnapshot(fresh), /初始化快照仓库失败/);
+    assert.equal(metaOf(fresh).lastAttempt.streak, 1);
+  } finally { procHook = null; }
+  const failed = metaOf(dir).lastAttempt;
+  assert.equal(failed.ok, false);
+  assert.equal(failed.streak, 2);
+  assert.match(failed.reason, /初始化快照仓库失败/);
+  await takeSnapshot(dir, { kind: "pre-restore" });
+  assert.deepEqual(metaOf(dir).lastAttempt, failed);
+  await takeSnapshot(dir);
+  assert.equal(metaOf(dir).lastAttempt.ok, true);
+  assert.equal(metaOf(dir).lastAttempt.streak, 0);
+});
+
+test("盘点孤儿仓库、未拍工作区、冷却和恢复中断，备份和未绑定不算轮次", async () => {
+  const { snapshotHealth } = await import("../../src/rewind/health.ts");
+  const dir = project({ a: "1" }), fresh = project({});
+  const snap = await takeSnapshot(dir, { session: "s" });
+  await takeSnapshot(dir);
+  await takeSnapshot(dir, { kind: "pre-restore" });
+  mkdirSync(join(dataDir, "snapshots", "orphan.git"));
+  writeFileSync(metaPath(dir), JSON.stringify({ ...metaOf(dir), gcBackoffUntilMs: Date.now() + 3600000 }));
+  writeFileSync(join(dataDir, "snapshots", `${snap.projectId}.journal.json`), JSON.stringify({ folder: dir, stage: "checkout" }));
+  const { rows } = await snapshotHealth([fresh, dir]);
+  assert.ok(rows.some((r) => r.id === "orphan" && r.orphan));
+  assert.ok(rows.some((r) => r.folder === fresh && !r.hasRepo && !r.lastAttempt));
+  const row = rows.find((r) => r.folder === dir);
+  assert.ok(row.interrupted && row.coolingUntil);
+  assert.equal(row.turns, 1);
+  assert.equal(row.earliest, snap.atMs);
+  assert.equal(row.backups, 1);
+  rmSync(join(dataDir, "snapshots", "orphan.git"), { recursive: true });
+});
+
+test("工作区目录不在了、设置里存的是反斜杠路径（Windows），盘点不拆成两行", async () => {
+  const { snapshotHealth } = await import("../../src/rewind/health.ts");
+  const dir = project({ a: "1" });
+  await takeSnapshot(dir, { session: "s" });
+  rmSync(dir, { recursive: true });
+  const { rows } = await snapshotHealth([dir.replaceAll("/", "\\") + "\\"]);
+  assert.equal(rows.filter((r) => r.folder === dir || r.folder.includes("\\")).length, 1);
+});
 function project(files) {
   const dir = join(root, `p${++n}`);
   mkdirSync(dir);
@@ -396,7 +450,12 @@ test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份�
   // 传给原生的是「工作区/相对路径」，Windows 上前半截是反斜杠、后半截是 Git 的正斜杠
   statSize = (p) => (/[\\/]资料[\\/]/.test(p) ? 15 * 1024 * 1024 : null);
   try {
+    const before = metaOf(dir).lastAttempt;
     await assert.rejects(markTurnEnd(dir, "s1", snap.id), /\.gitignore/);
+    assert.equal(metaOf(dir).lastTurnEndError.code, "over-limit");
+    assert.deepEqual(metaOf(dir).lastAttempt, before);
+    await assert.rejects(takeSnapshot(dir), /\.gitignore/);
+    assert.equal(metaOf(dir).lastAttempt.code, "over-limit");
     assert.equal((await listSnapshots(dir))[0].afterTurnTree, undefined);
     await restore(dir, snap.id);
   } finally {
@@ -404,6 +463,8 @@ test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份�
   }
   assert.deepEqual((await listSnapshots(dir)).map((s) => s.kind), ["turn", "pre-restore"]);
   assert.equal(lstatSync(join(dir, "资料", "0.pdf"), { throwIfNoEntry: false }), undefined);
+  await markTurnEnd(dir, "s1", snap.id);
+  assert.equal(metaOf(dir).lastTurnEndError, undefined);
 });
 
 test("存文件超时：说清是工作区太大，提示用 .gitignore 排除", async () => {
@@ -411,6 +472,7 @@ test("存文件超时：说清是工作区太大，提示用 .gitignore 排除",
   procHook = ({ args }) => (args[0] === "add" ? { code: -1, signal: 9, stdout: "", stderr: "", truncated: false, timedOut: true, ms: 120_000 } : null);
   try {
     await assert.rejects(takeSnapshot(dir), /超时[\s\S]*\.gitignore/);
+    assert.equal(metaOf(dir).lastAttempt.code, "timeout");
   } finally {
     procHook = null;
   }

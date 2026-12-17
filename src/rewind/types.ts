@@ -131,7 +131,15 @@ export interface RestoreOptions {
   interruptAfterStage?: "backup-current" | "checkout";
 }
 
+export interface SnapshotFailure {
+  atMs: number;
+  code: "over-limit" | "timeout" | "low-disk" | "other";
+  reason: string;
+}
+
 export interface SnapshotMetaFile {
+  lastAttempt?: { ok: true; atMs: number; streak: 0 } | (SnapshotFailure & { ok: false; streak: number });
+  lastTurnEndError?: SnapshotFailure;
   projectId: string;
   folder: string;
   snapshots: SnapshotRecord[];

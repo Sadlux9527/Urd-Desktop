@@ -1,5 +1,5 @@
 import {
-  CardIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, McpIcon, PackageIcon, PaletteIcon, SlidersIcon,
+  CardIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, HistoryIcon, McpIcon, PackageIcon, PaletteIcon, SlidersIcon,
   SupportIcon, TerminalIcon, UserIcon, ZapIcon, type Icon,
 } from "./icons";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -12,6 +12,7 @@ import { SubscriptionTab, SupportTab } from "./CloudBilling";
 import { unreadOf, useBilling } from "../cloud/billing";
 import { GeneralTab } from "./settings/GeneralTab";
 import { AppearanceTab } from "./settings/AppearanceTab";
+import { SnapshotsTab } from "./settings/SnapshotsTab";
 import { ClaudeTab } from "./settings/ClaudeTab";
 import { InstructionsTab } from "./settings/InstructionsTab";
 import { McpTab } from "./settings/McpTab";
@@ -21,6 +22,7 @@ import { AccountTab } from "./settings/AccountTab";
 const TABS: { id: SettingsTab; label: string; group: string; icon: Icon }[] = [
   { id: "general", label: "通用与权限", group: "基本", icon: SlidersIcon },
   { id: "appearance", label: "外观与动效", group: "基本", icon: PaletteIcon },
+  { id: "snapshots", label: "工作区快照", group: "基本", icon: HistoryIcon },
   { id: "claude", label: "Claude Code", group: "Claude", icon: TerminalIcon },
   { id: "instructions", label: "长期指令", group: "Claude", icon: FileIcon },
   { id: "snippets", label: "提示片段", group: "Claude", icon: ZapIcon },
@@ -105,6 +107,7 @@ export function SettingsModal() {
           <div className="set-scroll" key={tab} ref={scrollRef}>
             {tab === "general" && <GeneralTab />}
             {tab === "appearance" && <AppearanceTab />}
+            {tab === "snapshots" && <SnapshotsTab />}
             {tab === "claude" && <ClaudeTab />}
             {tab === "instructions" && <InstructionsTab />}
             {tab === "mcp" && <McpTab />}

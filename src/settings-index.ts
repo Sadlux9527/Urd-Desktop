@@ -58,6 +58,7 @@ export const SETTINGS_INDEX: SettingIndexItem[] = [
   { title: "输入框 Markdown 与公式实时预览", aliases: ["Markdown 预览", "公式预览", "实时预览", "markdown"], tab: "appearance", tabLabel: "外观与动效", sub: "chat" },
 
   // 其他设置页
+  { title: "工作区快照", aliases: ["快照", "还原", "恢复点", "磁盘", "snapshot"], tab: "snapshots", tabLabel: "工作区快照", page: true },
   { title: "长期指令", aliases: ["CLAUDE.md", "全局指令", "系统提示", "memory", "instructions"], tab: "instructions", tabLabel: "长期指令", page: true },
   { title: "提示片段", aliases: ["常用片段", "快捷短语", "分号", "模板", "snippet"], tab: "snippets", tabLabel: "提示片段", page: true },
   { title: "定时任务", aliases: ["定时", "计划任务", "自动执行", "cron", "schedule"], tab: "schedules", tabLabel: "定时任务", coreOnly: true, page: true },
