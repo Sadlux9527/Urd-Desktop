@@ -1,5 +1,6 @@
 // 界面第 7 批：DSH sound-cues（WebAudio 合成提示音，三档音量 + 试听）与 attention-notifications（200ms 合并后台系统通知，自动屏蔽底层 C2 重复提醒）。
 import { isEmbedded, transport } from "./bridge";
+import type { OpenTarget } from "./open-intent";
 
 export type SoundLevel = "off" | "quiet" | "medium" | "loud";
 export type MascotPos = "left" | "right" | "hidden";
@@ -190,6 +191,7 @@ export function playCue(kind: CueKind, level: SoundLevel = currentPrefs.soundLev
 
 // ---- 后台系统通知（照 DSH features/attention-notifications/batch.ts：200ms 合并，需要处理优先于完成） ----
 interface PendingNotice {
+  target: OpenTarget;
   event: AttentionEvent;
   title: string;
   body: string;
@@ -223,7 +225,7 @@ function flushNotice() {
   if (!next || !isBackground()) return;
   // 我们自己播 WebAudio 提示音时关闭系统自带叮咚，避免双响
   const sysSound = currentPrefs.soundLevel === "off";
-  transport.invoke("notify", { title: next.title, body: next.body, sound: sysSound }).catch(() => {});
+  transport.invoke("notify", { title: next.title, body: next.body, sound: sysSound, target: next.target }).catch(() => {});
 }
 
 if (typeof window !== "undefined") {
@@ -239,7 +241,7 @@ if (typeof window !== "undefined") {
 }
 
 /** 统一上报需要关注的事件：前台/后台按档位播提示音，后台经 200ms 合并窗口发系统通知。 */
-export function reportAttention(event: AttentionEvent, body: string, title = "Urd") {
+export function reportAttention(event: AttentionEvent, body: string, title: string, target: OpenTarget) {
   const p = currentPrefs;
   syncParentNotifyDedup(p);
 
@@ -256,7 +258,7 @@ export function reportAttention(event: AttentionEvent, body: string, title = "Ur
   if (!isDone && !p.notifyAttention) return;
 
   if (!pendingNotice || PRIORITY[event] >= PRIORITY[pendingNotice.event]) {
-    pendingNotice = { event, title, body };
+    pendingNotice = { event, title, body, target };
   }
   if (batchTimer === null) {
     batchTimer = window.setTimeout(flushNotice, 200);
@@ -265,11 +267,12 @@ export function reportAttention(event: AttentionEvent, body: string, title = "Ur
 
 /** 额度快用完：窗口在后台时发一条系统通知。不播我们自己的提示音（系统通知自带的声音照常，提示音调成「关」时也关掉）；
  *  不进合并窗口：和任务提醒不是一类事，不该互相顶掉。 */
-export function reportQuota(body: string) {
+export function reportQuota(body: string, account: string) {
   const p = currentPrefs;
   syncParentNotifyDedup(p); // 内嵌时原版自己也会提醒额度，换掉它的
   if (!p.notifyEnabled || !p.notifyQuota || !isBackground()) return;
-  transport.invoke("notify", { title: "额度快用完", body, sound: p.soundLevel !== "off" }).catch(() => {});
+  transport.invoke("notify", { title: "额度快用完", body, sound: p.soundLevel !== "off",
+    target: { kind: "openSettings", account, tab: "account" } }).catch(() => {});
 }
 
 /** 供设置页点击「测试系统通知」验证链路。 */

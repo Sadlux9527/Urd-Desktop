@@ -336,7 +336,8 @@ export const useC2 = create<C2State>((set, get, api) => {
     set((s) => ({ consents: [...s.consents.filter((ask) => ask.id !== c.id), c] }));
     const desktop = c.tool.startsWith("desktop_");
     const summary = desktop ? desktopText(c.summary) : c.summary;
-    reportAttention("permission", `${desktop ? "操作鼠标键盘" : c.tool || "工具"}：${String(summary || "等待确认").slice(0, 90)}`, "需要你批准");
+    reportAttention("permission", `${desktop ? "操作鼠标键盘" : c.tool || "工具"}：${String(summary || "等待确认").slice(0, 90)}`, "需要你批准",
+      { kind: "openInbox", account: get().prefs.active, consent: c.id });
   };
   const clearDesktopActing = () => { window.clearTimeout(desktopActingTimer); desktopActingTimer = 0; set({ desktopActing: null }); };
   const replyToConsent = async (c: Consent, allow: boolean, mode?: "remember" | "auto", minutes?: number) => {
@@ -393,6 +394,10 @@ export const useC2 = create<C2State>((set, get, api) => {
   const chatExports = createExports(set, get, isLocal, account, (event) => onChat(event));
   resetChatExports = chatExports.reset;
   cancelExportForHistory = chatExports.cancelForHistory;
+  const noticeTarget = (session?: string) => {
+    const account = get().prefs.active;
+    return session ? { kind: "focusSession" as const, session, account } : { kind: "openInbox" as const, account };
+  };
   /** 系统通知的标题：哪个项目的哪个对话。认不出是哪个对话时用 fallback */
   const noticeTitle = (session: string | undefined, fallback: string) => {
     const target = session ? get().sessions.find((c) => c.id === session) : undefined;
@@ -430,7 +435,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       onAgents(v.state, { isNew: () => !get().current });
       // 其他助手的额度快用完：只要有数就查，不必打开它的对话（官方只在画它的额度时查）
       const me = String(get().usage?.me || get().prefs.me || "");
-      for (const a of agentAlertRows(useAgents.getState().state)) for (const body of quotaAlerts(me, a.who, a.rows)) reportQuota(body);
+      for (const a of agentAlertRows(useAgents.getState().state)) for (const body of quotaAlerts(me, a.who, a.rows)) reportQuota(body, get().prefs.active);
       return;
     }
     if (v.t === "card") {
@@ -564,7 +569,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (v.session !== s.current || !tl) {
       if (kind === "error" && v.text !== "stopped by the user") {
         flash("error");
-        reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"));
+        reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"), noticeTarget(v.session));
       }
       return;
     }
@@ -646,7 +651,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (!was || v.text !== "idle") return;
     flash("happy");
     // 别的对话交来的任务做完不弹通知：交任务的对话已经拿到报告，一次交十个就弹十次
-    if (!isHandedTask(target?.title)) reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`);
+    if (!isHandedTask(target?.title)) reportAttention("finished", `「${displayTitle(target?.title, "对话")}」已完成`, `${whoOf(v.session)} 已完成`, noticeTarget(v.session));
     if (v.session === s.current) { flushStream(); tl?.expireCards(); sync(); namePictureChat(); }
     // ChatGPT、Gemini 做完一轮：问一下它的额度用到哪了（服务器去问助手，照官方 setWorking）
     if (v.session === s.current && isOtherAgent(target)) fetchAgents();
@@ -673,13 +678,13 @@ export const useC2 = create<C2State>((set, get, api) => {
       if (id != null && inboxCardId(v.session) === String(id)) set(sessionList.liveWaiting(v.session, false));
     }
     if (kind === "question") {
-      reportAttention("question", `${whoOf(v.session)} 向你提出了一个问题`, noticeTitle(v.session, "等你回答"));
+      reportAttention("question", `${whoOf(v.session)} 向你提出了一个问题`, noticeTitle(v.session, "等你回答"), noticeTarget(v.session));
     }
     if (kind === "plan" && v.text !== "off") {
-      reportAttention("plan", `${whoOf(v.session)} 提交了执行计划，等你审批`, noticeTitle(v.session, "计划待审批"));
+      reportAttention("plan", `${whoOf(v.session)} 提交了执行计划，等你审批`, noticeTitle(v.session, "计划待审批"), noticeTarget(v.session));
     }
     if (kind === "approve") {
-      reportAttention("permission", `${whoOf(v.session)} 想执行一个操作，等你允许`, noticeTitle(v.session, "需要你批准"));
+      reportAttention("permission", `${whoOf(v.session)} 想执行一个操作，等你允许`, noticeTitle(v.session, "需要你批准"), noticeTarget(v.session));
     }
     if (kind === "tool_call" && v.session) noteToolCall(v.session, String(v.text ?? ""));
     if ((kind === "delta" || kind === "text" || kind === "thinking_delta" || kind === "tool_call") && v.session && s.awaitingSessions[v.session]) {
@@ -742,7 +747,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (kind === "user") echoText = null;
     if (kind === "error" && v.text !== "stopped by the user") {
       flash("error");
-      reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"));
+      reportAttention("error", serverText(String(v.text || "执行出错")).slice(0, 90), noticeTitle(v.session, "任务出错"), noticeTarget(v.session));
     }
     if (kind === "compaction") flash("compacting", 3000);
     const was = target.context;

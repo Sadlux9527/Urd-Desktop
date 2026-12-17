@@ -1,28 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useDrafts } from "./drafts";
+import { closeChatOverlays, focusInbox, openInboxChat } from "./inbox";
 import { IS_WIN } from "./paths";
-import { useProject } from "./project/store";
 import { normKey } from "./sidebar/tree";
-import { useC2 } from "./store";
+import { useC2, type SettingsTab } from "./store";
+
+export type OpenTarget =
+  | { kind: "focusSession"; account: string; session: string }
+  | { kind: "openInbox"; account: string; consent?: string }
+  | { kind: "openSettings"; account: string; tab: SettingsTab };
 
 export interface OpenIntent {
+  target?: OpenTarget;
   folder?: string | null;
   prompt?: string | null;
   warning?: string | null;
 }
 
-export function closeChatOverlays() {
-  const s = useC2.getState();
-  s.closeSettings();
-  s.closeSearch();
-  s.setShortcutsOpen(false);
-  s.setBtwOpen(false);
-  s.setCrossOpen(null);
-  useProject.getState().closePage();
-}
-
-export async function applyOpenIntent({ folder, prompt, warning }: OpenIntent) {
+export async function applyOpenIntent({ folder, prompt, warning, target }: OpenIntent) {
+  if (target) {
+    const s = useC2.getState();
+    if (target.account !== s.prefs.active) return;
+    switch (target.kind) {
+      case "focusSession": return openInboxChat(target.session);
+      case "openInbox": return focusInbox(target.consent ? `consent:${target.consent}` : "");
+      case "openSettings":
+        closeChatOverlays();
+        return s.openSettings(target.tab);
+    }
+  }
   closeChatOverlays();
   const s = useC2.getState();
   s.newChat();

@@ -99,10 +99,11 @@ export function bindConnection(set: SetC2, get: GetC2, hooks: ConnectionHooks) {
     const me = account();
     set({ usage: p }); saveUsageCache(get().prefs.active, p);
     if (p?.cloud && !resetsAsked && get().status === "online") { resetsAsked = true; fetchResets(); fetchAgents(); }
-    for (const body of quotaAlerts(String(p?.me || get().prefs.me || ""), "Claude", liveQuota(p))) reportQuota(body);
+    for (const body of quotaAlerts(String(p?.me || get().prefs.me || ""), "Claude", liveQuota(p))) reportQuota(body, get().prefs.active);
     const soon = expiryReminder(p);
     if (soon) {
-      if (!document.hasFocus()) invoke("notify", { title: "Urd", body: soon, sound: false }).catch(() => {});
+      if (!document.hasFocus()) invoke("notify", { title: "Urd", body: soon, sound: false,
+        target: { kind: "openSettings", account: get().prefs.active, tab: "subscription" } }).catch(() => {});
       void ask({ title: "账号快到期了", body: soon, ok: "去续期", cancel: "以后再说" }).then((go) => { if (go) get().openSettings("subscription"); });
     }
     const adopting = adoptFormer(String(p?.me || ""), p?.former);

@@ -99,8 +99,11 @@ export async function runSchedule(task: Schedule) {
     await editSchedules((all) => all.map((x) => (x.id === task.id ? { ...x, last: dayKey(new Date(at)), run: { at, state: "sent" } } : x)));
     st().newChat();
     if (task.folder) st().setPick({ folder: task.folder });
-    if (getAttentionPrefs().notifyEnabled && !document.hasFocus()) transport.invoke("notify", { title: "Urd", body: `定时任务“${task.n}”已开始`, sound: false }).catch(() => {});
+    const account = st().prefs.active;
     await st().send(task.v, [], null, undefined, (session) => {
+      if (getAttentionPrefs().notifyEnabled && !document.hasFocus()) transport.invoke("notify", {
+        title: "Urd", body: `定时任务“${task.n}”已开始`, sound: false, target: { kind: "focusSession", account, session },
+      }).catch(() => {});
       watching.set(session, { id: task.id, at, ran: false });
       void patchRun(task.id, at, { session });
     });

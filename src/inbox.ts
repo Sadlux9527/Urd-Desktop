@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { sendScope, useOutbox, whereOf, type Waiting } from "./cloud/send";
 import { isHandedTask } from "./cloud/subtasks";
-import { closeChatOverlays } from "./open-intent";
+import { useProject } from "./project/store";
 import { selfCheckSnapshot, type SelfCheckReport } from "./selfcheck";
 import { useC2 } from "./store";
 import type { C2State, Consent, Session } from "./store/types";
@@ -57,6 +57,22 @@ export const useInbox = create(() => ({
   open: false, dismissed: new Set<string>(), focus: "", focusSeq: 0, last: "",
 }));
 
+export function closeChatOverlays() {
+  const s = useC2.getState();
+  s.closeSettings();
+  s.closeSearch();
+  s.setShortcutsOpen(false);
+  s.setBtwOpen(false);
+  s.setCrossOpen(null);
+  useProject.getState().closePage();
+  if (useInbox.getState().open) useInbox.setState({ open: false, focus: "" });
+}
+
+export function focusInbox(key = "") {
+  closeChatOverlays();
+  useInbox.setState(s => ({ open: true, focus: key, focusSeq: s.focusSeq + 1, last: key }));
+}
+
 export function toggleInbox() {
   if (!useInbox.getState().open) closeChatOverlays();
   useInbox.setState(s => ({ open: !s.open, focus: "" }));
@@ -83,8 +99,5 @@ export function jumpToNextBlocking() {
   const start = at < 0 ? items.findIndex(x => x.session && x.session === useC2.getState().current) : at;
   const next = items[(start + 1) % items.length];
   if (next.session) openInboxChat(next.session, next.key);
-  else {
-    closeChatOverlays();
-    useInbox.setState(s => ({ open: true, focus: next.key, focusSeq: s.focusSeq + 1, last: next.key }));
-  }
+  else focusInbox(next.key);
 }

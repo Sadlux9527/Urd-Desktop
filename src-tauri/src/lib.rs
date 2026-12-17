@@ -8,6 +8,7 @@ mod exit_guard;
 mod keepawake;
 mod kernel;
 mod native;
+mod notify;
 mod open_intent;
 #[cfg(unix)]
 mod shell_path;
@@ -121,6 +122,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            notify::register_click_handler(app.handle())?;
             // 托盘建不起来（个别系统没有托盘区）不影响主窗口
             if let Err(e) = tray::setup(app.handle()) {
                 log::warn!("托盘没建起来：{e}");
@@ -222,7 +224,7 @@ pub fn run() {
             c2::commands::conversations::conv_events_page,
             c2::commands::conversations::conv_search,
             c2::commands::desktop::pick_folder,
-            c2::commands::desktop::notify,
+            notify::notify,
             c2::commands::account::clipboard_code,
             c2::commands::desktop::open_url,
             c2::commands::desktop::open_in_editor,

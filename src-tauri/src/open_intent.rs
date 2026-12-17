@@ -4,11 +4,40 @@ use std::{path::Path, sync::Mutex};
 use tauri::{AppHandle, Emitter, EventTarget, State, WebviewWindow};
 use url::Url;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OpenTarget {
+    FocusSession {
+        account: String,
+        session: String,
+    },
+    OpenInbox {
+        account: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        consent: Option<String>,
+    },
+    OpenSettings {
+        account: String,
+        tab: String,
+    },
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenIntent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<OpenTarget>,
     folder: Option<String>,
     prompt: Option<String>,
     warning: Option<String>,
+}
+
+impl From<OpenTarget> for OpenIntent {
+    fn from(target: OpenTarget) -> Self {
+        Self {
+            target: Some(target),
+            ..Self::default()
+        }
+    }
 }
 
 fn directory(raw: &str, cwd: Option<&Path>) -> Option<String> {
@@ -83,7 +112,7 @@ pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
     Some(OpenIntent {
         folder,
         prompt: (!rest.is_empty()).then(|| rest.join(" ")),
-        warning: None,
+        ..OpenIntent::default()
     })
 }
 
@@ -141,6 +170,20 @@ pub fn take_open_intents(window: WebviewWindow, state: State<OpenIntents>) -> Ve
 mod tests {
     use super::*;
 
+    #[test]
+    fn notification_targets_round_trip() {
+        use serde_json::json;
+        for target in [
+            json!({"kind":"focusSession","account":"c1","session":"s1"}),
+            json!({"kind":"openInbox","account":"c1","consent":"101"}),
+            json!({"kind":"openInbox","account":"c1"}),
+            json!({"kind":"openSettings","account":"c1","tab":"subscription"}),
+        ] {
+            let intent: OpenIntent = serde_json::from_value(json!({"target":target})).unwrap();
+            assert_eq!(serde_json::to_value(intent).unwrap()["target"], target);
+        }
+    }
+
     fn launch(args: &[&str], cwd: &Path) -> Option<OpenIntent> {
         parse_launch(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), cwd)
     }
@@ -149,6 +192,8 @@ mod tests {
     fn launch_arguments() {
         let temp = tempfile::tempdir().unwrap();
         let cwd = dunce::canonicalize(temp.path()).unwrap();
+        let legacy = launch(&["urd", "."], &cwd).unwrap();
+        assert!(serde_json::to_value(legacy).unwrap().get("target").is_none());
         assert_eq!(
             launch(&["urd", "--urd-cwd", cwd.to_str().unwrap(), "."], cwd.parent().unwrap())
                 .unwrap()

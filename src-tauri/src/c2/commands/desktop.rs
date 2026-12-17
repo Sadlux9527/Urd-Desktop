@@ -31,26 +31,6 @@ pub(crate) async fn pick_folder(app: AppHandle) -> Option<String> {
         .map(|p| p.display().to_string())
 }
 
-/// A system notification (the window decides when one is wanted).
-/// Tauri's notification plugin: shows under Urd's own name and icon (osascript showed
-/// "Script Editor"; the PowerShell toast used an app id Urd never registered).
-#[tauri::command]
-pub(crate) fn notify(app: tauri::AppHandle, title: String, body: String, sound: bool) {
-    use tauri_plugin_notification::NotificationExt;
-    let clip = |s: &str| {
-        s.chars()
-            .filter(|c| !c.is_control())
-            .take(200)
-            .collect::<String>()
-    };
-    let mut n = app.notification().builder().title(clip(&title)).body(clip(&body));
-    if sound {
-        // Windows doesn't know "Glass" and would go silent
-        n = n.sound(if cfg!(windows) { "Default" } else { "Glass" });
-    }
-    let _ = n.show();
-}
-
 /// Open a link (the sign-in page) in the system browser. Only https links.
 #[tauri::command]
 pub(crate) fn open_url(url: String) -> Result<(), String> {
