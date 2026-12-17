@@ -1,3 +1,5 @@
+// 固定成 Mac：Windows 上 Urd 会往长期指令末尾补一段（决策 0064），这里测的切账号不该跟着平台变
+import "../as-mac";
 import { chat, fake, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";

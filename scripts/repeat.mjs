@@ -41,6 +41,7 @@ const tests = [
         "agent-quota",
         "agents-signin",
         "turn-files",
+        "windows-bash-hint",
       ]),
     ],
   ],

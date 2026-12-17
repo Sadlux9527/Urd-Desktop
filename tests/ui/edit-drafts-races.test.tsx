@@ -1,4 +1,6 @@
 // 内存草稿和保存回执、重读、切账号、异步安装交错时（前端查漏 F2a，评审找到的反例）
+// 固定成 Mac：Windows 上 Urd 会往长期指令末尾补一段（决策 0064），这里测的草稿不该跟着平台变
+import "../as-mac";
 import { chat, fake, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";

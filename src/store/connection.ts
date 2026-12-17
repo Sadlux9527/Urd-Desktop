@@ -11,6 +11,7 @@ import { lostRewinds, resendUnacked, type Waiting } from "../cloud/send";
 import type { SetC2, GetC2 } from "./types";
 import { cloudOn, liveQuota } from "./selectors";
 import { saveUsageCache } from "./local-cache";
+import { askBashHint, hintAccount } from "../windows-bash-hint";
 
 interface ConnectionHooks {
   loadPrefsFromC2(): void;
@@ -98,6 +99,9 @@ export function bindConnection(set: SetC2, get: GetC2, hooks: ConnectionHooks) {
       for (const u of lostRewinds(get().prefs.active)) giveBack(u, rewindLost(u.rewind?.fork));
     // 冷启动或热切换账号后服务器刚变成 online 时，补拉会话列表、设置和当前历史
     if (next === "online" && (prev !== "online" || get().sessions.length === 0)) {
+      askBashHint(hintAccount(get().prefs.active), () => {
+        control({ t: "instructions_get" }).catch(() => {});
+      });
       control({ t: "chat_list" }).catch(() => {});
       get().fetchCCSettings();
       // 其他助手的状态也在这时问：不等 account 回复，Urd 一天只在第一次上线时发 account_get

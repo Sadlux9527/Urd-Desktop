@@ -1,4 +1,6 @@
 // 整个 store 照常跑，只有 Tauri 那一侧是假的：命令由这里回答，服务器的消息从这里推。
+// 固定成 Mac：Windows 上 Urd 会往长期指令末尾补一段（决策 0064），这里测的切账号不该跟着平台变
+import "../as-mac";
 import { chat, fake, push } from "./fake-tauri";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { switchTo } from "../../src/core/conn";

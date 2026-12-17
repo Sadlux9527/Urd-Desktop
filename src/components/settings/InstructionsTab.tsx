@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useEditDraft } from "../../edit-drafts";
 import { useC2 } from "../../store";
+import { hasBashHint } from "../../windows-bash-hint";
 import { DraftBar } from "../DraftBar";
 
 // ---- 4. 长期指令（/memory） ----
@@ -35,6 +36,12 @@ export function InstructionsTab() {
     <div className="set-pane">
       <h3>长期指令（全局 CLAUDE.md）</h3>
       <p className="set-d">每次对话都会带上这里写的内容，保存在服务器上。</p>
+      {hasBashHint(instructions) && (
+        <p className="set-d">
+          「Windows 上跑命令」那段是 Urd 在 Windows 上自动加的，让 Claude 用 Git Bash
+          跑命令，少出引号和中文乱码的错。不需要可以删掉，在这台电脑上删了就不会再加。
+        </p>
+      )}
       <textarea
         className="set-textarea"
         rows={14}

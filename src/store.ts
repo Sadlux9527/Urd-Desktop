@@ -112,6 +112,7 @@ import { createStreamBatch } from "./store/stream-batch";
 import { createHistoryRequests } from "./store/history-requests";
 import type { CreatedEvent, HistoryReply, LiveEvent, StatusEvent } from "./store/chat-messages";
 import { desktopText } from "./desktop-text";
+import { answerBashHint, hintAccount } from "./windows-bash-hint";
 
 export type {
   SettingsTab,
@@ -674,8 +675,11 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (v.t === "instructions") {
       const text = String(v.text ?? "");
       settleDraft(`${s.prefs.active}::inst`, text);
+      const hinted = answerBashHint(hintAccount(s.prefs.active), text, (next) =>
+        control({ t: "instructions_set", text: next }),
+      );
       set((st) => ({
-        instructions: text,
+        instructions: hinted ?? text,
         instNotice: st.instSaving ? "已保存" : "",
         instSaving: false,
       }));

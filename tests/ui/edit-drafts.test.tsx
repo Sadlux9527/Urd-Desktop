@@ -1,4 +1,6 @@
 // 编辑中的内容放在内存草稿里（前端查漏 F2a）：切页签、关设置、切账号回来都还在，「放弃修改」回到服务器上的值
+// 固定成 Mac：Windows 上 Urd 会往长期指令末尾补一段（决策 0064），这里测的草稿不该跟着平台变
+import "../as-mac";
 import { chat, fake, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
