@@ -1,9 +1,10 @@
 // 右侧面板「成品」标签：显示在聊天代码块上点「预览成品」存下来的成品。
 // 选成品、切版本、刷新、在浏览器打开、改名、删除、装成 App。页面放在 <iframe sandbox="allow-scripts" srcdoc>，
-// 和宿主之间只有 c2.storage.get/set、c2.download 三种消息（artifacts/host.ts）。
+// 和宿主之间传递存储、下载请求和运行报错（artifacts/host.ts）。
 // 表格成品另有「存成新版本」「附到输入框」，用的是 data.json 里存的编辑（artifacts/sheet.ts）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as native from "../native";
+import { diffOf, type DiffOp } from "../activity";
 import { atPath, IS_WIN } from "../paths";
 import { showArtifactInPopout } from "../popout";
 import { useC2 } from "../store";
@@ -15,6 +16,7 @@ import * as I from "../artifacts/install";
 import * as P from "../project/store";
 import { ChevronDownIcon, CloseIcon, ExternalIcon, RefreshIcon } from "./icons";
 import { PopItem, Popover, ask, askText, choose, menuKeys } from "./ui";
+import { ReviewDiff } from "./ReviewDiff";
 
 /** 这一版用的设计规范生成的 CSS；没记规范的版本返回 null。 */
 function designOf(v: A.ArtVersion): Promise<{ css: string; v: number } | null> {
@@ -59,6 +61,23 @@ export async function previewCodeBlock(btn: HTMLElement, session: string | null)
   }
 }
 
+function VersionDiff({ meta, base }: { meta: A.ArtMeta; base: number }) {
+  const [ops, setOps] = useState<DiffOp[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    setError("");
+    Promise.all([A.readSource(meta, base), A.readSource(meta, meta.current)])
+      .then(([old, current]) => { if (live) setOps(diffOf({ old, new: current }).ops); })
+      .catch((e) => { if (live) setError(errText(e)); });
+    return () => { live = false; };
+  }, [meta.id, meta.current, base]);
+  if (error) return <div className="p-err">{error}</div>;
+  if (!ops) return <div className="p-muted">读取源码…</div>;
+  if (ops.every(([op]) => op === " ")) return <div className="p-empty">两版源码相同</div>;
+  return <ReviewDiff file={meta.title} compareKey={`${meta.id}:${base}:${meta.current}`} ops={ops} annotatable={false} />;
+}
+
 export function ArtifactsTab() {
   const { list, openId, loaded, error, notice } = A.useArtifacts();
   const session = useC2((s) => s.current);
@@ -67,6 +86,8 @@ export function ArtifactsTab() {
   const [page, setPage] = useState<{ key: string; html: string; token: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [status, setStatus] = useState("");
+  const [errors, setErrors] = useState<{ message: string; detail: string }[]>([]);
+  const [base, setBase] = useState<number | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
   const [verOpen, setVerOpen] = useState(false);
   const pickBtn = useRef<HTMLButtonElement>(null);
@@ -86,20 +107,27 @@ export function ArtifactsTab() {
   const n = meta?.current ?? 0;
   useEffect(() => {
     activeRef.current = { artId: "", token: "" };
+    setErrors([]);
+    setBase(null);
     if (!meta) { setPage(null); return; }
     let live = true;
     const token = newToken();
     const targetId = meta.id;
+    A.useArtifacts.getState().setError("");
     setBusy("载入中…");
     (async () => {
       const src = await A.readSource(meta, n);
       const v = meta.versions.find((x) => x.n === n)!;
-      const html = await buildPage(v.kind, src, { token, id: targetId, title: meta.title, version: n, design: await designOf(v) });
+      const html = await buildPage(v.kind, src, { token, id: targetId, title: meta.title, version: n, design: await designOf(v) })
+        .catch((e) => {
+          if (live) { setPage(null); setErrors([{ message: errText(e), detail: "" }]); }
+          return null;
+        });
+      if (html === null) return;
       if (!live) return;
       activeRef.current = { artId: targetId, token };
       loads.current = 0;
       setPage({ key: `${targetId}:${n}:${rev}`, html, token });
-      A.useArtifacts.getState().setError("");
     })().catch((e) => { if (live) { setPage(null); A.useArtifacts.getState().setError(errText(e)); } })
       .finally(() => { if (live) setBusy(""); });
     return () => {
@@ -114,6 +142,8 @@ export function ArtifactsTab() {
     frame: () => frame.current,
     token: () => activeRef.current.token,
     artId: () => activeRef.current.artId,
+    onError: (message, detail) => setErrors((prev) =>
+      prev.length >= 10 || prev.some((e) => e.message === message) ? prev : [...prev, { message, detail }]),
     onEvent: (ev) => {
       if (!ev.ok) setStatus(`${ev.type === "download" ? "下载" : "存数据"}没成功：${ev.detail}`);
       else if (ev.type === "download") setStatus("");
@@ -137,6 +167,7 @@ export function ArtifactsTab() {
 
   const pickVersion = async (v: number) => {
     setVerOpen(false);
+    setBase(null);
     if (!meta || v === meta.current) return;
     try { A.useArtifacts.getState().put(await A.setCurrent(meta.id, v)); setStatus(""); }
     catch (e) { setStatus(errText(e)); }
@@ -258,6 +289,16 @@ export function ArtifactsTab() {
     </PopItem>
   );
 
+  const requestFix = () => {
+    const kind = meta.versions.find((v) => v.n === n)?.kind ?? meta.kind;
+    const report = errors.map(({ message, detail }) => {
+      const hint = message === "Script error." ? "（引擎没给出具体报错，可能是页面脚本顶层出错）" : "";
+      return [message, hint, detail].filter(Boolean).join("\n");
+    }).join("\n\n");
+    const fence = "`".repeat((report.match(/`{3,}/g) ?? []).reduce((max, s) => Math.max(max, s.length + 1), 3));
+    useC2.getState().insertDraft(`请修复成品「${meta.title}」（${KIND_LABEL[kind]}，v${n}）的报错：\n${fence}\n${report}\n${fence}\n`);
+  };
+
   return (
     <div className="p-preview">
       <div className="p-preview-bar">
@@ -305,11 +346,18 @@ export function ArtifactsTab() {
           <PopItem danger onClick={() => { setPickOpen(false); remove(); }}>删除这个成品…</PopItem>
         </div>
       </Popover>
-      <Popover open={verOpen} onClose={() => setVerOpen(false)} anchor={verBtn} side="below-left" label="版本">
+      <Popover open={verOpen} onClose={() => setVerOpen(false)} anchor={verBtn} side="below-left" label="版本" className="art-pop">
         <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           {[...meta.versions].reverse().map((v) => (
             <PopItem key={v.n} tick={v.n === meta.current} onClick={() => pickVersion(v.n)} desc={`${KIND_LABEL[v.kind]} · ${v.chars} 字 · ${when(v.at)}${v.design ? ` · ${v.design.name} 规范 v${v.design.v}` : ""}`}>v{v.n}</PopItem>
           ))}
+          {meta.versions.length >= 2 && <>
+            <div className="pop-sep" />
+            <div className="pop-label">与当前版对比</div>
+            {[...meta.versions].reverse().filter((v) => v.n !== n).map((v) => (
+              <PopItem key={v.n} onClick={() => { setVerOpen(false); setBase(v.n); }}>与 v{v.n} 对比</PopItem>
+            ))}
+          </>}
         </div>
       </Popover>
       {notice && notice.id === meta.id && (
@@ -320,8 +368,21 @@ export function ArtifactsTab() {
         </div>
       )}
       {(error || status) && <div className={error ? "p-err" : "p-muted art-status"}>{error || status}</div>}
+      {errors.length > 0 && <div className="p-err art-errors" role="alert">
+        <span>{errors.map((e) => e.message).join("\n")}</span>
+        <button type="button" className="p-btn" onClick={requestFix}>让 Claude 修</button>
+      </div>}
+      {base !== null && <>
+        <div className="art-compare">
+          <span>源码对比 · v{base} → v{n}</span>
+          <button type="button" className="p-btn" onClick={() => setBase(null)}>返回预览</button>
+        </div>
+        <VersionDiff key={`${meta.id}:${base}:${n}`} meta={meta} base={base} />
+      </>}
+      {/* 对比时保留页面，返回后表格编辑和其他运行状态不丢。 */}
       {page ? (
         <iframe
+          hidden={base !== null}
           key={page.key}
           ref={frame}
           className="p-preview-frame"
@@ -330,7 +391,7 @@ export function ArtifactsTab() {
           title={`成品：${meta.title}`}
           onLoad={onLoad}
         />
-      ) : <div className="p-empty">{busy || "没有内容"}</div>}
+      ) : base === null && <div className="p-empty">{busy || "没有内容"}</div>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // 成品页面里的运行时（以文本内联进页面，不经 C2 界面的打包）。给成品用：
 //   c2.storage.get(key) / c2.storage.set(key, value)   存进这个成品的 data.json，切版本不丢
 //   c2.download(name, data, mime?)                     弹系统「存储」框，data 可以是文字、Blob、ArrayBuffer、TypedArray
-// 在 C2 里经 postMessage 交给宿主（只有这三种消息）；单独在浏览器打开时退回 localStorage 和浏览器下载；
+// 在 C2 里经 postMessage 交给宿主，另单向报告运行错误；单独在浏览器打开时退回 localStorage 和浏览器下载；
 // 装成 App 时（cfg.app）交给 App 自己的 WKWebView 外壳（webkit.messageHandlers.c2app，收发都是 JSON 文字）。
 // 另外：页面出错时在底部显示一条；点外部链接不跳转，提示一句。
 (function () {
@@ -28,11 +28,91 @@
     };
     if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
   }
-  window.addEventListener("error", function (e) { toast("成品出错：" + (e.message || e.error || "未知错误"), true); });
-  window.addEventListener("unhandledrejection", function (e) {
-    var r = e.reason;
-    toast("成品出错：" + (r && r.message ? r.message : String(r)), true);
+  var embedded = !standalone && !app && !!token;
+  var reported = new Set();
+  function errorMessage(error) {
+    try {
+      if (error && error.message) return (error.name ? error.name + ": " : "") + error.message;
+      return String(error) || "未知错误";
+    } catch (_) { return "未知错误"; }
+  }
+  function report(message, error, line, col, componentStack) {
+    if (embedded) {
+      message = message.slice(0, 2000);
+      if (reported.size >= 10 || reported.has(message)) return;
+      reported.add(message);
+      var stack = "";
+      try { if (error && typeof error.stack === "string") stack = error.stack; } catch (_) {}
+      if (typeof componentStack === "string" && componentStack) stack += "\n" + componentStack;
+      stack = stack.slice(0, 4000);
+      window.parent.postMessage({ c2art: token, id: 0, type: "error", message: message, stack: stack, line: line, col: col }, "*");
+    }
+    toast("成品出错：" + message, true);
+  }
+  window.addEventListener("error", function (e) {
+    report(e.message || errorMessage(e.error ?? ""), e.error, e.lineno, e.colno, e.componentStack);
   });
+  window.addEventListener("unhandledrejection", function (e) {
+    report(errorMessage(e.reason), e.reason);
+  });
+
+  // WebKit 会抹掉沙箱里未捕获异常的细节，在回调边界先派发完整事件。
+  var dispatching = false;
+  function dispatchError(error, info) {
+    if (dispatching) return;
+    dispatching = true;
+    try {
+      var init = { message: errorMessage(error), error: error };
+      if (error) {
+        try {
+          var file = error.sourceURL || error.fileName;
+          var line = error.line || error.lineNumber;
+          var col = error.column || error.columnNumber;
+          if (typeof file === "string") init.filename = file;
+          if (Number.isInteger(line) && line > 0) init.lineno = line;
+          if (Number.isInteger(col) && col > 0) init.colno = col;
+        } catch (_) {}
+      }
+      var event = new ErrorEvent("error", init);
+      if (info) event.componentStack = info.componentStack;
+      window.dispatchEvent(event);
+    } finally { dispatching = false; }
+  }
+  if (cfg.react) window.__C2ReactError = dispatchError;
+  if (embedded) {
+    var wrappers = new WeakMap();
+    function wrap(listener) {
+      var fn = typeof listener === "function";
+      if (!fn && (!listener || typeof listener !== "object")) return listener;
+      var wrapped = wrappers.get(listener);
+      if (!wrapped) {
+        wrapped = function () {
+          try {
+            return fn ? Reflect.apply(listener, this, arguments) : listener.handleEvent(arguments[0]);
+          } catch (error) { dispatchError(error); }
+        };
+        wrappers.set(listener, wrapped);
+      }
+      return wrapped;
+    }
+    var proto = EventTarget.prototype;
+    var add = proto.addEventListener, remove = proto.removeEventListener;
+    proto.addEventListener = function (type, listener) {
+      if (arguments.length > 1) arguments[1] = wrap(listener);
+      return add.apply(this, arguments);
+    };
+    proto.removeEventListener = function (type, listener) {
+      if (arguments.length > 1) arguments[1] = wrappers.get(listener) || listener;
+      return remove.apply(this, arguments);
+    };
+    ["setTimeout", "setInterval", "requestAnimationFrame"].forEach(function (name) {
+      var schedule = window[name];
+      window[name] = function (callback) {
+        if (typeof callback === "function") arguments[0] = wrap(callback);
+        return schedule.apply(this, arguments);
+      };
+    });
+  }
 
   if (!standalone && !app) {
     document.addEventListener("click", function (e) {

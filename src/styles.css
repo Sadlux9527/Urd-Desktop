@@ -1885,6 +1885,13 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .art-note { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: var(--r-s); background: var(--surface-2); font-size: var(--fs-s); color: var(--ink-2); }
 .art-note > span { flex: 1; min-width: 0; }
 .art-status { padding: 0 2px; white-space: pre-line; overflow-wrap: anywhere; }
+.art-errors, .art-compare { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+.art-errors > span { min-width: 0; max-height: 7em; overflow: auto; overflow-wrap: anywhere; }
+.art-errors > button, .art-compare > button { flex: none; }
+.art-errors > .p-btn { align-self: flex-start; background: var(--card); color: var(--ink); border-color: var(--border-3); }
+.art-errors > .p-btn:hover:not(:disabled) { background: var(--table-head); color: var(--ink); }
+.art-compare { flex-wrap: wrap; font-size: var(--fs-s); color: var(--ink-2); }
+.art-compare + .p-diff { min-height: 0; overflow: auto; border-radius: var(--r-s); }
 .art-uninstall p { margin: 0 0 8px; }
 .art-uninstall code { font: var(--fs-s)/1.5 var(--font-code); overflow-wrap: anywhere; }
 .code-art { padding: 2px 8px; border-radius: var(--r-row); font-size: var(--fs-s); color: var(--accent-ink); }
