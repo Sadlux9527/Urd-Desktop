@@ -73,7 +73,13 @@ test("switching accounts closes cloud panes and cancels requests from the previo
 test("cancelling a blocked upload immediately lets the next file start", async () => {
   const first = await addUpload("panel", { file: new File(["first"], "first.txt") }, true);
   const second = await addUpload("panel", { file: new File(["second"], "second.txt") }, true);
-  await vi.waitFor(() => expect(got("file_put").map((m) => m.id)).toEqual([first]));
+  try {
+    await vi.waitFor(() => expect(got("file_put").map((m) => m.id)).toEqual([first]));
+  } catch (e) {
+    // 12-18 发版机上等了 1 秒没发出第一块：带出卡在排队（waiting）、读文件算校验（sending、还没发）还是别的
+    const ups = useUploads.getState().list.map((u) => `${u.name}:${u.state}${u.error ? `(${u.error})` : ""}`).join(" ");
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n上传：${ups || "无"}；连接：${state().conn} ${state().status}` });
+  }
   dropUpload(first!);
   try {
     await vi.waitFor(() => expect(got("file_put").map((m) => m.id)).toEqual([first, second]));
