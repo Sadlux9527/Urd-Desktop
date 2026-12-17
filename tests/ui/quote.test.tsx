@@ -144,7 +144,7 @@ test("工具条在选中的字上面，不挡字，靠窗口边也看得全；Es
   expect(e.right).toBeLessThanOrEqual(innerWidth);
   const chatBox = document.querySelector<HTMLElement>(".chat")!;
   chatBox.dispatchEvent(new Event("scroll")); // 字没动，不收
-  await new Promise((ok) => setTimeout(ok, 50));
+  await new Promise(requestAnimationFrame);
   await expect.element(bar).toBeVisible();
   chatBox.style.paddingTop = "40px"; // 字往下走了，和滚动一样
   chatBox.dispatchEvent(new Event("scroll"));
@@ -159,7 +159,9 @@ test("正在输出的回答里选中不出工具条，输出完再选就有", as
   await live("delta", "正在写的第一句话");
   await vi.waitFor(() => expect(document.querySelector(".chat .m.ai.streaming")?.textContent).toContain("第一句"));
   select(document.querySelector(".chat .m.ai.streaming .prose")!, "第一句");
-  await new Promise((ok) => setTimeout(ok, 150));
+  document.dispatchEvent(new Event("selectionchange"));
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
   expect(bar.query()).toBeNull();
 
   await live("text", "正在写的第一句话"); await live("mark", "m2"); await live("status", "idle");
@@ -252,7 +254,7 @@ test("改动页选中几行：带改后的行号；拖着选不会打开评论�
   select(diff, "新二", "新三");
   // 拖着选完松手，浏览器会在行上补一次 click
   diff.querySelector(".p-diff-row.add")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  await new Promise((ok) => setTimeout(ok, 50));
+  await expect.element(btn("引用")).toBeVisible();
   expect(panel.element().querySelector(".p-cmt-box")).toBeNull();
   await userEvent.click(btn("引用"));
   await expect.element(card(/^src\/b ?\.ts:2-3/)).toBeVisible();

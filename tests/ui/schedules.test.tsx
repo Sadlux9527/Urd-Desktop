@@ -26,6 +26,8 @@ test("run now persists and runs the current prompt draft", async () => {
   await expect.poll(() => fake.sent.some((message) => message.t === "chat_send" && message.text === "new prompt")).toBe(true);
   // 新对话建好，发件箱里不留这一条（不然下一条测试建的对话会被认成这条开的）
   await chat({ t: "event", session: "run-0", kind: "created", text: "new prompt" });
+  // created 还会异步写回设置，等写完再让下一条用例换任务。
+  await expect.poll(() => savedTask().run?.session).toBe("run-0");
 });
 
 const event = (session: string, kind: string, text = "") => chat({ t: "event", session, kind, text });
@@ -49,8 +51,9 @@ test("定时任务跑完：卡片上写着结果，能点开那次的对话", as
   await list(conv("run-1", "日报"));
   await event("run-1", "status", "running");
   await event("run-1", "status", "idle");
-  await expect.poll(() => card().element().textContent).toContain("跑完了");
-  expect((fake.prefs.schedules as Schedule[])[0].run).toMatchObject({ session: "run-1", state: "done" });
+  await expect.poll(() => ({ run: savedTask().run, card: card().element().textContent })).toMatchObject({
+    run: { session: "run-1", state: "done" }, card: expect.stringContaining("跑完了"),
+  });
   useC2.getState().open("other");
   await userEvent.click(card().getByRole("button", { name: "打开对话" }));
   await expect.poll(() => useC2.getState().current).toBe("run-1");

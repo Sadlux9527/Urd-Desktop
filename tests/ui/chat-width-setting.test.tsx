@@ -149,11 +149,20 @@ test("旧引擎（不认 field-sizing）：草稿写了几行，切到窄档输�
   await open(1);
   const ta = document.querySelector<HTMLTextAreaElement>(".dock textarea")!;
   await userEvent.fill(ta, "这是一段没发出去的草稿，换宽度以后会多折几行。".repeat(8));
-  await expect.poll(() => ta.scrollHeight - ta.clientHeight).toBeLessThanOrEqual(1);
-  const wide = ta.getBoundingClientRect().height;
+  const size = () => ({
+    width: ta.clientWidth, height: ta.getBoundingClientRect().height, overflow: ta.scrollHeight - ta.clientHeight,
+    column: col().clientWidth, fonts: document.fonts.status, draft: ta.value.length,
+  });
+  await expect.poll(() => size().overflow).toBeLessThanOrEqual(1);
+  const wide = size();
   original.setChatWidth("narrow");
-  await expect.poll(() => ta.getBoundingClientRect().height).toBeGreaterThan(wide);
-  expect(ta.scrollHeight - ta.clientHeight).toBeLessThanOrEqual(1);
+  try {
+    await expect.poll(() => ta.clientWidth).toBeLessThan(wide.width);
+    await expect.poll(() => ta.getBoundingClientRect().height).toBeGreaterThan(wide.height);
+    expect(ta.scrollHeight - ta.clientHeight).toBeLessThanOrEqual(1);
+  } catch (e) {
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n${JSON.stringify({ wide, narrow: size() })}` });
+  }
   await userEvent.fill(ta, "");
 });
 

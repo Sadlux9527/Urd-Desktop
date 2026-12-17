@@ -33,10 +33,16 @@ async function finish(anchor: boolean, paragraphs: number) {
   const before = mark().getBoundingClientRect().top, moves: number[] = [];
   let on = true;
   const watch = (async () => { while (on) { await frame(); moves.push(Math.round(mark().getBoundingClientRect().top - before)); } })();
-  await live("text", answer); await frame(); await frame();
-  await live("mark", "m-2"); await live("stats", JSON.stringify({ ms: 1000, output: 9, context: 9000 })); await live("status", "idle");
-  await new Promise((ok) => setTimeout(ok, 800));
-  on = false; await watch;
+  try {
+    await live("text", answer); await frame(); await frame();
+    await live("mark", "m-2"); await live("stats", JSON.stringify({ ms: 1000, output: 9, context: 9000 })); await live("status", "idle");
+    // 保留原来的观察窗口，慢机器还要采够帧，且确实画完收尾。
+    await new Promise((ok) => setTimeout(ok, 800));
+    await expect.poll(() => moves.length).toBeGreaterThan(10);
+    await expect.poll(() => host.querySelector(".working, .m.ai.streaming")).toBeNull();
+  } finally {
+    on = false; await watch;
+  }
   expect(moves.length).toBeGreaterThan(10);
   return moves;
 }

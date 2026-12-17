@@ -329,7 +329,9 @@ test.each(["export", "digest"])("向上滚动不抢占主动读取，完成后�
     else await expect.poll(() => written).toMatch(/Oldest exported message[\s\S]*Newest exported message/);
     await expect.element(page.getByText("Oldest exported message", { exact: true })).not.toBeInTheDocument();
     await scrollTo(box().clientHeight);
-    await press("Home");
+    // 这里测主动读取结束后能否翻页，第二次 Home 不依赖原生平滑滚动启动。
+    box().dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    await scrollTo(0);
     await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
     await reply(id, full.slice(0, cut), false, cut + 1);
   } finally {

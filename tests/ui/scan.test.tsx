@@ -20,6 +20,7 @@ const SMALL = 1 / 8;
 let conf: (n: number) => number; // 第 n 页识别的把握，0 是一个字都没认出来
 let gate: Promise<void> | null; // 识别卡住，等放行
 let ocrAt: number[] = [];
+const pageTimes: number[] = [];
 let headGate: Promise<void> | null; // 识别某页之前先读 8 字节文件头，卡在这里时这页已经开始、还没画
 let heads = 0; // 开始识别的页数（读文件头的次数）
 let dropAt = 0, firstHead = 0, lastOcr = 0; // 诊断用：放进文件、第一页开始读、最后一次识别返回的时刻
@@ -30,18 +31,20 @@ const colorAt = async (img: { media_type: string; data: string }) => {
   const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height }), g = c.getContext("2d", { willReadFrequently: true })!;
   g.drawImage(bmp, 0, 0);
   const px = [...g.getImageData(bmp.width >> 1, bmp.height >> 1, 1, 1).data].slice(0, 3);
+  bmp.close();
   // 图上方那条标签里有没有字
-  const top = g.getImageData(0, 0, bmp.width, 30).data;
+  const top = g.getImageData(0, 0, c.width, 30).data;
   let dark = 0;
   for (let i = 0; i < top.length; i += 4) if (top[i] < 100) dark++;
   const pageNo = Array.from({ length: 20 }, (_, i) => i + 1).reduce((a, n) => {
     const d = (k: number) => color(k).reduce((s, v, i) => s + Math.abs(v - px[i]), 0);
     return d(n) < d(a) ? n : a;
   }, 1);
-  return { page: pageNo, side: Math.max(bmp.width, bmp.height), labelled: dark > 20 && dark < top.length / 8 };
+  return { page: pageNo, side: Math.max(c.width, c.height), labelled: dark > 20 && dark < top.length / 8 };
 };
 
 beforeEach(async () => {
+  pageTimes.length = 0;
   for (const k of Object.keys(disk)) delete disk[k];
   conf = () => 1; gate = null; ocrAt = []; headGate = null; heads = 0; dropAt = firstHead = lastOcr = 0;
   fake.on.native = async ({ op, args, ...more }: any) => {
@@ -56,6 +59,7 @@ beforeEach(async () => {
       ocrAt.push(n);
       await gate;
       lastOcr = performance.now();
+      pageTimes.push(Math.round(lastOcr - dropAt));
       return { text: conf(n) ? `第${n}页认出来的字` : "", avgConfidence: conf(n), width: 1, height: 1, page: n, ms: 1, lines: [] };
     }
     throw "没有这个操作";
@@ -77,13 +81,13 @@ const drop = async (path: string, pages: Parameters<typeof scanPdf>[0], scale = 
 };
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 /** 等卡片写出「已识别 n 页」。12-12、12-13 发版机上停在 12/14、13/14 过：挂了带出卡在哪一段 */
-const recognized = async (n: number) => {
+const recognized = async (n: number, options?: { timeout: number }) => {
   try {
-    await expect.element(page.getByText(new RegExp(`已识别 ${n} 页`)), { timeout: 15_000 }).toBeVisible();
+    await expect.element(page.getByText(new RegExp(`已识别 ${n} 页`)), options).toBeVisible();
   } catch (e) {
     const ms = (t: number) => (t ? `${Math.round(t - dropAt)}ms` : "没有");
     const status = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "").find((t) => t.includes("扫描件")) ?? "找不到卡片";
-    throw Object.assign(e as Error, { message: `${(e as Error).message}\n放进文件后：第一页开始读 ${ms(firstHead)}，最后一次识别返回 ${ms(lastOcr)}，现在 ${ms(performance.now())}；开始读 ${heads} 页，识别过 ${ocrAt.length} 页；卡片：${status}` });
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n放进文件后：第一页开始读 ${ms(firstHead)}，最后一次识别返回 ${ms(lastOcr)}，现在 ${ms(performance.now())}；开始读 ${heads} 页，识别过 ${ocrAt.length} 页，各页返回(ms) ${pageTimes.join(",")}；卡片：${status}` });
   }
 };
 const send = async () => { await userEvent.click(box); await userEvent.keyboard("{Enter}"); };
@@ -109,7 +113,7 @@ test("三页的扫描件：不用点，自动识别；三页的图都附上，�
 test("12 页的扫描件：只给看不清的第 9 页附图", async () => {
   conf = (n) => (n === 9 ? 0.3 : 1);
   await drop("/u/长.pdf", range(12).map(color), SMALL);
-  await recognized(12);
+  await recognized(12, { timeout: 15_000 });
   await send();
   const m = await sent();
   expect(m.pics.map((p) => p.page)).toEqual([9]);
@@ -119,7 +123,7 @@ test("12 页的扫描件：只给看不清的第 9 页附图", async () => {
 
 test("自动附的图可以取消", async () => {
   await drop("/u/合同.pdf", range(2).map(color), SMALL);
-  await expect.element(page.getByText(/已识别 2 页/)).toBeVisible();
+  await recognized(2);
   await userEvent.click(card("合同"));
   await userEvent.click(page.getByRole("checkbox", { name: /自动附图/ }));
   await userEvent.click(page.getByRole("button", { name: "完成" }));
@@ -132,7 +136,7 @@ test("自动附的图可以取消", async () => {
 test("双面扫描的空白背面不占附图的名额", async () => {
   conf = (n) => (n % 2 ? (n === 7 ? 0.3 : 1) : 0);
   await drop("/u/双面.pdf", range(14).map((n) => (n % 2 ? color(n) : null)), SMALL);
-  await recognized(14);
+  await recognized(14, { timeout: 15_000 });
   await send();
   expect((await sent()).pics.map((p) => p.page)).toEqual([7]);
 }, 30_000);

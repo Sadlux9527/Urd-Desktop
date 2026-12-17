@@ -49,8 +49,8 @@ test("连点允许只发一次回复", async () => {
     expect(replies).toEqual([{ id: nextId, allow: true }]);
   } finally {
     reply.resolve(true);
-    await expect.poll(() => useC2.getState().consents).toEqual([]);
   }
+  await expect.poll(() => useC2.getState().consents).toEqual([]);
 });
 
 test("回复未返回时，切首页再回对话也不会重复发送", async () => {
@@ -59,9 +59,11 @@ test("回复未返回时，切首页再回对话也不会重复发送", async ()
   const chat = summary("权限测试对话");
   await chat.click();
   await request("echo remount");
+  await expect.element(allow).toBeEnabled();
   const reply = holdReply();
   try {
     await allow.click();
+    await expect.poll(() => replies).toEqual([{ id: nextId, allow: true }]);
     const oldButton = allow.element();
     await summary("新对话").click();
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -74,8 +76,8 @@ test("回复未返回时，切首页再回对话也不会重复发送", async ()
     expect(replies).toEqual([{ id: nextId, allow: true }]);
   } finally {
     reply.resolve(true);
-    await expect.poll(() => useC2.getState().consents).toEqual([]);
   }
+  await expect.poll(() => useC2.getState().consents).toEqual([]);
 });
 
 test("倒计时到点不会为正在回复的请求再发一次", async () => {
@@ -95,8 +97,8 @@ test("倒计时到点不会为正在回复的请求再发一次", async () => {
     expect(replies).toEqual([{ id: slowId, allow: true }, { id: nextId, allow: false }]);
   } finally {
     reply.resolve(true);
-    await expect.poll(() => useC2.getState().consents).toEqual([]);
   }
+  await expect.poll(() => useC2.getState().consents).toEqual([]);
 });
 
 test("发送期间不能点击，抛错解锁；返回 false 后同一请求仍不能再答", async () => {

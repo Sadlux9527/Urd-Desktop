@@ -383,11 +383,20 @@ test('定时任务：到点发一次，刷新后不重复', async () => {
   await js(`await app.auto.editSchedules(() => [{ id: "s1", n: "日报", v: "写一份日报", folder: "", at: ${q(at)}, days: "daily", on: true, last: "" }])`);
   // 服务器 C 收到的每一条：挂了能看出是重复发还是没发
   const sends = () => C.got.filter((m) => m.t === 'chat_send').map((m) => `${m.id} ${m.text}`);
-  await until('到点触发', () => sends().length > 0, 50_000);
+  try {
+    await until('到点触发', () => sends().length > 0, 50_000);
+  } catch (e) {
+    const task = corePrefs(home1)?.schedules?.find(s => s.id === 's1');
+    e.message += `；服务器 C 收到 ${sends().length} 条，计划 ${at}，当前 ${new Date().toTimeString()}，上次 ${task?.last}，状态 ${task?.run?.state}，原因 ${task?.run?.note}`;
+    throw e;
+  }
   assert.equal(sends().length, 1, `服务器 C 收到：${sends().join(' / ')}`);
   assert.equal(C.last('chat_send').text, '写一份日报');
   assert.match(corePrefs(home1).schedules[0].last, /^\d{4}-\d\d-\d\d$/);
-  await js('setTimeout(() => location.reload(), 50)'); await delay(1500); await until('刷新回来', () => page); await online();
+  const previous = page;
+  await js('setTimeout(() => location.reload(), 50)');
+  await until('刷新回来', () => page && page !== previous);
+  await online();
   await delay(35_000);
   assert.equal(sends().length, 1, `刷新后重复触发：${sends().join(' / ')}`);
   await js('app.useC2.getState().openSettings("schedules")'); await sees(/新建定时任务/);

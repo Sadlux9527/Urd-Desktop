@@ -27,7 +27,8 @@ const finder = (...paths: string[]) => { copied = paths; return paths.map((p) =>
 let big: Blob; // 一张超过 5 MB 的截图
 beforeAll(async () => {
   // 普通 canvas：Windows 上的 Playwright WebKit 没有 OffscreenCanvas
-  const c = Object.assign(document.createElement("canvas"), { width: 2600, height: 1300 }), g = c.getContext("2d")!, d = g.createImageData(c.width, c.height);
+  // 保留超过 5 MB 和长边超过 2000 两个条件，不让拖入用例为多余的像素做跨桥编码。
+  const c = Object.assign(document.createElement("canvas"), { width: 2600, height: 720 }), g = c.getContext("2d")!, d = g.createImageData(c.width, c.height);
   for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i)));
   for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255;
   g.putImageData(d, 0, 0);
@@ -132,7 +133,9 @@ const sentImage = async () => {
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1), { timeout: 8000 });
   const [img] = got("chat_send")[0].images, raw = native.b64ToBytes(img.data);
   const bmp = await createImageBitmap(new Blob([raw as BlobPart], { type: img.media_type }));
-  return { size: raw.length, side: Math.max(bmp.width, bmp.height) };
+  const side = Math.max(bmp.width, bmp.height);
+  bmp.close();
+  return { size: raw.length, side };
 };
 
 test("粘贴超过 5 MB 的截图：缩小以后附上，注明缩小过", async () => {

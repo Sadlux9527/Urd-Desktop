@@ -38,7 +38,13 @@ afterEach(() => {
 const asked = () => got("shell_run") as unknown as { id: string; command: string }[];
 /** 等到服务器收到第 n 条命令，回它 */
 async function reply(n: number, out: string) {
-  await expect.poll(() => asked().length).toBe(n);
+  try {
+    await expect.poll(() => asked().length).toBe(n);
+  } catch (e) {
+    const { status, current, panelTab, shell } = state();
+    const diagnostic = { status, current, panelTab, shell: shell.length, address: !!address.query(), requested: asked().map(m => m.id) };
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n${JSON.stringify(diagnostic)}` });
+  }
   await chat({ t: "event", session: "", kind: "shell_done", text: JSON.stringify({ id: asked()[n - 1].id, code: 0, out }) });
 }
 async function openCloud(id: string) {

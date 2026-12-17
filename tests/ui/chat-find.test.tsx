@@ -231,11 +231,16 @@ test("分屏里加载并继续找：也一直往前翻到有命中的那一页�
   const more = page.getByRole("button", { name: "加载并继续找" });
   await more.click();
   await expect.poll(() => got("chat_history").at(-1)).toMatchObject({ session: side, before: events[0].id });
-  const asked = got("chat_history").length;
+  const asked = got("chat_history");
   await push("c2ly-status", "offline|session ended; reconnecting");
   await push("c2ly-status", "online");
+  // 重连会刷新两栏的首页。不回包的话，按钮要等历史请求超时才恢复。
+  await expect.poll(() => got("chat_history").slice(asked.length)
+    .filter(m => m.before === null).map(m => m.session).sort()).toEqual([main, side].sort());
+  await history(main, []);
+  await chat({ t: "history", session: side, events: events.slice(2), more: true });
   await expect.element(more).toBeEnabled();
-  expect(got("chat_history").filter((m) => m.before != null).length).toBeLessThanOrEqual(asked);
+  expect(got("chat_history").filter((m) => m.before != null)).toEqual(asked.filter((m) => m.before != null));
 });
 
 test("两栏同一对话：分屏查找自动往前翻时让着正在读的摘要，读完后点按钮接着找", async () => {
