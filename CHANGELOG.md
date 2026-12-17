@@ -4,7 +4,9 @@
 
 ## [未发布]
 
-## [0.7.0] - 2026-12-17
+## [0.7.1] - 2026-12-18
+
+0.7.0 没有发出：发版时测试没过，没出安装包。下面是 0.6.0 以来的全部变化。
 
 ### 新增
 
@@ -254,8 +256,8 @@
 
 第一个公开版本：Tauri v2 跨平台桌面壳，带 PDF、OCR 和 Windows 适配，上下文占用明细，推理强度，工作区选择。
 
-[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.0...HEAD
-[0.7.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...v0.7.0
+[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...v0.7.1
 [0.6.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.4...v0.4.5

@@ -1,6 +1,6 @@
 [package]
 name = "urd-desktop"
-version = "0.7.0"
+version = "0.7.1"
 description = "兼容 C2 Cloud 的第三方桌面客户端"
 license = "Apache-2.0"
 edition = "2021"
