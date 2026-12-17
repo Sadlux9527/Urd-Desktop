@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { mcpIsOn, mcpKey, sameMcp, type McpRuntimeState, type McpServerCfg } from "../../mcp";
-import { McpForm } from "../McpForm";
+import { mcpIsOn, mcpKey, parseRemoteMcp, sameMcp, type McpRuntimeState, type McpServerCfg } from "../../mcp";
+import { McpForm, remoteMcpLogin, remoteMcpScope } from "../McpForm";
 import { useC2 } from "../../store";
 import { Switch, ask } from "../ui";
 import { previewMcpCommand } from "../../preview-bus";
@@ -17,11 +17,14 @@ function McpCard({ s, rt, owned, onEdit, onDelete }: { s: McpServerCfg; rt?: Mcp
   const { toggleMcp, reconnectMcp } = useC2.getState();
   const on = mcpIsOn(s), state = on ? rt?.state : undefined;
   const envN = Object.keys(s.env || {}).length;
+  const remote = s.url ? null : parseRemoteMcp(s.command);
+  const failed = remote && state === "failed";
+  const missingNpx = failed && /\bnpx['"]?(?:: (?:command )?not found| is not recognized| 不是[内內]部或外部命令)|command not found:\s*npx\b|spawn npx ENOENT/i.test(rt?.error || "");
   return (
-    <div className="mcp-card">
+    <div className="mcp-card" data-remote={remote ? true : undefined}>
       <div className="mcp-info">
-        <b>{s.name}</b>
-        <span className="set-d mcp-cmd">{s.url || s.command}{envN ? ` · ${envN} 个环境变量` : ""}</span>
+        <b>{s.name}{remote && <span className="mcp-remote-tag">远程</span>}</b>
+        <span className="set-d mcp-cmd">{s.url || remote?.url || s.command}{envN ? ` · ${envN} 个环境变量` : ""}</span>
         {state === "ready" && rt!.tools.length > 0
           ? (
             <details className="mcp-tools">
@@ -31,12 +34,13 @@ function McpCard({ s, rt, owned, onEdit, onDelete }: { s: McpServerCfg; rt?: Mcp
           )
           : (
             <span className={"mcp-st" + (state === "failed" ? " bad" : state === "ready" ? " ok" : "")}>
-              {!on ? "已停用" : state === "ready" ? "已连接，但没有提供工具" : state === "failed" ? `启动失败，会自动重试：${rt!.error || "没有说明原因"}` : state ? "正在启动…" : "未连接"}
+              {!on ? "已停用" : state === "ready" ? "已连接，但没有提供工具" : missingNpx ? "找不到 npx，请先安装 Node.js 再重连。" : state === "failed" ? `启动失败，会自动重试：${rt!.error || "没有说明原因"}` : state ? "正在启动…" : "未连接"}
             </span>
           )}
+        {remote && <span className="set-d">{remoteMcpScope}{on && state !== "ready" && !missingNpx ? remoteMcpLogin : ""}</span>}
       </div>
       <div className="mcp-acts">
-        {on && <button type="button" className="p-btn" disabled={state === "connecting"} onClick={() => reconnectMcp(s.name)}>重连</button>}
+        {on && <button type="button" className={failed ? "p-btn primary" : "p-btn"} disabled={state === "connecting"} onClick={() => reconnectMcp(s.name)}>重连</button>}
         {!owned && <button type="button" className="p-btn" onClick={onEdit}>编辑</button>}
         {!owned && <button type="button" className="p-btn danger" onClick={onDelete}>删除</button>}
         <Switch on={on} onChange={(v) => toggleMcp(s.name, v)} label={`开关 ${s.name}`} />

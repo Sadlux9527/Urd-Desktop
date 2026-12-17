@@ -1,5 +1,6 @@
 // 内置核心的 MCP 配置加密保存在本机。桥接模式直接使用官方窗口的列表。
 import { invoke } from "@tauri-apps/api/core";
+import { IS_WIN } from "./paths";
 import { ensureScripts } from "./scripts";
 
 /** 官方用 off: true 表示停用（app.js mcpOn）。enabled 是早先新界面写错的字段，读的时候折算成 off。 */
@@ -28,6 +29,41 @@ export function mcpNameProblem(name: string): string {
 
 /** 内核支持的地址：只有本机 */
 export const mcpUrlOk = (url: string) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(?=[:/?#]|$)/.test(url);
+
+type RemoteHeader = { key: string; value: string };
+
+export function buildRemoteMcpCommand(url: string, headers: RemoteHeader[] = [], win = IS_WIN) {
+  // 双引号包住 & 和 ?。请求头不是网址，不能用 %22 改写值；sh 下用反斜杠。
+  // cmd 在双引号里也展开 %VAR%：把 % 放到引号外写成 "%"，变量名带引号就不会被展开。
+  const quote = (s: string) => `"${win
+    ? s.replace(/\\+(?=["%]|$)/g, "$&$&").replace(/"/g, '""').replace(/%/g, '"%"')
+    : s.replace(/[\\$"`]/g, "\\$&")}"`;
+  return `npx -y mcp-remote ${quote(url.replace(/"/g, "%22"))}` +
+    headers.map(({ key, value }) => ` --header ${quote(`${key}: ${value}`)}`).join("");
+}
+
+/** 只还原表单能无损编辑的命令，带额外参数的手写命令仍按原文编辑。 */
+export function parseRemoteMcp(command = "", win = IS_WIN) {
+  const arg = win ? String.raw`"((?:[^"]|"%"|"")*)"` : String.raw`"((?:[^"\\]|\\.)*)"`;
+  const unquote = (s: string) => win
+    ? s.replace(/(?:\\\\)+(?=""|"%"|$)/g, (v) => v.slice(v.length / 2)).replace(/"%"/g, "%").replace(/""/g, '"')
+    : s.replace(/\\([\\$"`])/g, "$1");
+  const start = new RegExp(`^npx -y mcp-remote ${arg}`, "i").exec(command);
+  const url = start && unquote(start[1]);
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const headers: RemoteHeader[] = [];
+  const header = new RegExp(`^ --header ${arg}`);
+  let rest = command.slice(start[0].length);
+  while (rest) {
+    const match = header.exec(rest);
+    const text = match && unquote(match[1]);
+    const at = text?.indexOf(": ") ?? -1;
+    if (!match || at < 1) return null;
+    headers.push({ key: text!.slice(0, at), value: text!.slice(at + 2) });
+    rest = rest.slice(match[0].length);
+  }
+  return { url, headers };
+}
 
 /** 交给内核的列表：开着的，只带它认识的字段 */
 export const mcpForKernel = (list: McpServerCfg[]) =>
