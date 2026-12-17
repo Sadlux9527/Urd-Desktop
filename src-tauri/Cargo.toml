@@ -46,6 +46,7 @@ regex = "1"
 time = { version = "0.3", features = ["formatting"] }
 rfd = { version = "0.18", default-features = false }
 tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-global-shortcut = "=2.4.1"
 url = "2"
 
 [target.'cfg(unix)'.dependencies]

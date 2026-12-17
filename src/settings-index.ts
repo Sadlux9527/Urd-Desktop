@@ -39,6 +39,7 @@ export const SETTINGS_INDEX: SettingIndexItem[] = [
   { title: "默认外部编辑器", aliases: ["编辑器", "VS Code", "Cursor", "Zed", "Windsurf", "IDEA", "editor"], tab: "general", tabLabel: "通用与权限" },
   { title: "终端命令 urd", aliases: ["cli", "命令行", "终端", "PATH", "urd"], tab: "general", tabLabel: "通用与权限", shellOnly: true },
   { title: "关闭窗口后保持运行", aliases: ["关窗口后继续运行", "后台运行", "常驻", "托盘", "keep running"], tab: "general", tabLabel: "通用与权限" },
+  { title: "全局快捷输入条", aliases: ["快速输入", "全局快捷键", "热键", "quick entry"], tab: "general", tabLabel: "通用与权限", shellOnly: true },
   { title: "运行本机任务时阻止休眠", aliases: ["防睡眠", "休眠", "保持唤醒", "keep awake"], tab: "general", tabLabel: "通用与权限", shellOnly: true },
   { title: "后台系统通知", aliases: ["通知", "提醒", "桌面通知", "系统通知", "notification"], tab: "general", tabLabel: "通用与权限" },
   { title: "额度快用完时提醒", aliases: ["额度", "用量", "限额", "quota", "80%", "95%"], tab: "general", tabLabel: "通用与权限" },

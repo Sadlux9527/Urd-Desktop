@@ -70,7 +70,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "tray-open", "打开 Urd", true, None::<&str>)?;
     let inbox = MenuItem::with_id(app, "tray-inbox", "查看待处理", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出 Urd", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&status, &open, &inbox, &quit])?;
+    let quick = MenuItem::with_id(app, "tray-quick", "快速输入", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&status, &open, &quick, &inbox, &quit])?;
     let normal = Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
     let builder = TrayIconBuilder::with_id("urd-tray")
         .menu(&menu)
@@ -78,6 +79,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(!cfg!(windows))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray-open" => crate::show_main(app),
+            "tray-quick" => crate::quick_entry::quick_entry_toggle(app.clone()),
             "tray-inbox" => {
                 crate::show_main(app);
                 let _ = app.emit_to(EventTarget::webview_window("main"), "urd-tray-open-inbox", ());

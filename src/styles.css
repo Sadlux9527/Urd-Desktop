@@ -1604,6 +1604,15 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .set-sel, .set-input { height: var(--h-l); padding: 0 10px; border-radius: var(--r-s); border: var(--hairline) solid var(--border-2); background: var(--card); color: var(--ink); font-size: var(--fs-m); min-width: 150px; }
 .set-textarea { width: 100%; padding: 10px 12px; border-radius: var(--r-pop); border: var(--hairline) solid var(--border-2); background: var(--card); color: var(--ink); font: var(--fs-m)/1.6 var(--font-code); resize: vertical; }
 .set-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.quick-setting .set-row { flex-wrap: wrap; gap: 8px 16px; }
+.quick-setting .set-meta { flex: 1 1 240px; }
+.quick-setting .set-input { width: 165px; text-align: center; cursor: pointer; }
+.quick-setting .set-input:focus { border-color: var(--accent); outline: none; }
+.quick-setting [role="alert"] { color: var(--bad); }
+.quick-entry { flex: none; background: var(--canvas); padding: 16px 20px 12px; }
+.quick-entry textarea { display: block; field-sizing: content; width: 100%; min-height: 1.5em; max-height: 12em; padding: 0; border: 0; outline: none; resize: none; background: transparent; font-size: 18px; line-height: 1.5; }
+.quick-hint { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--ink-3); font-size: var(--fs-s); }
+.quick-hint strong { color: var(--accent-ink); }
 .set-ok { font-size: var(--fs-s); color: var(--ok); }
 /* DSH settings-cards / settings-brand / typeface-cards / settings-zoom */
 .dsh-card { border: var(--hairline) solid var(--border-2); border-radius: var(--r-pop); background: var(--card); transition: border-color var(--dur-feedback), box-shadow var(--dur-feedback), background-color var(--dur-feedback); }

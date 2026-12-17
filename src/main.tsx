@@ -38,7 +38,11 @@ applyTheme(loadTheme(), false, false);
 const root = createRoot(document.getElementById("root")!);
 
 const artifactId = window.parent === window && new URLSearchParams(location.search).get("artifact");
-if (artifactId) {
+if (window.parent === window && new URLSearchParams(location.search).get("quick-entry") === "1") {
+  void import("./components/QuickEntry").then(({ QuickEntry }) => {
+    root.render(<BootErrorBoundary><QuickEntry /></BootErrorBoundary>);
+  });
+} else if (artifactId) {
   void import("./components/StandaloneArtifact").then(({ StandaloneArtifact }) => {
     root.render(<BootErrorBoundary><StandaloneArtifact id={artifactId} /></BootErrorBoundary>);
   });

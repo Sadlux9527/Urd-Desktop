@@ -12,6 +12,7 @@ import { Segments, Switch } from "../ui";
 import { CoreImport } from "../CoreImport";
 import { VscodeExtRow } from "../Cloud";
 import { SettingRow } from "./SettingRow";
+import { QuickEntryRow } from "./QuickEntryRow";
 
 const EDITORS: [string, string][] = [
   ["vscode", "VS Code"], ["cursor", "Cursor"], ["zed", "Zed"], ["windsurf", "Windsurf"], ["idea", "IntelliJ IDEA"], ["system", "默认应用"],
@@ -154,6 +155,7 @@ export function GeneralTab() {
       <SettingRow title="关闭窗口后保持运行" desc="关掉主窗口后不断开连接">
         <Switch on={prefs.keepRunning} onChange={(v) => setLocalPref("keepRunning", v)} label="关闭窗口后保持运行" />
       </SettingRow>
+      {isShell && <QuickEntryRow />}
       {isShell && (
         <SettingRow title="运行本机任务时阻止休眠" desc="本机对话、命令或自检运行时，电脑不会因空闲休眠。屏幕可以熄灭，合盖仍会睡。">
           <Switch on={keepAwake} onChange={setKeepAwake} label="运行本机任务时阻止休眠" />

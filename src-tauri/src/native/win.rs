@@ -26,6 +26,7 @@ fn window_ids() {
     assert_eq!(win_id("main"), Some(0));
     assert_eq!(win_id("pop-3"), Some(3));
     assert_eq!(win_id("artifact-a1"), None);
+    assert_eq!(win_id("quick-entry"), None);
     assert_eq!(win_id("pop-0"), None);
 }
 

@@ -151,6 +151,14 @@ struct Inner {
 pub struct OpenIntents(Mutex<Inner>);
 
 impl OpenIntents {
+    pub fn submit_prompt(&self, text: String, deliver: impl FnOnce(OpenIntent)) {
+        if !text.trim().is_empty() {
+            if let Some(intent) = self.enqueue(OpenIntent { prompt: Some(text), ..Default::default() }) {
+                deliver(intent);
+            }
+        }
+    }
+
     fn enqueue(&self, intent: OpenIntent) -> Option<OpenIntent> {
         let mut inner = self.0.lock().unwrap();
         if inner.ready {
@@ -163,12 +171,12 @@ impl OpenIntents {
 
     pub fn push(&self, app: &AppHandle, intent: OpenIntent) {
         if let Some(intent) = self.enqueue(intent) {
-            let _ = app.emit_to(
-                EventTarget::webview_window("main"),
-                "urd-open-intent",
-                intent,
-            );
+            Self::deliver(app, intent);
         }
+    }
+
+    pub fn deliver(app: &AppHandle, intent: OpenIntent) {
+        let _ = app.emit_to(EventTarget::webview_window("main"), "urd-open-intent", intent);
     }
 
     fn take(&self) -> Vec<OpenIntent> {
@@ -339,6 +347,17 @@ mod tests {
             assert_eq!(missing.prompt.as_deref(), Some("hi"));
             assert!(missing.warning.is_some());
         }
+    }
+
+    #[test]
+    fn quick_entry_only_queues_nonblank_drafts() {
+        let queue = OpenIntents::default();
+        for text in ["", " \n ", "  第一行\n第二行"] {
+            queue.submit_prompt(text.into(), |_| panic!("main not ready"));
+        }
+        assert_eq!(queue.take(), vec![OpenIntent {
+            prompt: Some("  第一行\n第二行".into()), ..Default::default()
+        }]);
     }
 
     #[test]

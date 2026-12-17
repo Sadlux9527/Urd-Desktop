@@ -12,6 +12,7 @@ mod kernel;
 mod native;
 mod notify;
 mod open_intent;
+mod quick_entry;
 #[cfg(unix)]
 mod shell_path;
 mod tray;
@@ -21,6 +22,7 @@ use serde_json::Value;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// 页面调原生操作：native.call(op, args)
 #[tauri::command]
@@ -118,6 +120,11 @@ pub fn run() {
             launch(app, open_intent::parse_launch(&args, cwd.as_ref()).unwrap_or(LaunchAction::ShowMain));
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                quick_entry::quick_entry_toggle(app.clone());
+            }
+        }).build())
         // 只记 Urd 自己写的（都经过 crash::scrub 打码），依赖库的日志不进文件，免得网址里带的凭据落盘
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -147,6 +154,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            if let Err(e) = quick_entry::restore(app.handle()) {
+                log::warn!("快速输入快捷键未启用：{e}");
+            }
             notify::register_click_handler(app.handle())?;
             // 托盘建不起来（个别系统没有托盘区）不影响主窗口
             if let Err(e) = tray::setup(app.handle()) {
@@ -191,6 +201,12 @@ pub fn run() {
             artifact_shortcut::uninstall_artifact_shortcut,
             artifact_shortcut::open_artifact_window,
             tray::set_attention_badge,
+            quick_entry::quick_entry_get_shortcut,
+            quick_entry::quick_entry_set_shortcut,
+            quick_entry::quick_entry_toggle,
+            quick_entry::quick_entry_hide,
+            quick_entry::quick_entry_resize,
+            quick_entry::quick_entry_submit,
             keepawake::keepawake_lease,
             keepawake::keepawake_release,
             cli_install::cli_status,
@@ -286,6 +302,7 @@ pub fn run() {
             c2::commands::ports::port_list,
         ])
         .on_window_event(|w, e| {
+            quick_entry::window_event(w, e);
             c2::window_event(w, e);
             native::on_window_event(w, e);
         })
@@ -313,6 +330,7 @@ pub fn run() {
                 }
             }
             tauri::RunEvent::Exit => {
+                let _ = app.global_shortcut().unregister_all();
                 app.state::<keepawake::KeepAwake>().shutdown();
                 c2ly_core::browser::shutdown();
                 native::shutdown();

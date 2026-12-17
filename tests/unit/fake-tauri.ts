@@ -31,6 +31,7 @@ mockIPC((cmd, a) => {
     return { firstId: start + 1, events: all.slice(start, end), more: start > 0 };
   });
   if (cmd === "core_prefs") { if (args.patch) fake.prefs = { ...fake.prefs, ...args.patch }; return fake.prefs; }
+  if (cmd === "quick_entry_get_shortcut") return { shortcut: null, active: false, error: null };
   if (cmd === "core_snapshot") return { generation: 1, seq: 0, events: [], outbox: [...outbox.values()] };
   if (cmd === "control") { fake.sent.push(args.msg); return null; }
   if (cmd === "core_send_tracked") {
