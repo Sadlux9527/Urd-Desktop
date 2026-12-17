@@ -2,6 +2,7 @@
 //! 页面要的本机能力走 native 命令（src-tauri/src/native）。
 
 mod c2;
+mod cli_install;
 mod crash;
 mod exit_guard;
 mod kernel;
@@ -60,6 +61,8 @@ fn show_main(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut ctx = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    cli_install::mac::handle_launch(&ctx.config().identifier);
     // 开发用：C2DESK_START=tests/smoke/index.html 让主窗口直接打开某个页面（冒烟测试）。
     // 要在建窗口前换：Windows 上窗口刚建好时 url() 还是 about:blank，拼不出地址
     if let (Ok(p), Some(w)) = (
@@ -130,6 +133,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cli_install::cli_status,
+            cli_install::cli_install,
+            cli_install::cli_uninstall,
             native,
             crash::log_error,
             crash::last_crash,

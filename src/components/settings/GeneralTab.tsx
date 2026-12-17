@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useShallow } from "zustand/react/shallow";
 import { isShell } from "../../bridge";
 import { hasDesktop, isMac, keys } from "../../paths";
@@ -18,6 +20,58 @@ const EDITORS: [string, string][] = [
 const DESKTOP_DESC = "本机对话里，Claude 可以看屏幕（也能读出窗口里的按钮和文字，密码框除外）、点鼠标、打字、按快捷键、切换应用和读写剪贴板。每一步都会先问你（可选 10 分钟内都允许）。它不会操作系统密码和权限弹窗、钥匙串、密码管理器、系统设置和 Urd 自己的窗口。";
 const DESKTOP_MAC = "第一次使用时 macOS 会请你在「隐私与安全性」的「辅助功能」和「屏幕与系统录音」里允许 Urd。";
 const DESKTOP_WIN = "以管理员身份运行的程序（如任务管理器）和 Windows 的安全提示，Windows 不让它操作，需要你自己来。";
+
+interface CliStatus {
+  supported: boolean;
+  installed: boolean;
+  stale: boolean;
+  path: string;
+  note: string;
+}
+
+function CliRow() {
+  const [status, setStatus] = useState<CliStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void invoke<CliStatus | null>("cli_status").then(
+      (value) => { if (active) setStatus(value); },
+      () => { if (active) setError("无法读取安装状态"); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  async function change(install: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      setStatus(await invoke<CliStatus | null>(install ? "cli_install" : "cli_uninstall"));
+    } catch (e) {
+      setError(`${install ? "没装上" : "没卸载"}：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = !status?.supported ? "暂不可用" : status.stale ? "需要更新" : status.installed ? "已安装" : "未安装";
+  return (
+    <SettingRow title="终端命令 urd" desc={error || status?.note || "在终端运行 urd .，用当前文件夹开新对话"}>
+      <div className="set-actions">
+        <span className="set-d set-status" role="status" title={status?.path}>{label}</span>
+        {status?.supported && (!status.installed || status.stale) && (
+          <button type="button" className="p-btn" disabled={busy} onClick={() => void change(true)}>
+            {status.stale ? "更新" : "安装"}
+          </button>
+        )}
+        {status?.installed && (
+          <button type="button" className="p-btn" disabled={busy} onClick={() => void change(false)}>卸载</button>
+        )}
+      </div>
+    </SettingRow>
+  );
+}
 
 // ---- 1. 通用与权限 ----
 export function GeneralTab() {
@@ -95,6 +149,7 @@ export function GeneralTab() {
         </select>
       </SettingRow>
       <VscodeExtRow />
+      {isShell && <CliRow />}
       <SettingRow title="关闭窗口后保持运行" desc="关掉主窗口后不断开连接">
         <Switch on={prefs.keepRunning} onChange={(v) => setLocalPref("keepRunning", v)} label="关闭窗口后保持运行" />
       </SettingRow>

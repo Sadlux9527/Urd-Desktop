@@ -51,18 +51,25 @@ pub fn parse_deep_link(raw: &str) -> Option<OpenIntent> {
 }
 
 pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
-    let mut args = args.iter().skip(1);
-    let mut words = Vec::new();
-    while let Some(arg) = args.next() {
+    // 内部参数只认开头那几个：LaunchServices 冷启动时用 --urd-cwd 带回终端的工作目录，
+    // 后面的都是用户写的，原样当文件夹或提示词
+    let mut cwd = cwd;
+    let mut args = args.iter().skip(1).peekable();
+    while let Some(arg) = args.peek() {
         match arg.as_str() {
-            "--urd-cli" => {}
             "--urd-cwd" => {
                 args.next();
+                if let Some(dir) = args.next() {
+                    cwd = Path::new(dir);
+                }
             }
-            s if s.starts_with("-psn_") || s.is_empty() => {}
-            s => words.push(s),
+            s if s == "--urd-cli" || s.starts_with("-psn_") => {
+                args.next();
+            }
+            _ => break,
         }
     }
+    let words: Vec<&str> = args.map(String::as_str).filter(|s| !s.is_empty()).collect();
     let first = words.first()?;
     if words.len() == 1
         && first
@@ -142,6 +149,12 @@ mod tests {
     fn launch_arguments() {
         let temp = tempfile::tempdir().unwrap();
         let cwd = dunce::canonicalize(temp.path()).unwrap();
+        assert_eq!(
+            launch(&["urd", "--urd-cwd", cwd.to_str().unwrap(), "."], cwd.parent().unwrap())
+                .unwrap()
+                .folder.as_deref(),
+            cwd.to_str()
+        );
         let child = cwd.join("子 目录");
         std::fs::create_dir(&child).unwrap();
         for args in [
@@ -166,10 +179,15 @@ mod tests {
         assert_eq!(intent.prompt.as_deref(), Some("看看 README"));
         assert_eq!(
             launch(
-                &["urd", "--urd-cli", "--urd-cwd", "dir", ".", "看看 README"],
-                &cwd
+                &["urd", "--urd-cli", "--urd-cwd", cwd.to_str().unwrap(), ".", "看看 README"],
+                cwd.parent().unwrap()
             ),
             Some(intent)
+        );
+        // 内部参数只在开头认，用户提示词里写到的照原样留着
+        assert_eq!(
+            launch(&["urd", "解释", "--urd-cwd", "用法"], &cwd).unwrap().prompt.as_deref(),
+            Some("解释 --urd-cwd 用法")
         );
     }
 
