@@ -3,10 +3,12 @@
 //   v1/ v2/ …   每版的源码（source.<扩展名>），写入后不再改
 //   data.json   成品自己存的数据（c2.storage），不跟版本走
 //   export/     「在浏览器打开」时生成的单文件页面、表格「附到输入框」的 CSV，随时可删
-// 装成 App（阶段 6）时 meta.app 记下装在哪、装的哪一版；App 自己的数据在 ~/Library/Application Support/C2Artifacts/<id>/
+// meta.app 记下安装位置和版本；Windows 快捷方式共用 data.json，macOS App 另存数据。
 // 全部经原生通道 fs.*；没有原生通道时成品功能不可用。
+import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import * as native from "../native";
+import { IS_WIN } from "../paths";
 
 export type ArtKind = "html" | "svg" | "markdown" | "jsx" | "tsx" | "sheet";
 /** 生成这一版时项目的设计规范（阶段 3）：哪个项目、第几版。页面生成时按这一版注入 CSS 变量。 */
@@ -17,8 +19,9 @@ export interface ArtMeta {
   current: number; versions: ArtVersion[]; created: number; updated: number;
   app?: ArtApp;
 }
-/** 装成的 App：路径、装的哪一版、什么时候装的、bundle id */
-export interface ArtApp { path: string; n: number; at: number; bundleId: string }
+export type ArtApp = { path: string; n: number; at: number } & (
+  { kind?: "mac-app"; bundleId: string } | { kind: "win-lnk"; desktopPath?: string }
+);
 
 export const DATA_MAX = 5 * 1024 * 1024; // data.json 上限
 export const SOURCE_MAX = 2 * 1024 * 1024; // 单版源码上限
@@ -162,10 +165,11 @@ export function rename(id: string, title: string): Promise<ArtMeta> {
 }
 
 /** 记下或清掉装成的 App。 */
-export function setApp(id: string, app: ArtApp | null): Promise<ArtMeta> {
+export function setApp(id: string, value: ArtApp | null | (() => Promise<ArtApp | null>)): Promise<ArtMeta> {
   return withMetaLock(id, async () => {
     const meta = await get(id);
     if (!meta) throw new Error("成品不存在");
+    const app = typeof value === "function" ? await value() : value;
     const next: ArtMeta = { ...meta };
     if (app) next.app = app; else delete next.app;
     await writeJson(rel(id, "meta.json"), next);
@@ -175,6 +179,10 @@ export function setApp(id: string, app: ArtApp | null): Promise<ArtMeta> {
 
 export function removeArtifact(id: string): Promise<void> {
   return withMetaLock(id, async () => {
+    // 快捷方式清不掉（被占用、权限）也照删成品：留下的快捷方式点开会提示成品已删
+    if (IS_WIN && (await get(id))?.app?.kind === "win-lnk") {
+      await invoke("uninstall_artifact_shortcut", { id }).catch(() => {});
+    }
     await native.call("fs.remove", { path: rel(id), recursive: true });
   });
 }

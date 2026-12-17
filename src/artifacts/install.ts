@@ -7,6 +7,7 @@
 //   ~/Library/Application Support/C2Artifacts/<id>/data.json   App 自己的数据，不在 .app 里
 // bundle id 固定 com.c2ly.artifact.<id>：换版本重装是同一个 App（Dock 里固定的图标、窗口位置都还在）。
 // 只做 ad-hoc 签名，自己用；不做公证。
+import { invoke } from "@tauri-apps/api/core";
 import * as native from "../native";
 import { buildPage, newToken } from "./build";
 import * as A from "./store";
@@ -190,7 +191,50 @@ export async function uninstall(meta: A.ArtMeta, withData: boolean): Promise<{ m
   return { meta: await A.setApp(meta.id, null), trashed };
 }
 
+// 对齐 app-host.swift 的圆角、上下渐变和首字。
+function shortcutIcon({ id, title }: A.ArtMeta): number[] {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return [];
+    const rgb = colorOf(id).slice(1).match(/../g)!.map(s => parseInt(s, 16));
+    const blend = (to: number, amount: number) => `rgb(${rgb.map(c => Math.round(c + (to - c) * amount)).join(",")})`;
+    const gradient = ctx.createLinearGradient(0, 25, 0, 231);
+    gradient.addColorStop(0, blend(255, 0.22));
+    gradient.addColorStop(1, blend(0, 0.18));
+    ctx.fillStyle = gradient;
+    ctx.roundRect(25, 25, 206, 206, 206 * 0.225);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.font = "600 107px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const text = title.trim() || "C";
+    const glyph = new Intl.Segmenter().segment(text).containing(0)?.segment ?? Array.from(text)[0];
+    ctx.fillText(glyph.toUpperCase(), 128, 130, 196);
+    return Array.from(native.b64ToBytes(canvas.toDataURL().split(",")[1]));
+  } catch { return []; } // 原生侧回退到 exe 图标
+}
+
+export function installShortcut(meta: A.ArtMeta, desktop: boolean) {
+  return A.setApp(meta.id, async () => {
+    const paths = await invoke<{ path: string; desktopPath?: string }>("install_artifact_shortcut", {
+      id: meta.id, title: meta.title, desktop, png: shortcutIcon(meta),
+    });
+    return { kind: "win-lnk", ...paths, n: meta.current, at: Date.now() };
+  });
+}
+
+export function uninstallShortcut(id: string) {
+  return A.setApp(id, async () => {
+    await invoke("uninstall_artifact_shortcut", { id });
+    return null;
+  });
+}
+
 export async function openApp(meta: A.ArtMeta): Promise<void> {
+  if (meta.app?.kind === "win-lnk") return invoke("open_artifact_window", { id: meta.id });
   if (!meta.app?.path) throw new Error("还没装成 App");
   if (!(await native.stat(meta.app.path)).exists) throw new Error("App 不在原来的位置了（" + meta.app.path + "），重新装一次");
   try { await native.call("ws.open", { path: meta.app.path }); }

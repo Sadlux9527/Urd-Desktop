@@ -98,6 +98,17 @@ export function ArtifactsTab() {
   const loads = useRef(0);
 
   const meta = list.find((m) => m.id === openId) ?? null;
+  const shortcut = IS_WIN && meta?.app?.kind === "win-lnk" ? meta.app : null;
+  const [missing, setMissing] = useState("");
+  useEffect(() => {
+    if (!pickOpen || !shortcut) { setMissing(""); return; }
+    let live = true;
+    Promise.all([native.stat(shortcut.path), shortcut.desktopPath ? native.stat(shortcut.desktopPath) : null])
+      .then(([menu, desktop]) => {
+        if (live) setMissing(!menu.exists ? "开始菜单" : desktop && !desktop.exists ? "桌面" : "");
+      }).catch(e => { if (live) setStatus(errText(e)); });
+    return () => { live = false; };
+  }, [pickOpen, shortcut]);
 
   useEffect(() => {
     A.available().then((v) => { setOk(v); if (v && !A.useArtifacts.getState().loaded) A.useArtifacts.getState().refresh(); });
@@ -186,7 +197,8 @@ export function ArtifactsTab() {
 
   const remove = async () => {
     if (!meta) return;
-    const yes = await ask({ title: `删除「${meta.title}」？`, body: `${meta.versions.length} 个版本和它存的数据都会删掉，不能恢复。` + (meta.app ? `装成的 App（${meta.app.path}）和 App 的数据不动，要删先「卸载 App」。` : ""), ok: "删除", danger: true });
+    const note = shortcut ? "快捷方式也会一并移除。" : !IS_WIN && meta.app ? `装成的 App（${meta.app.path}）和 App 的数据不动，要删先「卸载 App」。` : "";
+    const yes = await ask({ title: `删除「${meta.title}」？`, body: `${meta.versions.length} 个版本和它存的数据都会删掉，不能恢复。` + note, ok: "删除", danger: true });
     if (!yes) return;
     try { await A.removeArtifact(meta.id); A.useArtifacts.getState().drop(meta.id); setStatus(""); }
     catch (e) { setStatus("没删掉：" + errText(e)); }
@@ -235,6 +247,17 @@ export function ArtifactsTab() {
     if (!meta || appBusy) return;
     setAppBusy(true);
     try {
+      if (IS_WIN) {
+        let desktop = !shortcut || !!shortcut.desktopPath;
+        const body = <div>
+          <p>在开始菜单的「Urd 成品」里创建快捷方式。打开时使用当前版本，数据与这里共用。</p>
+          <label><input type="checkbox" defaultChecked={desktop} onChange={e => { desktop = e.target.checked; }} />同时放一个到桌面</label>
+        </div>;
+        if (!await ask({ title: `把「${meta.title}」装成应用？`, body, ok: "安装" })) return;
+        A.useArtifacts.getState().put(await I.installShortcut(meta, desktop));
+        setStatus(`已装到开始菜单的「Urd 成品」${desktop ? "和桌面" : ""}`);
+        return;
+      }
       const v = meta.versions.find((x) => x.n === meta.current)!;
       const r = await I.install(meta, { design: await designOf(v), step: setStatus });
       A.useArtifacts.getState().put(r.meta);
@@ -255,6 +278,12 @@ export function ArtifactsTab() {
   const uninstallApp = async () => {
     if (!meta?.app) return;
     try {
+      if (shortcut) {
+        if (!await ask({ title: `卸载「${meta.title}」？`, body: "移除应用快捷方式和图标，保留成品和它存的数据。", ok: "卸载", danger: true })) return;
+        A.useArtifacts.getState().put(await I.uninstallShortcut(meta.id));
+        setStatus("已卸载，成品和数据都还在");
+        return;
+      }
       const info = await I.describe(meta);
       const body = (
         <div className="art-uninstall">
@@ -319,7 +348,7 @@ export function ArtifactsTab() {
             <button type="button" className="p-btn" onClick={sheetToDraft} title="把表格现在的样子存成 CSV，以 @路径 放进输入框">附到输入框</button>
           </>
         )}
-        {meta.app && (
+        {shortcut ? <button type="button" className="p-btn" onClick={openApp} title="打开成品窗口">打开</button> : !IS_WIN && meta.app && (
           <button type="button" className="p-btn" onClick={openApp} title={`打开装好的 App（v${meta.app.n}）：${meta.app.path}`}>App</button>
         )}
         <button type="button" className="p-btn" onClick={() => setRev((r) => r + 1)} title="重新载入" aria-label="重新载入"><RefreshIcon size={13} /></button>
@@ -334,16 +363,28 @@ export function ArtifactsTab() {
           {sorted.rest.map(row)}
           <div className="pop-sep" />
           <PopItem onClick={() => { setPickOpen(false); rename(); }}>改名…</PopItem>
-          {/* 装成 App 用 swiftc 编一个 .app，只有 macOS 有 */}
-          {!IS_WIN && (
+          {IS_WIN ? <>
+            {(!shortcut || missing) && <PopItem disabled={appBusy} onClick={() => { setPickOpen(false); installApp(); }}
+              desc={missing ? `${missing}的快捷方式不在了` : "在开始菜单创建快捷方式，可同时放到桌面"}>
+              {shortcut ? "重新装成应用" : "装成应用"}
+            </PopItem>}
+            {shortcut && <>
+              <PopItem onClick={() => { setPickOpen(false); openApp(); }}>打开成品窗口</PopItem>
+              <PopItem disabled={missing === "开始菜单"} onClick={() => {
+                setPickOpen(false);
+                native.call("ws.reveal", { path: shortcut.path }).catch(e => setStatus(errText(e)));
+              }}>在资源管理器里显示</PopItem>
+              <PopItem disabled={appBusy} onClick={() => { setPickOpen(false); uninstallApp(); }}>卸载</PopItem>
+            </>}
+          </> : <>
             <PopItem onClick={() => { setPickOpen(false); installApp(); }}
               desc={meta.app ? `现在装的是 v${meta.app.n} · ${when(meta.app.at)}` : "装到 ~/Applications/C2 成品，可以放进 Dock"}>
               {appBusy ? "正在装…" : meta.app ? `重新装成 App（v${meta.current}）` : `装成 App（v${meta.current}）`}
             </PopItem>
-          )}
-          {meta.app && <PopItem onClick={() => { setPickOpen(false); openApp(); }}>打开 App</PopItem>}
-          {meta.app && <PopItem onClick={() => { setPickOpen(false); uninstallApp(); }}>卸载 App…</PopItem>}
-          <PopItem danger onClick={() => { setPickOpen(false); remove(); }}>删除这个成品…</PopItem>
+            {meta.app && <PopItem onClick={() => { setPickOpen(false); openApp(); }}>打开 App</PopItem>}
+            {meta.app && <PopItem onClick={() => { setPickOpen(false); uninstallApp(); }}>卸载 App…</PopItem>}
+          </>}
+          <PopItem danger disabled={IS_WIN && appBusy} onClick={() => { setPickOpen(false); remove(); }}>删除这个成品…</PopItem>
         </div>
       </Popover>
       <Popover open={verOpen} onClose={() => setVerOpen(false)} anchor={verBtn} side="below-left" label="版本" className="art-pop">

@@ -63,7 +63,7 @@ pub enum LaunchAction {
     Artifact(String),
 }
 
-fn artifact(id: &str) -> Option<LaunchAction> {
+pub(crate) fn artifact(id: &str) -> Option<LaunchAction> {
     (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
         .then(|| LaunchAction::Artifact(id.into()))
 }

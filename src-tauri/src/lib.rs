@@ -1,6 +1,7 @@
 //! Urd Desktop 使用内置核心连接服务器，可从官方客户端导入账号和设置。
 //! 页面要的本机能力走 native 命令（src-tauri/src/native）。
 
+mod artifact_shortcut;
 mod artifact_win;
 mod c2;
 mod cli_install;
@@ -186,6 +187,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            artifact_shortcut::install_artifact_shortcut,
+            artifact_shortcut::uninstall_artifact_shortcut,
+            artifact_shortcut::open_artifact_window,
             tray::set_attention_badge,
             keepawake::keepawake_lease,
             keepawake::keepawake_release,
