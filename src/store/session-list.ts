@@ -21,7 +21,7 @@ const SEARCH_REPLY_MS = 10_000;
 
 export function createSessionList(set: SetC2, get: GetC2, subscribe: StoreApi<C2State>["subscribe"], { loadHistory, mark, queueNote }: SessionHooks) {
   const backJobs = new Map<string, Promise<boolean>>();
-  const recentWaiting = new Set<string>();
+  const recentWaiting = new Map<string, string>();
   let searchTimer = 0;
   let replyTimer = 0;
   let sessionsFromServer = false;
@@ -86,21 +86,22 @@ export function createSessionList(set: SetC2, get: GetC2, subscribe: StoreApi<C2
     for (const id of ids) { recentWaiting.delete(id); takeSummary(id); dropPage(id, get().prefs.active); }
     if (handoff && ids.has(handoff)) dropHandoff();
     set((st) => ({
+      sessions: st.sessions.map(c => ids.has(c.id) && c.waiting ? { ...c, waiting: undefined } : c),
       awaitingSessions: Object.fromEntries(Object.entries(st.awaitingSessions).filter(([id]) => !ids.has(id))),
       unreadSessions: Object.fromEntries(Object.entries(st.unreadSessions).filter(([id]) => !ids.has(id))),
       handoff: handoff && ids.has(handoff) ? null : st.handoff,
     }));
   }
 
-  function liveWaiting(id: string, waiting: boolean): Partial<C2State> {
-    if (waiting) recentWaiting.add(id);
+  function liveWaiting(id: string, waiting: string | false, sessions = get().sessions): Partial<C2State> {
+    if (waiting) recentWaiting.set(id, waiting);
     else recentWaiting.delete(id);
     const was = get().awaitingSessions;
-    if (!!was[id] === waiting) return {};
+    if (!!was[id] === !!waiting && sessions.find(c => c.id === id)?.waiting === (waiting || undefined)) return {};
     const awaitingSessions = { ...was };
     if (waiting) awaitingSessions[id] = true;
     else delete awaitingSessions[id];
-    return { awaitingSessions };
+    return { awaitingSessions, sessions: sessions.map(c => c.id === id ? { ...c, waiting: waiting || undefined } : c) };
   }
 
   function receiveList(list: Session[]) {
@@ -114,10 +115,13 @@ export function createSessionList(set: SetC2, get: GetC2, subscribe: StoreApi<C2
     const archived = list.filter((c) => c.archived).map((c) => c.id);
     const version = accountVersion;
     let awaitingSessions = s.awaitingSessions;
-    for (const c of list) {
+    if (recentWaiting.size) list = list.slice();
+    for (const [index, c] of list.entries()) {
       // 列表可能比刚到的问题更早生成，先让实时事件赢一次。
-      const recent = recentWaiting.delete(c.id);
-      const marked = !!awaitingSessions[c.id], waiting = !!c.waiting || (recent && marked);
+      const recent = recentWaiting.get(c.id);
+      recentWaiting.delete(c.id);
+      const marked = !!awaitingSessions[c.id], waiting = !c.archived && (!!c.waiting || (!!recent && marked));
+      if (recent && marked && !c.archived && c.waiting !== recent) list[index] = { ...c, waiting: recent };
       if (waiting === marked) continue;
       if (awaitingSessions === s.awaitingSessions) awaitingSessions = { ...awaitingSessions };
       if (waiting) awaitingSessions[c.id] = true;

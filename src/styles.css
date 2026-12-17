@@ -1704,6 +1704,21 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .top-more.is-open svg { rotate: 180deg; }
 .top-view-btn.is-open { background: var(--hover); color: var(--ink); }
 .top-utils { display: flex; align-items: center; gap: 6px; flex: none; transition: opacity var(--dur-feedback); }
+.inbox-btn { position: relative; }
+.inbox-btn > span { position: absolute; right: -4px; top: -3px; min-width: 16px; padding: 0 4px; border-radius: 99px;
+  background: var(--primary-bg); color: var(--on-primary); font: 600 11px/16px var(--font-ui); }
+.pop.inbox-pop { width: 420px; max-width: calc(100vw - 24px); max-height: calc(100vh - 64px); }
+.inbox-pop section { overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; padding: 3px; }
+.inbox-heading { display: flex; align-items: center; justify-content: space-between; padding: 8px; color: var(--ink-2); font-weight: 600; }
+.inbox-row { padding: 8px; border-radius: var(--r-row); }
+.inbox-row + .inbox-row { border-top: 1px solid var(--border-1); }
+.inbox-link { display: block; width: 100%; text-align: left; white-space: normal; height: auto; padding: 6px 8px; background: transparent; }
+.inbox-link:hover { background: var(--hover); }
+.inbox-link span { color: var(--accent); margin-right: 6px; }
+.inbox-detail { white-space: pre-wrap; max-height: 120px; overflow: auto; color: var(--ink-2); }
+.inbox-actions, .inbox-pop .ask .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.inbox-actions { margin-top: 6px; }
+.inbox-pop .qhead { flex-wrap: wrap; }
 
 /* 顶栏「对话 / 轨迹」：照 DSH view-tabs.css，文字标签 + 2px 强调色下划线 */
 .view-tabs { position: relative; display: flex; align-items: center; gap: 6px; margin-inline-end: 4px; anchor-scope: --view-tab-on; }

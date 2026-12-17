@@ -112,7 +112,7 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   const sc = useSelfCheck();
   const scOn = !!folder && !!sc.enabled[folder];
   const scBusy = !!folder && !!sc.running[folder];
-  const scReport = folder ? sc.reports[folder] : undefined;
+  const scReport = folder && sc.reports[folder]?.account === account ? sc.reports[folder] : undefined;
   const [checks, setChecks] = useState<CheckDef[]>([]);
   const [scOpen, setScOpen] = useState(false);
   const [launch, setLaunch] = useState<LaunchInfo>({ configs: [], error: "" });

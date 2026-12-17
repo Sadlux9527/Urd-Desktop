@@ -20,6 +20,8 @@ import { ownsCore } from "./core/conn";
 import { watchMainExit } from "./exit-guard";
 import { watchKeepAwake } from "./keepawake";
 import { watchOpenIntents } from "./open-intent";
+import { jumpToNextBlocking, toggleInbox } from "./inbox";
+import { isPopout } from "./popout-link";
 import { DialogHost, hasOpenPopovers, subscribePopovers } from "./components/ui";
 import { AgentLoginDialog } from "./components/AgentLogin";
 import type { FindRequest } from "./chat-find";
@@ -166,6 +168,17 @@ export default function App() {
       if (!ev.metaKey && inTerminal(ev.target)) return;
       const meta = ev.metaKey || ev.ctrlKey;
       const k = ev.key.toLowerCase();
+      if (!isPopout && meta && !ev.altKey) {
+        const toggle = !ev.shiftKey && k === "i";
+        const jump = ev.shiftKey && (ev.code === "Period" || k === "." || k === ">");
+        if (toggle || jump) {
+          if (document.querySelector("dialog[open], .dlg-host")) return;
+          ev.preventDefault();
+          if (toggle) toggleInbox();
+          else jumpToNextBlocking();
+          return;
+        }
+      }
 
       // Ctrl+O 切换对话 / 轨迹视图（macOS 独立 Ctrl 键）
       if (ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && k === "o") {

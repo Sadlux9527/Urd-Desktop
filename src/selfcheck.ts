@@ -32,6 +32,7 @@ export interface CheckStepResult {
 }
 
 export interface SelfCheckReport {
+  account: string;
   id: string;
   folder: string;
   session: string | null;
@@ -74,6 +75,10 @@ function emit(save = false) {
 }
 
 export const selfCheckSnapshot = () => st;
+export function clearSelfCheckReportForTest(folder: string) {
+  delete st.reports[folder];
+  emit();
+}
 export function subscribeSelfCheck(fn: () => void) {
   subs.add(fn);
   return () => { subs.delete(fn); };
@@ -291,23 +296,24 @@ export function formatFailurePrompt(r: SelfCheckReport): string {
 }
 
 let seq = 0;
-const rerunQueued = new Map<string, Array<{ session: string | null; postToChat: boolean }>>();
+const rerunQueued = new Map<string, Array<{ account: string; session: string | null; postToChat: boolean }>>();
 
 /** 立即跑一次项目的自检，锁在 loadChecks 之前同步占用；报告按 targetSession 投递绝不串会话。 */
 export async function runSelfCheck(
   folder: string,
-  opts: { session?: string | null; postToChat?: boolean; defs?: CheckDef[] } = {},
+  opts: { account?: string; session?: string | null; postToChat?: boolean; defs?: CheckDef[] } = {},
 ): Promise<SelfCheckReport | null> {
   if (!folder) return null;
+  const account = opts.account ?? useC2.getState().prefs.active;
   const targetSession = opts.session !== undefined ? opts.session : (useC2.getState().current ?? null);
   const postToChat = opts.postToChat !== false;
 
   if (st.running[folder]) {
     let q = rerunQueued.get(folder);
     if (!q) rerunQueued.set(folder, (q = []));
-    const idx = q.findIndex((x) => x.session === targetSession);
-    if (idx >= 0) q[idx] = { session: targetSession, postToChat: q[idx].postToChat || postToChat };
-    else q.push({ session: targetSession, postToChat });
+    const idx = q.findIndex((x) => x.account === account && x.session === targetSession);
+    if (idx >= 0) q[idx].postToChat ||= postToChat;
+    else q.push({ account, session: targetSession, postToChat });
     return null;
   }
   // 同步占锁（在任何 await 之前），防止并发调用同时穿过检查
@@ -324,6 +330,7 @@ export async function runSelfCheck(
         steps.push(await execStep(def, folder));
       }
       report = {
+        account,
         id: `sc${Date.now().toString(36)}${++seq}`,
         folder,
         session: targetSession,
@@ -342,11 +349,11 @@ export async function runSelfCheck(
     const next = q?.shift();
     if (q && !q.length) rerunQueued.delete(folder);
     if (next) {
-      queueMicrotask(() => { void runSelfCheck(folder, { session: next.session, postToChat: next.postToChat }); });
+      queueMicrotask(() => { void runSelfCheck(folder, next); });
     }
   }
 
-  if (report && postToChat) {
+  if (report && postToChat && account === useC2.getState().prefs.active) {
     useC2.getState().localNoteFor(targetSession, formatReportForChat(report), report.ok ? undefined : "err");
   }
   return report;
@@ -384,7 +391,8 @@ function clearEntryTimer(e: WatchEntry) {
   e.scheduledForMs = 0;
 }
 
-function scheduleEntry(folder: string, session: string | null, e: WatchEntry, latest: number, silenceMs: number) {
+function scheduleEntry(folder: string, session: string | null, e: WatchEntry, latest: number, silenceMs: number,
+  account = useC2.getState().prefs.active) {
   // 关键：若已经在计时，只有出现比已排期更新的改动才重置计时器；无关刷新或撤销导致时间戳回退都不重置
   if (e.timer && latest <= e.scheduledForMs) return;
   clearEntryTimer(e);
@@ -400,12 +408,12 @@ function scheduleEntry(folder: string, session: string | null, e: WatchEntry, la
     const nowLatest = latestChangeMs(folder, session);
     if (nowLatest <= e.baselineMs) return;
     if (nowLatest > targetMs) {
-      scheduleEntry(folder, session, e, nowLatest, silenceMs);
+      scheduleEntry(folder, session, e, nowLatest, silenceMs, account);
       return;
     }
     e.baselineMs = nowLatest;
     e.armed = false;
-    void runSelfCheck(folder, { session, postToChat: true });
+    void runSelfCheck(folder, { account, session, postToChat: true });
   }, silenceMs);
 }
 

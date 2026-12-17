@@ -63,14 +63,17 @@ function watch(u: Waiting) {
   setTimeout(() => { const x = find(u.id); if (x && !x.accepted && !x.held) transport.invoke("probe_link").catch(() => {}); }, 3000 + extra(u));
 }
 
-function onSent(u: Waiting) {
-  const scope = sendScope(u.account, whereOf(u));
+export function dismissReturnNote(scope: string) {
   const { returnNotes } = useOutbox.getState();
   if (returnNotes[scope]) {
     const notes = { ...returnNotes };
     delete notes[scope];
     useOutbox.setState({ returnNotes: notes });
   }
+}
+
+function onSent(u: Waiting) {
+  dismissReturnNote(sendScope(u.account, whereOf(u)));
   watch(u);
 }
 

@@ -12,7 +12,7 @@ export interface OpenIntent {
   warning?: string | null;
 }
 
-export async function applyOpenIntent({ folder, prompt, warning }: OpenIntent) {
+export function closeChatOverlays() {
   const s = useC2.getState();
   s.closeSettings();
   s.closeSearch();
@@ -20,6 +20,11 @@ export async function applyOpenIntent({ folder, prompt, warning }: OpenIntent) {
   s.setBtwOpen(false);
   s.setCrossOpen(null);
   useProject.getState().closePage();
+}
+
+export async function applyOpenIntent({ folder, prompt, warning }: OpenIntent) {
+  closeChatOverlays();
+  const s = useC2.getState();
   s.newChat();
   if (folder) {
     const dir = IS_WIN ? folder.replace(/\//g, "\\") : folder;

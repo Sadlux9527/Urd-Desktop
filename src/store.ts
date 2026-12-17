@@ -635,7 +635,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     const nextRunning = v.text === "running";
     const patch: Partial<C2State> = { sessions: s.sessions.map((c) => (c.id === v.session ? { ...c, running: nextRunning } : c)) };
     if (!nextRunning && v.session) {
-      Object.assign(patch, sessionList.liveWaiting(v.session, false));
+      Object.assign(patch, sessionList.liveWaiting(v.session, false, patch.sessions));
       if (was && v.session !== s.current && v.session !== s.splitSession) {
         patch.unreadSessions = { ...s.unreadSessions, [v.session]: true };
       }
@@ -662,16 +662,16 @@ export const useC2 = create<C2State>((set, get, api) => {
   /** 提问、计划、权限把对话标成等你处理并发通知；开始出字就解除 */
   const noteWaiting = (v: LiveEvent, s: C2State) => {
     const { kind } = v;
+    if (v.session && (kind === "question" || kind === "approve" || (kind === "plan" && v.text !== "off"))) {
+      set(sessionList.liveWaiting(v.session, kind));
+    }
     if (kind === "question") {
-      if (v.session) set(sessionList.liveWaiting(v.session, true));
       reportAttention("question", `${whoOf(v.session)} 向你提出了一个问题`, noticeTitle(v.session, "等你回答"));
     }
     if (kind === "plan" && v.text !== "off") {
-      if (v.session) set(sessionList.liveWaiting(v.session, true));
       reportAttention("plan", `${whoOf(v.session)} 提交了执行计划，等你审批`, noticeTitle(v.session, "计划待审批"));
     }
     if (kind === "approve") {
-      if (v.session) set(sessionList.liveWaiting(v.session, true));
       reportAttention("permission", `${whoOf(v.session)} 想执行一个操作，等你允许`, noticeTitle(v.session, "需要你批准"));
     }
     if (kind === "tool_call" && v.session) noteToolCall(v.session, String(v.text ?? ""));

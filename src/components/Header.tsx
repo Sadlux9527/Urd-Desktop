@@ -13,6 +13,8 @@ import { PopItem, Popover, ask, menuKeys, tell } from "./ui";
 import { MoveItem, ShareItem, askRemove } from "./Cloud";
 import { listTitle } from "../title";
 import { isHandedTask } from "../cloud/subtasks";
+import { InboxButton } from "./Inbox";
+import { isPopout } from "../popout-link";
 import { agentFixedTip, agentName, agentsOn, isOtherAgent, useAgents } from "../cloud/agents";
 
 const VIEW_TABS: { value: ViewMode; label: string; title: string }[] = [
@@ -303,6 +305,7 @@ export function Header({
       <span className="grow" />
 
       <div className="top-utils" role="toolbar" aria-label="视图">
+        {!isPopout && <InboxButton />}
         {s.current && <ViewTabs value={ui.viewMode} onChange={setViewMode} />}
         <button
           ref={viewBtn}

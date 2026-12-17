@@ -2,6 +2,7 @@
 // 图标只是装饰，名字写在按钮的 aria-label 或文字上。缺哪个就在这里加一行，别处不直接画 <svg>。
 // 例外：Brand.tsx 的标识、天鹅、上下文圆环，和顶栏两个收起按钮（里面那条线自己会动）。
 import {
+  Inbox,
   AppWindow, Archive, ArchiveRestore, ArrowUp, AtSign, CodeXml, FolderSearch, Bookmark, Bot, Box, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, Circle, ClipboardList, Clock,
   Cloud, Copy, CornerDownLeft, CreditCard, Ellipsis, ExternalLink, Eye, EyeOff, File, FileArchive, FileCode, FileImage, FilePen, FileSpreadsheet, FileText, FileDiff, Files, Folder, FolderOpen, FolderPlus, FolderTree, GitFork, Globe, History, Info,
   Keyboard, Laptop, List, Loader, MessageCircle, MessageCirclePlus, MessageSquare, Monitor, NotebookText, Palette, PencilLine, Plug, Plus, RefreshCw, RotateCcw,
@@ -15,6 +16,7 @@ const icon = (Glyph: LucideIcon, base = 16, name = ""): Icon => ({ size = base, 
   <Glyph size={size} strokeWidth={1.25} absoluteStrokeWidth className={(name + " " + className).trim()} aria-hidden="true" />;
 
 export const AgentIcon = icon(Bot);
+export const InboxIcon = icon(Inbox);
 export const AppWindowIcon = icon(AppWindow);
 export const ArchiveIcon = icon(Archive);
 export const ArrowUpIcon = icon(ArrowUp);
