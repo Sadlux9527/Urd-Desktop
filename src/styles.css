@@ -1719,6 +1719,7 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .inbox-actions, .inbox-pop .ask .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .inbox-actions { margin-top: 6px; }
 .inbox-pop .qhead { flex-wrap: wrap; }
+.inbox-pop .qrow .hint { display: none; }
 
 /* 顶栏「对话 / 轨迹」：照 DSH view-tabs.css，文字标签 + 2px 强调色下划线 */
 .view-tabs { position: relative; display: flex; align-items: center; gap: 6px; margin-inline-end: 4px; anchor-scope: --view-tab-on; }

@@ -3,21 +3,31 @@ import { useShallow } from "zustand/react/shallow";
 import { splitMessage } from "../attach/format";
 import { dismissReturnNote, useOutbox } from "../cloud/send";
 import { deriveInboxItems, inboxSource, openInboxChat, toggleInbox, useInbox, type Blocking } from "../inbox";
+import { useInboxCards } from "../inbox-cards";
 import * as native from "../native";
 import { keys } from "../paths";
 import { formatFailurePrompt, useSelfCheck } from "../selfcheck";
 import { useC2 } from "../store";
 import { displayTitle } from "../title";
+import { CardView } from "./Cards";
 import { Ask } from "./Consent";
 import { InboxIcon } from "./icons";
 import { Popover } from "./ui";
+
+function WaitingCard({ session }: { session: string }) {
+  const card = useInboxCards(s => s.pendingCards[session]);
+  return card ? <CardView key={card.id} item={card} /> : null;
+}
 
 function BlockingRow({ item }: { item: Blocking }) {
   const open = () => openInboxChat(item.session, item.key);
   if (item.kind === "consent") return <Ask c={item.consent} />;
   if (item.kind === "waiting") {
     const type = item.chat.waiting === "plan" ? "计划" : item.chat.waiting === "approve" ? "审批" : "提问";
-    return <button type="button" className="inbox-link" onClick={open}><span>{type}</span> {displayTitle(item.chat.title)}</button>;
+    return <>
+      <button type="button" className="inbox-link" onClick={open}><span>{type}</span> {displayTitle(item.chat.title)}</button>
+      <WaitingCard session={item.chat.id} />
+    </>;
   }
   if (item.kind === "check") {
     const { report } = item;
@@ -51,7 +61,9 @@ export function InboxButton() {
   const anchor = useRef<HTMLButtonElement>(null), target = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const source = useC2(useShallow(inboxSource)), outbox = useOutbox(), { reports } = useSelfCheck();
-  const { open, dismissed, focus, focusSeq } = useInbox();
+  const { open, dismissed, focus, focusSeq } = useInbox(useShallow(s => ({
+    open: s.open, dismissed: s.dismissed, focus: s.focus, focusSeq: s.focusSeq,
+  })));
   const { blocking, unread } = useMemo(() => deriveInboxItems(source, outbox, reports, dismissed), [source, outbox, reports, dismissed]);
   useEffect(() => {
     if (!open) return;

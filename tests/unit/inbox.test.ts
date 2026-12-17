@@ -1,6 +1,6 @@
 import "./fake-tauri";
 import { expect, test } from "vitest";
-import { deriveInboxItems } from "../../src/inbox";
+import { deriveInboxItems, retainPendingCards } from "../../src/inbox";
 import { sendScope, type Waiting } from "../../src/cloud/send";
 
 const sessions = ["current", "split", "task", "older", "newer", "ask", "plan", "held", "returned", "check"]
@@ -16,6 +16,14 @@ const held = (account: string): Waiting => ({ account, id: account, from: "main"
 const outbox = { list: [held("a"), held("b"), { ...held("a"), held: false }],
   returnNotes: { [sendScope("a", "returned")]: ["一", "二"], [sendScope("b", null)]: ["三"] } };
 const report = { account: "a", id: "r", folder: "/repo", session: "check", at: 1, ok: false, ms: 1, steps: [], engineNote: "" };
+
+test("只保留仍在等待的卡片，清空等待时不留下旧账号的内容", () => {
+  const ask = { k: "card", id: 1, session: "ask", kind: "question", data: { id: "q" } } as const;
+  const cards = { ask, plan: { ...ask, session: "plan", kind: "plan" as const } };
+  expect(retainPendingCards(cards, { ask: true }, null, null)).toEqual({ ask });
+  expect(retainPendingCards(cards, state.awaitingSessions, "ask", "plan")).toEqual({});
+  expect(retainPendingCards(cards, {}, null, null)).toEqual({});
+});
 
 test("已归档的等待和未读对话都不出现", () => {
   const archived = sessions.map(c => ({ ...c, archived: true }));

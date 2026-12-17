@@ -12,6 +12,8 @@ import { quotaAlerts } from "./cloud/resets";
 import { splitMessage } from "./attach/format";
 import { bootMark, clearOlderHistory, olderForHead, olderForPage, peekHistoryHead, readPage, readSessionsCache, rebaseOlder, rememberOlder, samePage, savePage, type HistoryPage } from "./history-cache";
 import { clearReadingPositions } from "./chat-scroll";
+import { inboxCardId, noteInboxCard, retainPendingCards, useInboxCards } from "./inbox-cards";
+import { json } from "./cloud/steps";
 import { localEventsPage } from "./cloud/convs";
 import type { CloudRecord } from "./cloud/panel";
 import { setUploadNote, useUploads } from "./cloud/upload";
@@ -664,6 +666,11 @@ export const useC2 = create<C2State>((set, get, api) => {
     const { kind } = v;
     if (v.session && (kind === "question" || kind === "approve" || (kind === "plan" && v.text !== "off"))) {
       set(sessionList.liveWaiting(v.session, kind));
+      if (v.session !== s.current && v.session !== s.splitSession) noteInboxCard(v.session, kind, v.text);
+    }
+    if (kind === "answer" && v.session) {
+      const id = json(v.text).id;
+      if (id != null && inboxCardId(v.session) === String(id)) set(sessionList.liveWaiting(v.session, false));
     }
     if (kind === "question") {
       reportAttention("question", `${whoOf(v.session)} 向你提出了一个问题`, noticeTitle(v.session, "等你回答"));
@@ -1039,7 +1046,10 @@ export const useC2 = create<C2State>((set, get, api) => {
       if (id && (split ? s.splitHistoryError : s.historyError)) loadHistory(id);
     },
     async answer(session, qid, answer) {
+      const account = get().prefs.active;
       await control({ t: "chat_answer", session, id: qid, answer });
+      const id = inboxCardId(session);
+      if (account !== get().prefs.active || (id != null && id !== qid)) return;
       set(sessionList.liveWaiting(session, false));
     },
     consentReply(id, allow, remember, minutes) {
@@ -1256,5 +1266,18 @@ export const useC2 = create<C2State>((set, get, api) => {
 
 // 未读的蓝点重启后还在
 useC2.subscribe((s, was) => { if (s.unreadSessions !== was.unreadSessions) save({ unread: s.unreadSessions }); });
+
+// 作答、恢复输出、删除对话和切账号都解除等待；主区或分屏打开后由时间线接管。
+useC2.subscribe((s, was) => {
+  // 断线期间可能换了问题，重连后的等待类型不能证明仍是同一张卡。
+  if ((was.conn === "ready" && s.conn !== "ready") || (was.status === "online" && s.status !== "online")) {
+    useInboxCards.setState(useInboxCards.getInitialState());
+    return;
+  }
+  if (s.awaitingSessions === was.awaitingSessions && s.current === was.current && s.splitSession === was.splitSession) return;
+  const cards = useInboxCards.getState().pendingCards;
+  const pendingCards = retainPendingCards(cards, s.awaitingSessions, s.current, s.splitSession);
+  if (pendingCards !== cards) useInboxCards.setState({ pendingCards });
+});
 
 setUploadNote((name, error) => useC2.getState().localNote(`${name}：${error}`, "err"));

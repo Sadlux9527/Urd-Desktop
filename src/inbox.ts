@@ -7,6 +7,8 @@ import { useC2 } from "./store";
 import type { C2State, Consent, Session } from "./store/types";
 import { displayTitle } from "./title";
 
+export { retainPendingCards } from "./inbox-cards";
+
 type Source = Pick<C2State, "sessions" | "current" | "splitSession" | "consents" | "awaitingSessions" | "unreadSessions"> & { account: string };
 export function inboxSource(s: C2State): Source {
   const { sessions, current, splitSession, consents, awaitingSessions, unreadSessions } = s;
@@ -51,7 +53,10 @@ export function deriveInboxItems(s: Source, outbox: ReturnType<typeof useOutbox.
   return { blocking, unread };
 }
 
-export const useInbox = create(() => ({ open: false, dismissed: new Set<string>(), focus: "", focusSeq: 0, last: "" }));
+export const useInbox = create(() => ({
+  open: false, dismissed: new Set<string>(), focus: "", focusSeq: 0, last: "",
+}));
+
 export function toggleInbox() {
   if (!useInbox.getState().open) closeChatOverlays();
   useInbox.setState(s => ({ open: !s.open, focus: "" }));

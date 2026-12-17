@@ -1,4 +1,4 @@
-import { chat, conv, fake, hide, history, list, push, show } from "./mount";
+import { chat, conv, fake, got, hide, history, list, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import App from "../../src/App";
@@ -8,7 +8,7 @@ import { rememberReturnNote, sendScope, useOutbox } from "../../src/cloud/send";
 import { clearSelfCheckReportForTest, runSelfCheck } from "../../src/selfcheck";
 import { useDrafts } from "../../src/drafts";
 import { useInbox } from "../../src/inbox";
-import { seal, user } from "../unit/events";
+import { answer, ev, question, seal, user } from "../unit/events";
 
 const st = useC2.getState;
 const toggle = page.getByRole("button", { name: "需要我", exact: true });
@@ -123,6 +123,70 @@ test.each([undefined, "question"])("实时审批先于旧列表（waiting=%s）�
   await expect.element(button("审批 运行检查")).toBeVisible();
   await chat({ t: "event", kind: "text", session: "approval", text: "继续" });
   await expect.element(inbox).toHaveTextContent("没有待处理的事项或未读对话");
+});
+
+const background = conv("back", "后台任务", { running: true });
+async function showCard(event = question("q1")) {
+  await list(background);
+  await show(<App />);
+  await chat({ t: "event", session: "back", ...event });
+  await toggle.click();
+}
+
+test.each([
+  { event: question("q1"), action: "提交", id: "q1", reply: { answers: { "选哪个 q1": "乙" } } },
+  { event: ev("plan", { id: "p1", plan: "先核对" }), action: "批准并执行", id: "p1", reply: { approve: true } },
+  { event: ev("approve", { id: "a1", command: "pwd" }), action: "拒绝", id: "a1", reply: { approve: false } },
+])("后台卡片直接$action，不打开对话", async ({ event, action, id, reply }) => {
+  await showCard(event);
+  await expect.element(button(action)).toBeVisible();
+  if (event.kind === "question") await inbox.getByRole("radio", { name: "乙" }).click();
+  await button(action).click();
+  await expect.poll(() => got("chat_answer")).toMatchObject([{ session: "back", id, answer: reply }]);
+  await expect.element(inbox).toHaveTextContent("没有待处理的事项或未读对话");
+  expect(got("chat_history")).toHaveLength(0);
+});
+
+test.each([ev("delta", "继续"), ev("text", "继续"), ev("tool_call", "Read({})"), ev("status", "idle"), answer("q1")])(
+  "后台收到 $kind 后不再显示旧问题，即使列表再次标记等待", async event => {
+    await showCard();
+    await expect.element(button("提交")).toBeVisible();
+    await chat({ t: "event", session: "back", ...event });
+    await expect.element(inbox).not.toHaveTextContent("需要你处理");
+    await list({ ...background, waiting: "question" });
+    await expect.element(button("提问 后台任务")).toBeVisible();
+    expect(button("提交").query()).toBeNull();
+  });
+
+test("重连后列表仍在等待时只保留跳转，不再提交断线前的问题", async () => {
+  await showCard();
+  await expect.element(button("提交")).toBeVisible();
+  await push("c2ly-status", "connecting");
+  await push("c2ly-status", "online");
+  await list({ ...background, waiting: "question" });
+  await expect.element(button("提问 后台任务")).toBeVisible();
+  await expect.element(button("提交")).not.toBeInTheDocument();
+  expect(got("chat_history")).toHaveLength(0);
+});
+
+test("切账号后同 ID 对话只有跳转，没有旧问题", async () => {
+  await showCard();
+  await expect.element(button("提交")).toBeVisible();
+  await st().switchAccount("c2");
+  await list({ ...background, title: "新账号", waiting: "question" });
+  await expect.element(button("提问 新账号")).toBeVisible();
+  expect(button("提交").query()).toBeNull();
+});
+
+test("打开后台对话后，只有对话页能提交", async () => {
+  await showCard();
+  await expect.element(button("提交")).toBeVisible();
+  await button("提问 后台任务").click();
+  await history("back", seal([user("开始"), question("q1")]));
+  await expect.element(page.getByRole("button", { name: "提交", exact: true })).toBeVisible();
+  await toggle.click();
+  await expect.element(button("提问 后台任务")).toBeVisible();
+  expect(button("提交").query()).toBeNull();
 });
 
 test("全部标为已读后重开收件箱仍为空", async () => {
