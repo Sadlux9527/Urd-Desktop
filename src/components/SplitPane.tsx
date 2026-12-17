@@ -239,7 +239,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
             if (it.k === "card") return <CardView key={it.id} item={it} />;
             if (it.k === "file") return <FileCard key={it.id} item={it} />;
             if (it.k === "resume") return <ResumeNote key={it.id} item={it} />;
-            if (it.k === "guest") return <GuestCard key={it.id} item={it} />;
+            if (it.k === "guest") return <GuestCard key={it.id} item={it} session={s.id} />;
             return <NoteRow key={it.id} item={it} session={s.id} />;
           })}
           <LocalNote id={s.id} />

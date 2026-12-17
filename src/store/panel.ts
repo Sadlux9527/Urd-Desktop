@@ -164,13 +164,15 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
         });
       }
     },
-    async openInEditor(rel, line = null) {
-      const root = folderOf(get());
+    async openInEditor(rel, line = null, target) {
+      const root = target?.root ?? folderOf(get());
       if (!root || !rel) return;
       try {
         await invoke("open_in_editor", { editor: get().prefs.editor || "vscode", root, rel, line });
       } catch (e: any) {
-        get().localNote(`用编辑器打开失败：${e?.message || String(e)}`, "err");
+        const message = `用编辑器打开失败：${e?.message || String(e)}`;
+        if (target) get().localNoteFor(target.session, message, "err");
+        else get().localNote(message, "err");
       }
     },
     async revealInFinder(rel) {

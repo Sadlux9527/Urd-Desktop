@@ -5,7 +5,6 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { useShallow } from "zustand/react/shallow";
 import { convCloud, folderOf, MOVE_TO_MODEL, overtimeMargin, useC2 } from "../store";
 import { useUiPrefs } from "../ui-prefs";
-import { parseReviewFindings } from "../devflow";
 import type { Item } from "../timeline";
 import { codeWrap } from "../markdown";
 import { Steps } from "./Steps";
@@ -24,6 +23,7 @@ import { SentAttachments } from "./Attach";
 import { TurnDeliveryCard } from "./TurnDeliveryCard";
 import { turnKeyAt, type TurnSpan } from "../turn-files";
 import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
+import { ReviewFindingsCard } from "./ReviewFindingsCard";
 import { SelectionBar } from "./SelectionBar";
 import { answerPick, quoteToComposer, type Picked } from "../quote";
 import { captureReading, keepRow, pinBlock, readingPositions, restoreReading, type ReadingRow } from "../chat-scroll";
@@ -300,45 +300,11 @@ const AiMsg = memo(function AiMsg({
   const usageLabel = ts && (ts.tokens || ts.ms)
     ? [ts.tokens ? `${fmtTok(ts.tokens)} tok` : "", ts.ms ? fmtSec(ts.ms) : "", ts.costUsd >= 0.005 ? `$${ts.costUsd.toFixed(2)}` : ""].filter(Boolean).join(" · ")
     : "";
-  const findings = useMemo(() => (item.streaming ? [] : parseReviewFindings(item.text)), [item.streaming, item.text]);
 
   return (
     <div className={"m ai" + useArrive() + (item.streaming ? " streaming" : "")} data-item={item.id}>
       <AnswerBody text={item.text} streaming={item.streaming} prose={prose} reveal={revealOn} />
-      {findings.length > 0 && (
-        <div className="review-card" role="region" aria-label="代码审查结果卡片">
-          <div className="review-head">
-            <span>代码审查条目 · {findings.length} 处</span>
-            <span className="p-muted">点击路径在右侧面板定位到对应行</span>
-          </div>
-          <div className="review-list">
-            {findings.map((f, i) => (
-              <div key={i} className="review-row">
-                <span className={"review-sev " + f.severity}>{f.severityLabel}</span>
-                <div className="review-copy">
-                  <button
-                    type="button"
-                    className="review-loc"
-                    title="在右侧文件面板打开并定位到该行"
-                    onClick={() => useC2.getState().openPanelFile(f.file, f.line)}
-                  >
-                    {f.file}:{f.line}
-                  </button>
-                  <span className="review-msg">{f.message}</span>
-                </div>
-                <button
-                  type="button"
-                  className="p-btn"
-                  title="把这条修复指令填入输入框"
-                  onClick={() => useC2.getState().insertDraft(`请修复 \`${f.file}:${f.line}\` 的问题：${f.message}\n`)}
-                >
-                  修复
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {!item.streaming && <ReviewFindingsCard text={item.text} session={session} />}
       {!item.streaming && (
         <div className="acts-row">
           {span && session && <TurnDeliveryCard session={session} span={span} />}
@@ -455,7 +421,7 @@ const RowWrap = memo(function RowWrap({
       case "note": return <NoteRow item={item} session={session} />;
       case "file": return <FileCard item={item} />;
       case "resume": return <ResumeNote item={item} />;
-      case "guest": return <GuestCard item={item} />;
+      case "guest": return <GuestCard item={item} session={session} />;
     }
   })();
 

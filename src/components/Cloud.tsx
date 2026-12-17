@@ -17,6 +17,7 @@ import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
 import { serverText } from "../cloud/settings";
 import { AnswerBody } from "./AnswerBody";
+import { ReviewFindingsCard } from "./ReviewFindingsCard";
 
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -87,7 +88,7 @@ export function ResumeNote({ item }: { item: Extract<Item, { k: "resume" }> }) {
 }
 
 /** 在对话里 @ 点名的其他助手：正在答时一行「ChatGPT 正在回答…」，答完换成它的回答，都能打开它自己那个对话看过程（照官方 0.1.63） */
-export const GuestCard = memo(function GuestCard({ item }: { item: Extract<Item, { k: "guest" }> }) {
+export const GuestCard = memo(function GuestCard({ item, session }: { item: Extract<Item, { k: "guest" }>; session: string | null }) {
   const [copied, setCopied] = useState(false);
   const name = agentName(item.agent);
   return (
@@ -97,6 +98,7 @@ export const GuestCard = memo(function GuestCard({ item }: { item: Extract<Item,
         {item.state === "running" && <span className="guest-working" role="status">正在回答…</span>}
       </div>
       {item.state === "done" && <AnswerBody text={item.text} streaming={false} />}
+      {item.state === "done" && <ReviewFindingsCard text={item.text} session={session} />}
       {item.state === "failed" && <div className="note err">{name} 没能回答：{serverText(item.error) || "原因不明"}</div>}
       {(item.state === "done" || (item.child && item.state !== "failed")) && (
         <div className="acts-row guest-acts">

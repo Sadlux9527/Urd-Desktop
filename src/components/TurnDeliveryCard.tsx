@@ -1,17 +1,22 @@
 // 回答末尾的交付卡。文件和自检属于这一轮，预览和 PR 是项目的当前状态。
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { ActivityRecord } from "../activity";
 import { splitMessage } from "../attach/format";
+import { agentName, agentsOn, canPick, pickReply, signIn, useAgents } from "../cloud/agents";
 import { usePrInfo } from "../devflow";
 import { useDevServers } from "../devserver";
+import { draftBucketOf, useDrafts } from "../drafts";
 import { openPreview } from "../preview";
-import { formatFailurePrompt, isSelfCheckEnabled, reportForTurn, selfCheckSnapshot, subscribeSelfCheck, type SelfCheckReport } from "../selfcheck";
+import { buildReviewDraft, reviewDiffs } from "../review-draft";
+import { formatFailurePrompt, formatReportForChat, isSelfCheckEnabled, reportForTurn, selfCheckSnapshot, subscribeSelfCheck, type SelfCheckReport } from "../selfcheck";
 import { convCloud, folderOf, useC2 } from "../store";
+import type { C2State } from "../store/types";
 import { KIND, editsIn, filesFromEdits, latestTurnOf, markDoubt, ranOthers, type ShownFile, type TurnFound, type TurnSpan } from "../turn-files";
 import { DOUBT, Delta } from "./Delta";
 import { RunCheck } from "./RunCheck";
 import { Caret } from "./icons";
-import { ask } from "./ui";
+import { ask, menuKeys, PopItem, Popover } from "./ui";
 
 /** 一次最多列这么多，剩下的去改动页看 */
 const LIST_MAX = 100;
@@ -139,6 +144,7 @@ function DeliverySummary({ account, session, span, found, report }: Props & { ac
           {nextAt === undefined && <ProjectStatus folder={folder} />}
           <div className="delivery-row">
             {!!files.length && <button type="button" className="p-btn" onClick={() => showChanges(files[0])}>看改动</button>}
+            {!!files.length && <ReviewButton {...{ session, span, found, report }} />}
             {report && !report.ok && <button type="button" className="p-btn" onClick={() => useC2.getState().insertDraft(formatFailurePrompt(report))}>修复失败项</button>}
             {!!files.length && nextAt === undefined && <Withdraw session={session} span={span} found={found} />}
           </div>
@@ -146,6 +152,62 @@ function DeliverySummary({ account, session, span, found, report }: Props & { ac
       )}
     </>
   );
+}
+
+// cloudOn 在桌面壳里始终为真；复核需要账号本身支持 C2 Cloud。
+const cloudAccount = (s: C2State) => !!(s.usage?.cloud ?? s.accountInfo?.cloud);
+
+function ReviewButton({ session, span, found, report }: Props & { found: Found; report: SelfCheckReport | null }) {
+  const cloud = useC2(cloudAccount);
+  const conv = useC2(s => s.sessions.find(c => c.id === session));
+  const state = useAgents(s => s.state);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!cloud || !conv || conv.running || !agentsOn(state)) return null;
+  const own = conv.agent || "claude";
+  const others = [{ id: "claude", signed_in: true }, ...(state?.agents ?? [])].filter(a => a.id !== own);
+  const ready = others.filter(a => a.signed_in);
+  const review = async (id: string) => {
+    setOpen(false);
+    if (!canPick(id)) { signIn(id); return; }
+    const name = agentName(id), source = useC2.getState();
+    const bucket = draftBucketOf(`${source.prefs.active}::${session}`);
+    const original = bucket(useDrafts.getState()).text;
+    const here = () => {
+      const now = useC2.getState();
+      return now.current === session && now.prefs.active === source.prefs.active && folderOf(now) === found.folder
+        && !now.sessions.find(c => c.id === session)?.running && cloudAccount(now) && agentsOn() && canPick(id);
+    };
+    setBusy(true);
+    try {
+      if (original && !await ask({ title: "替换输入框里的草稿？", body: `现有文字会被给 ${name} 的复核草稿替换。`, ok: "替换" })) return;
+      if (!here()) return;
+      const diffs = await reviewDiffs({ ...found, session }, source.activities);
+      if (!here()) return;
+      if (original !== bucket(useDrafts.getState()).text) {
+        source.localNote("输入框内容已变化，没替换草稿。请重新点复核。");
+        return;
+      }
+      const draft = buildReviewDraft({ ask: span.user.text, files: found.files, diffs, report: report && formatReportForChat(report) });
+      if (useC2.getState().rewind) source.cancelRewind();
+      pickReply(session, id, own);
+      source.insertDraft(draft, { replace: true, note: `已生成给 ${name} 的复核草稿，可以先改再发` });
+    } finally { setBusy(false); }
+  };
+  if (ready.length === 1) return <button type="button" className="p-btn" disabled={busy} onClick={() => review(ready[0].id)}>请 {agentName(ready[0].id)} 复核</button>;
+  return <>
+    <button type="button" className="p-btn" ref={anchor} disabled={busy} aria-haspopup="menu" aria-expanded={open} onClick={e => {
+      setOpen(!open);
+      if (!open && e.detail === 0) requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+    }}>请其他助手复核</button>
+    {createPortal(<Popover anchor={anchor} open={open} onClose={() => setOpen(false)} side="above-left" label="请其他助手复核">
+      <div ref={menu} role="menu" className="pop-body" onKeyDown={menuKeys}>
+        {others.map(a => <PopItem key={a.id} onClick={() => review(a.id)}>{a.signed_in ? "" : "登录 "}{agentName(a.id)}</PopItem>)}
+      </div>
+    </Popover>, document.body)}
+  </>;
 }
 
 function ProjectStatus({ folder }: { folder: string }) {

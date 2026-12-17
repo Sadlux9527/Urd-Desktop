@@ -49,7 +49,7 @@ export interface TurnView extends TurnFound { session: string; folder: string; t
 
 export const KIND = { M: "修改", A: "新建", D: "删除", R: "改名" } as const;
 
-const relOf = (a: ActivityRecord, folder: string) => {
+export const relOf = (a: ActivityRecord, folder: string) => {
   const p = (a.path ?? "").replace(/^\.\//, "");
   return p.startsWith(`${folder}/`) ? p.slice(folder.length + 1) : p;
 };

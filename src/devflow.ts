@@ -129,15 +129,20 @@ export function parseReviewFindings(markdown: string): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
   const lines = markdown.split("\n");
   // 匹配列表行：可选 [严重|警告|建议|提示|高|中|低]，接着 `path:line` 或 path:line，再接 — / - / : 和问题描述
-  const rx = /^\s*(?:[-*+]|\d+\.)\s+(?:\[([^\]]+)\]\s*)?`?([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8}):(\d+)`?\s*(?:—|–|--|:|-)\s*(.+)$/;
+  const rx = /^\s*(?:[-*+]|\d+\.)\s+(?:\[([^\]]+)\]\s*)?(\*\*)?(`)?((?:[A-Za-z]:[\\/])?[^`:\n]+):(\d+)\3\2\s*(?:—|–|--|:|-)\s*(.+)$/;
   for (const raw of lines) {
     const m = raw.match(rx);
     if (!m) continue;
     const rawSev = (m[1] || "").trim();
-    const file = m[2].trim();
-    const line = Number(m[3]);
-    const message = m[4].trim();
-    if (!file || !Number.isFinite(line) || !message) continue;
+    const file = m[4].trim();
+    const line = Number(m[5]);
+    const message = m[6].trim();
+    if (m[1] && !/^(严重|警告|建议|提示|高|中|低|bug|error|critical|high|warning|medium|info|nit|low)$/i.test(rawSev)) continue;
+    // 反引号允许目录带空格，但命令、地址和版本号仍不是文件名。
+    if (file.includes("://") || /\s--/.test(file) || (!m[3] && /\s/.test(file))) continue;
+    if (/^[a-z][\w.-]*\s/i.test(file) || /^[\w.-]+\.(com|org|net|io|cn|dev|app|local|localhost|co|ai|me|xyz|cloud)$/i.test(file)) continue;
+    if (!/\.\p{L}[\p{L}\p{N}]*$/u.test(file) && !/(^|[\\/])(Makefile|Dockerfile|Jenkinsfile|Gemfile|Rakefile|LICENSE|README)$/i.test(file)) continue;
+    if (!Number.isSafeInteger(line) || line < 1 || !message) continue;
     let severity: ReviewFinding["severity"] = "medium";
     let severityLabel = rawSev || "建议";
     if (/严重|高|bug|error|critical|high/i.test(rawSev)) { severity = "high"; severityLabel = rawSev || "严重"; }

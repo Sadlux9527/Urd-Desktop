@@ -208,9 +208,9 @@ export interface C2State {
   changesSince(session: string, atMs: number): ActivityRecord[];
   restoreSince(session: string, atMs: number): Promise<boolean>;
   runPanelShell(command: string): Promise<void>;
-  openInEditor(rel: string, line?: number | null): Promise<void>;
+  openInEditor(rel: string, line?: number | null, target?: { root: string; session: string }): Promise<void>;
   /** rel 为空就是项目文件夹自己 */ revealInFinder(rel: string): Promise<void>;
-  insertDraft(text: string, opts?: { replace?: boolean; select?: [number, number] }): void;
+  insertDraft(text: string, opts?: { replace?: boolean; select?: [number, number]; note?: string }): void;
   /** 只在新界面里显示的一行提示（不发给 Claude）。 */
   localNote(text: string, tone?: "err" | "warn"): void;
   /** 按指定会话投递本地提示：若用户已切走则暂存，回到该会话再显示，绝不串会话。 */

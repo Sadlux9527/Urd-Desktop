@@ -1277,7 +1277,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       if (sid && sid === get().handoff) { dropHandoff(); set({ handoff: null }); get().localNoteFor(sid, "已停下，没有开新对话。"); }
       if (sid) control({ t: "chat_stop", session: sid }).catch(() => {});
     },
-    insertDraft(text, opts) { set({ draftInsert: { text, seq: ++draftSeq, replace: opts?.replace, select: opts?.select } }); },
+    insertDraft(text, opts) { set({ draftInsert: { text, seq: ++draftSeq, ...opts } }); },
     localNote(text, tone) {
       if (tl && tl.session === get().current) { flushStream(); tl.note(text, tone); sync(); } else set({ error: text });
     },
