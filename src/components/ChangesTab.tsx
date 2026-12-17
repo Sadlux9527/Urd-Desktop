@@ -1,10 +1,13 @@
 // 右侧面板的「改动」页：整个对话改过的文件，或者只看某一轮。点一行写审查意见，攒着一起发。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { changedLine, diffOf, type ActivityRecord } from "../activity";
+import { isPopout } from "../popout-link";
 import { turnFileText } from "../rewind/turn";
+import { isSelfCheckEnabled, setSelfCheckEnabled, useSelfCheck } from "../selfcheck";
 import { useC2 } from "../store";
 import { KIND, editsIn, type ShownFile, type TurnView } from "../turn-files";
 import { ReviewCommentBar, ReviewControls, ReviewDiff, ReviewRecords } from "./ReviewDiff";
+import { RunCheck } from "./RunCheck";
 import { DOUBT, Delta } from "./Delta";
 import { EDITOR_NAME } from "./FileView";
 import { Caret, ChevronLeftIcon } from "./icons";
@@ -38,9 +41,27 @@ const EditorBtn = ({ path, line }: { path: string; line: number }) => {
 };
 
 export function ChangesTab({ items, root }: { items: ActivityRecord[]; root: string }) {
+  if (!root) return <div className="p-empty">当前对话没有关联项目文件夹。</div>;
+  return <>
+    {!isPopout && <CheckToolbar key={root} folder={root} />}
+    <Changes items={items} />
+  </>;
+}
+
+function CheckToolbar({ folder }: { folder: string }) {
+  useSelfCheck();
+  return <div className="p-toolbar p-review-tools">
+    <label className="pv-sc-toggle">
+      <input type="checkbox" checked={isSelfCheckEnabled(folder)} onChange={e => setSelfCheckEnabled(folder, e.target.checked)} />
+      改后自检
+    </label>
+    <RunCheck folder={folder} />
+  </div>;
+}
+
+function Changes({ items }: { items: ActivityRecord[] }) {
   const turn = useC2((s) => s.panelTurn);
   const { setPanelTab } = useC2.getState();
-  if (!root) return <div className="p-empty">当前对话没有关联项目文件夹。</div>;
   if (turn) return <TurnChangesView key={`${turn.session}\n${turn.startMs}`} turn={turn} items={items} />;
   if (!items.length) return (
     <div className="p-empty">

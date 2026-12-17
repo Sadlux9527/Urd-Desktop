@@ -104,13 +104,17 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
         return false;
       }
     },
-    async undoAllChanges(ids) {
+    async undoAllChanges(ids, session) {
       let ok = 0, failed = 0;
       for (const id of ids) {
         if (await get().undoChange(id, true)) ok++;
         else { failed++; break; }
       }
-      if (failed) get().localNote(`已撤销 ${ok} 处改动，遇到冲突停下。`, "err");
+      if (failed) {
+        const text = `已撤销 ${ok} 处改动，遇到冲突停下。`;
+        if (session) get().localNoteFor(session, text, "err");
+        else get().localNote(text, "err");
+      }
       return { ok, failed };
     },
     changesSince(session, atMs) {

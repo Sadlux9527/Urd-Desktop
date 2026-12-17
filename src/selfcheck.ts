@@ -360,7 +360,7 @@ export function formatFailurePrompt(r: SelfCheckReport): string {
 }
 
 let seq = 0;
-type RunOptions = { postToChat?: boolean; defs?: CheckDef[] };
+type RunOptions = { postToChat?: boolean; defs?: CheckDef[]; onMissing?: () => void };
 const rerunQueued = new Map<string, Array<CheckTarget & RunOptions>>();
 
 function isSessionDeleted(account: string, session: string | null): boolean {
@@ -405,7 +405,8 @@ export async function runSelfCheck(
   let report: SelfCheckReport | null = null;
   try {
     const defs = opts.defs ?? (await loadChecks(folder));
-    if (defs.length) {
+    if (!defs.length) opts.onMissing?.();
+    else {
       const t0 = performance.now();
       const steps: CheckStepResult[] = [];
       for (const def of defs) {

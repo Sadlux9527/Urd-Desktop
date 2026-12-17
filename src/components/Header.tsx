@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { isEmbedded, transport } from "../bridge";
-import { fetchPrInfo, type PrInfo } from "../devflow";
+import { fetchPrInfo, usePrInfo } from "../devflow";
 import { baseName, keys } from "../paths";
 import { useC2 } from "../store";
 import { useUiPrefs, type ViewMode } from "../ui-prefs";
@@ -45,7 +45,7 @@ function ViewTabs({ value, onChange }: { value: ViewMode; onChange: (v: ViewMode
 }
 
 function PrBadge({ folder }: { folder: string }) {
-  const [pr, setPr] = useState<PrInfo | null>(null);
+  const pr = usePrInfo(folder);
   const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const currentFolder = () => {
@@ -69,7 +69,6 @@ function PrBadge({ folder }: { folder: string }) {
     const load = (force = false) => {
       fetchPrInfo(folder, force).then((info) => {
         if (dead) return;
-        setPr(info);
         schedule(!!info);
       });
     };
@@ -129,8 +128,7 @@ function PrBadge({ folder }: { folder: string }) {
             <button type="button" className="p-btn" disabled={refreshing} onClick={async () => {
               setRefreshing(true);
               try {
-                const info = await fetchPrInfo(folder, true);
-                if (currentFolder() === folder) setPr(info);
+                await fetchPrInfo(folder, true);
               } finally { if (currentFolder() === folder) setRefreshing(false); }
             }}>{refreshing ? "刷新中…" : <><RefreshIcon size={12} /> 刷新</>}</button>
             {pr.url && <button type="button" className="p-btn" onClick={() => { setOpen(false); openExternal(); }}>浏览器打开</button>}

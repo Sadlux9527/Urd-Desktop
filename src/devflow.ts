@@ -1,4 +1,5 @@
 // 能力 D：GitHub PR / CI 状态读取（通过写死的安全 gh 命令 + 文件夹级缓存）与端口识别、代码审查结果解析。
+import { useSyncExternalStore } from "react";
 import { transport } from "./bridge";
 import { IS_WIN } from "./paths";
 
@@ -20,7 +21,24 @@ export interface PrInfo {
 }
 
 const prCache = new Map<string, { info: PrInfo | null; at: number }>();
+export function clearPrCacheForTest() { prCache.clear(); }
 const PR_TTL = 60_000;
+const prSubs = new Set<() => void>();
+
+function subscribePr(fn: () => void) {
+  prSubs.add(fn);
+  return () => { prSubs.delete(fn); };
+}
+
+export function usePrInfo(folder: string) {
+  return useSyncExternalStore(subscribePr, () => prCache.get(folder)?.info ?? null);
+}
+
+function savePr(root: string, info: PrInfo | null) {
+  prCache.set(root, { info, at: Date.now() });
+  prSubs.forEach(fn => fn());
+  return info;
+}
 
 export async function fetchPrInfo(root: string, force = false): Promise<PrInfo | null> {
   if (!root) return null;
@@ -31,13 +49,11 @@ export async function fetchPrInfo(root: string, force = false): Promise<PrInfo |
     const cmd = `gh pr view --json number,title,url,state,mergeable,statusCheckRollup 2>${IS_WIN ? "NUL" : "/dev/null"}`;
     const r = await transport.invoke<{ code: number | null; out: string }>("run_shell", { root, command: cmd }, 8000);
     if (!r || r.code !== 0 || !r.out?.trim()) {
-      prCache.set(root, { info: null, at: Date.now() });
-      return null;
+      return savePr(root, null);
     }
     const raw = JSON.parse(r.out);
     if (!raw || !raw.number) {
-      prCache.set(root, { info: null, at: Date.now() });
-      return null;
+      return savePr(root, null);
     }
     const rollup: any[] = Array.isArray(raw.statusCheckRollup) ? raw.statusCheckRollup : [];
     const checks: PrCheck[] = rollup.map((c) => ({
@@ -61,11 +77,9 @@ export async function fetchPrInfo(root: string, force = false): Promise<PrInfo |
       summary,
       fetchedAt: Date.now(),
     };
-    prCache.set(root, { info, at: Date.now() });
-    return info;
+    return savePr(root, info);
   } catch {
-    prCache.set(root, { info: null, at: Date.now() });
-    return null;
+    return savePr(root, null);
   }
 }
 

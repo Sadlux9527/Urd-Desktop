@@ -21,8 +21,8 @@ import { fly } from "../send-flight";
 import { glideScroll, stopGlide } from "../scroll-glide";
 import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
-import { TurnFiles } from "./TurnFiles";
-import type { TurnSpan } from "../turn-files";
+import { TurnDeliveryCard } from "./TurnDeliveryCard";
+import { turnKeyAt, type TurnSpan } from "../turn-files";
 import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
 import { SelectionBar } from "./SelectionBar";
 import { answerPick, quoteToComposer, type Picked } from "../quote";
@@ -341,7 +341,7 @@ const AiMsg = memo(function AiMsg({
       )}
       {!item.streaming && (
         <div className="acts-row">
-          {span && session && <TurnFiles session={session} span={span} />}
+          {span && session && <TurnDeliveryCard session={session} span={span} />}
           <div className="acts">
             <CopyBtn get={() => item.text} />
             <RememberBtn get={() => item.text} box={prose} />
@@ -461,7 +461,7 @@ const RowWrap = memo(function RowWrap({
 
   // 外层这个 div 一直在，只换类名：回答收尾、步骤收起时要是多包一层，整行会拆掉重建，高度先塌后长，画面跟着甩
   const bare = item.k === "user" || item.k === "card";
-  return <Arrive.Provider value={arrive}>{bare ? inner : <div ref={ref} className={skipEligible ? "row-skip" : undefined}>{inner}{span && session && item.k !== "ai" && <TurnFiles session={session} span={span} />}</div>}</Arrive.Provider>;
+  return <Arrive.Provider value={arrive}>{bare ? inner : <div ref={ref} className={skipEligible ? "row-skip" : undefined}>{inner}{span && session && item.k !== "ai" && <TurnDeliveryCard session={session} span={span} />}</div>}</Arrive.Provider>;
 });
 
 /** 哪些行是刚到的。打开旧对话、重新载入整页、往前翻一页都是一次来一大批或加在前面，算历史不播 enter；
@@ -605,14 +605,24 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
   // 每一轮的最后一条：下面写这一轮改了哪些文件。内容没变就沿用上次的对象，输出时别的行不用重画
   const spans = useRef(new Map<number, TurnSpan>());
   const ends = useMemo(() => {
-    const map = new Map<number, TurnSpan>(), users = items.filter((it) => it.k === "user");
-    for (let i = items.length - 1, u = users.length - 1, tail: Item | undefined; i >= 0; i--) {
+    const map = new Map<number, TurnSpan>();
+    let user: TurnSpan["user"] | undefined, prevAt: number | undefined, tail: Item | undefined, occurrence = 0;
+    const finish = (nextAt?: number) => {
+      if (!user || !tail) return;
+      const turnKey = turnKeyAt(user, occurrence), old = spans.current.get(tail.id);
+      map.set(tail.id, old && old.user === user && old.prevAt === prevAt && old.nextAt === nextAt && old.turnKey === turnKey
+        ? old : { user, turnKey, prevAt, nextAt });
+    };
+    for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (it.k !== "user") { if (!tail && it.k !== "note" && it.k !== "card") tail = it; continue; }
-      const span = { user: it, prevAt: users[u - 1]?.at, nextAt: users[u + 1]?.at }, old = tail && spans.current.get(tail.id);
-      if (tail && !(running && u === users.length - 1)) map.set(tail.id, old && old.user === span.user && old.prevAt === span.prevAt && old.nextAt === span.nextAt ? old : span);
-      tail = undefined; u--;
+      if (it.k !== "user") { if (it.k !== "note" && it.k !== "card") tail = it; continue; }
+      finish(it.at);
+      occurrence = user && user.mark === it.mark ? occurrence + 1 : 1;
+      prevAt = user?.at;
+      user = it;
+      tail = undefined;
     }
+    if (!running) finish();
     return (spans.current = map);
   }, [items, running]);
 

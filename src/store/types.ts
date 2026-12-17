@@ -204,7 +204,7 @@ export interface C2State {
   sendSplit(text: string): Promise<boolean>;
   stopSplit(): void;
   undoChange(id: string, quiet?: boolean): Promise<boolean>;
-  undoAllChanges(ids: string[]): Promise<{ ok: number; failed: number }>;
+  undoAllChanges(ids: string[], session?: string): Promise<{ ok: number; failed: number }>;
   changesSince(session: string, atMs: number): ActivityRecord[];
   restoreSince(session: string, atMs: number): Promise<boolean>;
   runPanelShell(command: string): Promise<void>;

@@ -5,11 +5,16 @@ import type { TurnFile } from "./rewind/types";
 
 type TurnUser = Pick<Extract<Item, { k: "user" }>, "mark" | "eventId" | "at">;
 
-/** 中途停止可能沿用上一轮的 mark。查历史轮时传入所在时间线，按同一 mark 的出现次序区分。 */
-export function turnKeyOf(user: TurnUser, items: readonly Item[]): string {
+export function turnKeyAt(user: TurnUser, occurrence: number): string {
   if (!user.mark && user.mark !== null) {
     return user.eventId != null ? `e:${user.eventId}` : `t:${Math.floor(user.at)}`;
   }
+  return `m:${user.mark ?? "__start__"}${occurrence > 1 ? `#${occurrence}` : ""}`;
+}
+
+/** 中途停止可能沿用上一轮的 mark。查历史轮时传入所在时间线，按同一 mark 的出现次序区分。 */
+export function turnKeyOf(user: TurnUser, items: readonly Item[]): string {
+  if (!user.mark && user.mark !== null) return turnKeyAt(user, 1);
   let n = 1;
   for (let i = items.lastIndexOf(user as Item) - 1; i >= 0; i--) {
     const prev = items[i];
@@ -17,7 +22,7 @@ export function turnKeyOf(user: TurnUser, items: readonly Item[]): string {
     if (prev.mark !== user.mark) break;
     n++;
   }
-  return `m:${user.mark ?? "__start__"}${n > 1 ? `#${n}` : ""}`;
+  return turnKeyAt(user, n);
 }
 
 export function latestTurnOf(items: readonly Item[]) {
@@ -31,7 +36,7 @@ export function latestTurnOf(items: readonly Item[]) {
 /** doubt：和编辑记录对不上，可能是你自己或另一个对话改的 */
 export type ShownFile = TurnFile & { doubt?: boolean };
 /** 一轮从哪条消息开始，前后两条消息的时间（秒） */
-export interface TurnSpan { user: Extract<Item, { k: "user" }>; prevAt?: number; nextAt?: number }
+export interface TurnSpan { user: Extract<Item, { k: "user" }>; turnKey: string; prevAt?: number; nextAt?: number }
 export interface TurnFound {
   files: ShownFile[];
   /** 这一轮前后的两份快照；没有就是从编辑记录凑的，不含命令改的 */
