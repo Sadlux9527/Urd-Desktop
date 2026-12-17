@@ -95,14 +95,15 @@ async function pruneUnlocked(
 
   let { repoBytes } = await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ freeBytes: 0, repoBytes: 0 }));
   let ranGc = false;
-  let ranPrune = false;
+  // 删到第几张时清过松散对象；之后又删了的，收尾时再 prune 一次
+  let prunedDrops = 0;
   let gcFailed = false;
   let metaChanged = false;
   const gcCoolingDown = !opts.forceGc && typeof meta.gcBackoffUntilMs === "number" && Date.now() < meta.gcBackoffUntilMs;
 
   const runLoosePrune = async (): Promise<void> => {
     await native.runGit(["prune", "--expire=now"], { cwd: workTree, env, timeoutMs: 60_000 }).catch(() => {});
-    ranPrune = true;
+    prunedDrops = removedIds.length;
     repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
   };
 
@@ -112,6 +113,7 @@ async function pruneUnlocked(
     repoBytes = (await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ repoBytes: 0 }))).repoBytes;
     if (res.ok) {
       ranGc = true;
+      prunedDrops = removedIds.length;
       meta.snapsSinceGc = 0;
       if (meta.gcBackoffUntilMs !== undefined) {
         delete meta.gcBackoffUntilMs;
@@ -144,9 +146,7 @@ async function pruneUnlocked(
     }
   }
 
-  if (removedIds.length > 0 && !ranPrune && !ranGc) {
-    await runLoosePrune();
-  }
+  if (removedIds.length > prunedDrops) await runLoosePrune();
 
   if ((opts.forceGc || meta.snapsSinceGc >= 20) && !ranGc && !gcFailed && !gcCoolingDown) {
     await tryFullGc();

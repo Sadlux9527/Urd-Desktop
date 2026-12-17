@@ -393,7 +393,8 @@ test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份�
   mkdirSync(join(dir, "资料"));
   for (let i = 0; i < 150; i++) writeFileSync(join(dir, "资料", `${i}.pdf`), `pdf ${i}`);
   // 每个报 15 MB（不到单文件上限），合计约 2.2 GB
-  statSize = (p) => (p.includes(`${sep}资料${sep}`) ? 15 * 1024 * 1024 : null);
+  // 传给原生的是「工作区/相对路径」，Windows 上前半截是反斜杠、后半截是 Git 的正斜杠
+  statSize = (p) => (/[\\/]资料[\\/]/.test(p) ? 15 * 1024 * 1024 : null);
   try {
     await assert.rejects(markTurnEnd(dir, "s1", snap.id), /\.gitignore/);
     assert.equal((await listSnapshots(dir))[0].afterTurnTree, undefined);
@@ -461,6 +462,17 @@ test("张数满了又超限：按张数删一张、按体积再删一张就停�
     const r = await pruneSnapshots(dir, { maxSnapshots: 7, maxRepoBytes: 1024 });
     assert.equal(r.removedIds.length, 2);
     assert.equal((await listSnapshots(dir)).length, 6);
+  } finally {
+    usageOverride = null;
+  }
+
+  // 按张数删完 prune 一次就回到上限以内：不再按体积多删
+  let measured = 0;
+  usageOverride = () => ({ freeBytes: 1e12, sizeBytes: ++measured === 1 ? 1024 * 1024 * 1024 : 10 });
+  try {
+    const r = await pruneSnapshots(dir, { maxSnapshots: 5, maxRepoBytes: 1024 });
+    assert.equal(r.removedIds.length, 1);
+    assert.equal(r.repoBytesAfter, 10);
   } finally {
     usageOverride = null;
   }
