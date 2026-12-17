@@ -25,7 +25,7 @@ import {
   sendPickClear, sendPickHover, setPickHoverListener, type HoverInfo,
 } from "../pick";
 import {
-  formatFailurePrompt, loadChecks, runSelfCheck, setSelfCheckEnabled, useSelfCheck, type CheckDef,
+  formatFailurePrompt, latestReportForSession, loadChecks, runSelfCheck, setSelfCheckEnabled, useSelfCheck, type CheckDef,
 } from "../selfcheck";
 import { CheckIcon, CloseIcon, ExternalIcon, PlusIcon, RefreshIcon } from "./icons";
 import { ask } from "./ui";
@@ -110,9 +110,12 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   const allServers = useDevServers();
   const servers = allServers.filter((s) => s.folder === folder);
   const sc = useSelfCheck();
+  const current = useC2(s => s.current);
   const scOn = !!folder && !!sc.enabled[folder];
   const scBusy = !!folder && !!sc.running[folder];
-  const scReport = folder && sc.reports[folder]?.account === account ? sc.reports[folder] : undefined;
+  const active = sc.active[folder];
+  const scMine = active?.account === account && active.session === current;
+  const scReport = folder && latestReportForSession(sc, account, current, folder);
   const [checks, setChecks] = useState<CheckDef[]>([]);
   const [scOpen, setScOpen] = useState(false);
   const [launch, setLaunch] = useState<LaunchInfo>({ configs: [], error: "" });
@@ -433,7 +436,7 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
                 <span>改后自检</span>
               </label>
               <button type="button" className="pv-srv-act" disabled={scBusy} onClick={() => void runSelfCheck(folder, { defs: checks })}>
-                {scBusy ? "自检中…" : "立即跑"}
+                {scBusy ? (scMine ? "自检中…" : "其他对话自检中…") : "立即跑"}
               </button>
             </span>
           )}

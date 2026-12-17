@@ -3,6 +3,31 @@ import { diffOf, isChangeRecord, type ActivityRecord } from "./activity";
 import type { Item } from "./timeline";
 import type { TurnFile } from "./rewind/types";
 
+type TurnUser = Pick<Extract<Item, { k: "user" }>, "mark" | "eventId" | "at">;
+
+/** 中途停止可能沿用上一轮的 mark。查历史轮时传入所在时间线，按同一 mark 的出现次序区分。 */
+export function turnKeyOf(user: TurnUser, items: readonly Item[]): string {
+  if (!user.mark && user.mark !== null) {
+    return user.eventId != null ? `e:${user.eventId}` : `t:${Math.floor(user.at)}`;
+  }
+  let n = 1;
+  for (let i = items.lastIndexOf(user as Item) - 1; i >= 0; i--) {
+    const prev = items[i];
+    if (prev.k !== "user") continue;
+    if (prev.mark !== user.mark) break;
+    n++;
+  }
+  return `m:${user.mark ?? "__start__"}${n > 1 ? `#${n}` : ""}`;
+}
+
+export function latestTurnOf(items: readonly Item[]) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const user = items[i];
+    if (user.k === "user") return { turnKey: turnKeyOf(user, items), turnAt: user.at };
+  }
+  return null;
+}
+
 /** doubt：和编辑记录对不上，可能是你自己或另一个对话改的 */
 export type ShownFile = TurnFile & { doubt?: boolean };
 /** 一轮从哪条消息开始，前后两条消息的时间（秒） */

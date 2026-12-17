@@ -15,7 +15,17 @@ const state = {
 const held = (account: string): Waiting => ({ account, id: account, from: "main", msg: { session: "held" }, typed: "hello", held: true, at: 1 });
 const outbox = { list: [held("a"), held("b"), { ...held("a"), held: false }],
   returnNotes: { [sendScope("a", "returned")]: ["一", "二"], [sendScope("b", null)]: ["三"] } };
-const report = { account: "a", id: "r", folder: "/repo", session: "check", at: 1, ok: false, ms: 1, steps: [], engineNote: "" };
+const report = { account: "a", id: "r", folder: "/repo", session: "check", turnKey: "m:start", at: 1, ok: false, ms: 1, steps: [], engineNote: "" };
+
+test("没有会话按目录取最新报告，其他账号和目录互不覆盖", () => {
+  const manual = { ...report, session: null, turnKey: null };
+  const { blocking } = deriveInboxItems(state, outbox, {
+    pass: { ...manual, id: "pass", at: 2, ok: true }, old: manual,
+    other: { ...manual, id: "other", folder: "/other" },
+    foreign: { ...manual, id: "foreign", account: "b", folder: "/other", at: 3, ok: true },
+  });
+  expect(blocking.filter(x => x.kind === "check").map(x => x.report.id)).toEqual(["other"]);
+});
 
 test("只保留仍在等待的卡片，清空等待时不留下旧账号的内容", () => {
   const ask = { k: "card", id: 1, session: "ask", kind: "question", data: { id: "q" } } as const;

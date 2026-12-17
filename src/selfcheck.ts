@@ -1,6 +1,6 @@
 // 阶段 4.4：改后自检。
 // - 每个项目一个开关（存在 localStorage），默认关闭。
-// - 按「项目 + 会话」独立维护基线、静默计时器和重跑队列：
+// - 按「账号 + 项目 + 会话」维护基线和静默计时器，同一项目串行跑：
 //   * 打开历史会话或切会话时只建立基线，绝不误触发；
 //   * 无关的 UI 状态更新不会重置 2 秒静默计时器，只有真正的新文件改动才会重置并合并；
 //   * 并发运行锁在 loadChecks() 之前即刻占用；PTY 输出按目标 id 滚动截断，超时杀进程组；
@@ -12,6 +12,7 @@ import { isChangeRecord } from "./activity";
 import { detectPackageManager, readMaybe, shq, stripAnsi, stripJsonc } from "./devserver";
 import { IS_WIN, joinPath } from "./paths";
 import { folderOf, useC2 } from "./store";
+import { latestTurnOf } from "./turn-files";
 
 export interface CheckDef {
   name: string;
@@ -31,11 +32,16 @@ export interface CheckStepResult {
   engine: CheckDef["engine"];
 }
 
-export interface SelfCheckReport {
+interface CheckTarget {
   account: string;
+  session: string | null;
+  turnKey: string | null;
+  turnAt?: number;
+}
+
+export interface SelfCheckReport extends CheckTarget {
   id: string;
   folder: string;
-  session: string | null;
   at: number;
   ok: boolean;
   ms: number;
@@ -46,7 +52,63 @@ export interface SelfCheckReport {
 export interface SelfCheckState {
   enabled: Record<string, boolean>;
   running: Record<string, boolean>;
+  active: Record<string, CheckTarget>;
   reports: Record<string, SelfCheckReport>;
+}
+
+// 无会话时按目录区分；元组编码避免目录名里的分隔符与会话号冲突。
+const sessionKey = (r: { account: string; session: string | null; folder?: string }) =>
+  JSON.stringify([r.account, r.session, r.session === null ? r.folder : null]);
+const reportKey = (r: CheckTarget & { folder?: string }) => `${sessionKey(r)}::${r.turnKey ?? "manual"}`;
+
+const isFallbackKey = (key: string | null) => key?.startsWith("t:") || key?.startsWith("e:");
+
+export function reportForTurn(state: SelfCheckState, q: CheckTarget & { folder?: string; prevAt?: number; nextAt?: number }) {
+  const exact = state.reports[reportKey(q)];
+  if (exact) return exact;
+  if (q.session === null || q.turnAt == null) return null;
+
+  // 重放、翻页可能补齐事件编号或 mark。只认严格更靠近本轮的报告。
+  let latest: SelfCheckReport | null = null;
+  for (const r of Object.values(state.reports)) {
+    if (r.account !== q.account || r.session !== q.session || r.turnAt == null) continue;
+    if (!isFallbackKey(q.turnKey) && !isFallbackKey(r.turnKey)) continue;
+    const distance = Math.abs(r.turnAt - q.turnAt);
+    if (distance > 30) continue;
+    if (q.prevAt != null && Math.abs(r.turnAt - q.prevAt) <= distance) continue;
+    if (q.nextAt != null && Math.abs(r.turnAt - q.nextAt) <= distance) continue;
+    if (!latest || r.at >= latest.at) latest = r;
+  }
+  return latest;
+}
+
+export function latestReportsForInbox(reports: SelfCheckState["reports"]) {
+  const latest = new Map<string, SelfCheckReport>();
+  for (const report of Object.values(reports)) {
+    const key = sessionKey(report);
+    if ((latest.get(key)?.at ?? -Infinity) <= report.at) latest.set(key, report);
+  }
+  return [...latest.values()].sort((a, b) => b.at - a.at);
+}
+
+export function latestReportForSession(state: SelfCheckState, account: string, session: string | null, folder: string) {
+  let latest: SelfCheckReport | null = null;
+  for (const r of Object.values(state.reports)) {
+    if (r.account === account && r.session === session && r.folder === folder && (!latest || r.at >= latest.at)) latest = r;
+  }
+  return latest;
+}
+
+function saveReport(report: SelfCheckReport) {
+  const key = reportKey(report);
+  // 重跑的报告也排到末尾，同一毫秒内按完成顺序决胜。
+  delete st.reports[key];
+  st.reports[key] = report;
+  const keys = Object.keys(st.reports);
+  if (keys.length > 60) {
+    const oldest = keys.reduce((a, b) => st.reports[a].at <= st.reports[b].at ? a : b);
+    delete st.reports[oldest];
+  }
 }
 
 const LS_ENABLED = "c2-refresh-selfcheck-enabled";
@@ -64,10 +126,10 @@ function loadEnabled(): Record<string, boolean> {
   }
 }
 
-let st: SelfCheckState = { enabled: loadEnabled(), running: {}, reports: {} };
+let st: SelfCheckState = { enabled: loadEnabled(), running: {}, active: {}, reports: {} };
 const subs = new Set<() => void>();
 function emit(save = false) {
-  st = { enabled: { ...st.enabled }, running: { ...st.running }, reports: { ...st.reports } };
+  st = { enabled: { ...st.enabled }, running: { ...st.running }, active: { ...st.active }, reports: { ...st.reports } };
   if (save) {
     try { localStorage.setItem(LS_ENABLED, JSON.stringify(st.enabled)); } catch { /* */ }
   }
@@ -75,8 +137,10 @@ function emit(save = false) {
 }
 
 export const selfCheckSnapshot = () => st;
-export function clearSelfCheckReportForTest(folder: string) {
-  delete st.reports[folder];
+export function clearSelfCheckReportForTest(folder?: string) {
+  for (const [key, r] of Object.entries(st.reports)) {
+    if (folder === undefined || r.folder === folder) delete st.reports[key];
+  }
   emit();
 }
 export function subscribeSelfCheck(fn: () => void) {
@@ -296,28 +360,46 @@ export function formatFailurePrompt(r: SelfCheckReport): string {
 }
 
 let seq = 0;
-const rerunQueued = new Map<string, Array<{ account: string; session: string | null; postToChat: boolean }>>();
+type RunOptions = { postToChat?: boolean; defs?: CheckDef[] };
+const rerunQueued = new Map<string, Array<CheckTarget & RunOptions>>();
+
+function isSessionDeleted(account: string, session: string | null): boolean {
+  if (!session) return false;
+  const s = useC2.getState();
+  if (s.prefs.active !== account || s.current === session || s.splitSession === session) return false;
+  return !s.sessions.some(c => c.id === session);
+}
+
+function targetOf(opts: Partial<CheckTarget>): CheckTarget {
+  const s = useC2.getState();
+  const account = opts.account ?? s.prefs.active;
+  const session = opts.session === undefined ? s.current : opts.session;
+  const turn = opts.turnKey !== undefined ? { turnKey: opts.turnKey, turnAt: opts.turnAt }
+    : session && session === s.current && account === s.prefs.active ? latestTurnOf(s.items) : null;
+  return { account, session, ...turn ?? { turnKey: null } };
+}
 
 /** 立即跑一次项目的自检，锁在 loadChecks 之前同步占用；报告按 targetSession 投递绝不串会话。 */
 export async function runSelfCheck(
   folder: string,
-  opts: { account?: string; session?: string | null; postToChat?: boolean; defs?: CheckDef[] } = {},
+  opts: Partial<CheckTarget> & RunOptions = {},
 ): Promise<SelfCheckReport | null> {
   if (!folder) return null;
-  const account = opts.account ?? useC2.getState().prefs.active;
-  const targetSession = opts.session !== undefined ? opts.session : (useC2.getState().current ?? null);
+  const target = targetOf(opts);
+  const { account, session: targetSession } = target;
   const postToChat = opts.postToChat !== false;
 
   if (st.running[folder]) {
     let q = rerunQueued.get(folder);
     if (!q) rerunQueued.set(folder, (q = []));
-    const idx = q.findIndex((x) => x.account === account && x.session === targetSession);
-    if (idx >= 0) q[idx].postToChat ||= postToChat;
-    else q.push({ account, session: targetSession, postToChat });
+    const queued = q.find(x => x.account === account && x.session === targetSession && x.turnKey === target.turnKey);
+    if (queued) queued.postToChat ||= postToChat;
+    else q.push({ ...target, postToChat, defs: opts.defs });
     return null;
   }
   // 同步占锁（在任何 await 之前），防止并发调用同时穿过检查
   st.running[folder] = true;
+  st.active[folder] = target;
   emit();
 
   let report: SelfCheckReport | null = null;
@@ -329,31 +411,33 @@ export async function runSelfCheck(
       for (const def of defs) {
         steps.push(await execStep(def, folder));
       }
+      if (isSessionDeleted(account, targetSession)) return null;
       report = {
-        account,
+        ...target,
         id: `sc${Date.now().toString(36)}${++seq}`,
         folder,
-        session: targetSession,
         at: Date.now(),
         ok: steps.every((s) => s.ok),
         ms: Math.round(performance.now() - t0),
         engineNote: describeEngine(steps),
         steps,
       };
-      st.reports[folder] = report;
+      saveReport(report);
     }
   } finally {
     st.running[folder] = false;
+    delete st.active[folder];
     emit();
-    const q = rerunQueued.get(folder);
-    const next = q?.shift();
-    if (q && !q.length) rerunQueued.delete(folder);
-    if (next) {
-      queueMicrotask(() => { void runSelfCheck(folder, next); });
-    }
+    if (rerunQueued.has(folder)) queueMicrotask(() => {
+      const q = rerunQueued.get(folder);
+      let next = q?.shift();
+      while (next && isSessionDeleted(next.account, next.session)) next = q?.shift();
+      if (q && !q.length) rerunQueued.delete(folder);
+      if (next) void runSelfCheck(folder, next);
+    });
   }
 
-  if (report && postToChat && account === useC2.getState().prefs.active) {
+  if (report && postToChat && account === useC2.getState().prefs.active && !isSessionDeleted(account, targetSession)) {
     useC2.getState().localNoteFor(targetSession, formatReportForChat(report), report.ok ? undefined : "err");
   }
   return report;
@@ -372,7 +456,7 @@ interface WatchEntry {
 let watcherUnsub: (() => void) | null = null;
 const entries = new Map<string, WatchEntry>();
 
-const watchKey = (folder: string, session: string | null) => `${folder}::${session || "__new__"}`;
+const watchKey = (account: string, folder: string, session: string | null) => JSON.stringify([account, folder, session]);
 
 function latestChangeMs(folder: string, session: string | null): number {
   const acts = useC2.getState().activities;
@@ -391,8 +475,8 @@ function clearEntryTimer(e: WatchEntry) {
   e.scheduledForMs = 0;
 }
 
-function scheduleEntry(folder: string, session: string | null, e: WatchEntry, latest: number, silenceMs: number,
-  account = useC2.getState().prefs.active) {
+function scheduleEntry(folder: string, target: CheckTarget, e: WatchEntry, latest: number, silenceMs: number) {
+  const { account, session } = target;
   // 关键：若已经在计时，只有出现比已排期更新的改动才重置计时器；无关刷新或撤销导致时间戳回退都不重置
   if (e.timer && latest <= e.scheduledForMs) return;
   clearEntryTimer(e);
@@ -403,17 +487,22 @@ function scheduleEntry(folder: string, session: string | null, e: WatchEntry, la
     e.scheduledForMs = 0;
     if (!isSelfCheckEnabled(folder)) return;
     const s = useC2.getState();
+    if (s.prefs.active !== account) return;
+    if (isSessionDeleted(account, session)) {
+      entries.delete(watchKey(account, folder, session));
+      return;
+    }
     const curRun = !!(session && s.sessions.find((c) => c.id === session)?.running);
     if (curRun) return;
     const nowLatest = latestChangeMs(folder, session);
     if (nowLatest <= e.baselineMs) return;
     if (nowLatest > targetMs) {
-      scheduleEntry(folder, session, e, nowLatest, silenceMs, account);
+      scheduleEntry(folder, target, e, nowLatest, silenceMs);
       return;
     }
     e.baselineMs = nowLatest;
     e.armed = false;
-    void runSelfCheck(folder, { account, session, postToChat: true });
+    void runSelfCheck(folder, target);
   }, silenceMs);
 }
 
@@ -421,8 +510,7 @@ function scheduleEntry(folder: string, session: string | null, e: WatchEntry, la
 export function startSelfCheckWatcher(silenceMs = SILENCE_MS): () => void {
   if (watcherUnsub) return watcherUnsub;
 
-  const ensureEntry = (folder: string, session: string | null, isRunning: boolean): WatchEntry => {
-    const k = watchKey(folder, session);
+  const ensureEntry = (k: string, folder: string, session: string | null, isRunning: boolean): WatchEntry => {
     let e = entries.get(k);
     if (!e) {
       // 首次看到某个「项目 + 会话」（如打开历史会话或刚切过来）：只建基线，绝不因历史活动误触发
@@ -437,18 +525,21 @@ export function startSelfCheckWatcher(silenceMs = SILENCE_MS): () => void {
   const initFolder = folderOf(init);
   if (initFolder) {
     const curRun = !!(init.current && init.sessions.find((c) => c.id === init.current)?.running);
-    ensureEntry(initFolder, init.current, curRun);
+    ensureEntry(watchKey(init.prefs.active, initFolder, init.current), initFolder, init.current, curRun);
   }
 
   watcherUnsub = useC2.subscribe((s, prev) => {
-    if (s.activities === prev.activities && s.current === prev.current && s.sessions === prev.sessions) return;
+    if (s.prefs.active !== prev.prefs.active) {
+      for (const entry of entries.values()) clearEntryTimer(entry);
+      entries.clear();
+    } else if (s.activities === prev.activities && s.current === prev.current && s.sessions === prev.sessions) return;
     const folder = folderOf(s);
     if (!folder) return;
     const session = s.current;
     const isRunning = !!(session && s.sessions.find((c) => c.id === session)?.running);
-    const k = watchKey(folder, session);
+    const k = watchKey(s.prefs.active, folder, session);
     const isFirstSeen = !entries.has(k);
-    const e = ensureEntry(folder, session, isRunning);
+    const e = ensureEntry(k, folder, session, isRunning);
     if (isFirstSeen) return;
 
     const prevRunning = e.running;
@@ -478,7 +569,7 @@ export function startSelfCheckWatcher(silenceMs = SILENCE_MS): () => void {
     // 回答刚结束，或已处于 armed / 计时状态又出现比上次更新的文件改动
     if (prevRunning || e.armed || (e.timer && latest > e.scheduledForMs)) {
       e.armed = true;
-      scheduleEntry(folder, session, e, latest, silenceMs);
+      scheduleEntry(folder, targetOf({ session }), e, latest, silenceMs);
     }
   });
   return watcherUnsub;

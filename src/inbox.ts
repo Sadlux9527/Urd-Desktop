@@ -4,7 +4,7 @@ import { isHandedTask } from "./cloud/subtasks";
 import { schedules } from "./core/auto";
 import { runFailed, type Schedule, type ScheduleRun } from "./core/schedule";
 import { useProject } from "./project/store";
-import { selfCheckSnapshot, type SelfCheckReport } from "./selfcheck";
+import { latestReportsForInbox, selfCheckSnapshot, type SelfCheckReport } from "./selfcheck";
 import { useC2 } from "./store";
 import type { C2State, Consent, Session } from "./store/types";
 import { displayTitle } from "./title";
@@ -46,7 +46,7 @@ export function deriveInboxItems(s: Source, outbox: ReturnType<typeof useOutbox.
     const session = scope === sendScope(s.account, null) ? null : scope.slice(prefix.length);
     blocking.push({ kind: "returned", key: `returned:${scope}`, session, lines, scope, title: title(session) });
   }
-  for (const report of Object.values(reports).sort((a, b) => b.at - a.at)) {
+  for (const report of latestReportsForInbox(reports)) {
     if (report.ok || report.account !== s.account || dismissed.has(report.id)) continue;
     const session = report.session && chats.has(report.session) ? report.session : null;
     blocking.push({ kind: "check", key: `check:${report.id}`, session, report });

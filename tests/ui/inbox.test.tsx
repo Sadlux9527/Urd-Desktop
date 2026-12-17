@@ -2,6 +2,7 @@ import { chat, conv, fake, got, hide, history, list, push, show } from "./mount"
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import App from "../../src/App";
+import { PreviewTab } from "../../src/components/Preview";
 import { ask } from "../../src/components/ui";
 import { useC2 } from "../../src/store";
 import { rememberReturnNote, sendScope, useOutbox } from "../../src/cloud/send";
@@ -218,6 +219,26 @@ test("暂存可取回原对话，退回提示可确认", async () => {
   await expect.element(inbox.getByText("之前的消息超时")).not.toBeInTheDocument();
   await button("取回").click();
   await expect.element(box).toHaveValue("收件箱取回");
+});
+
+test("预览只显示当前会话的自检，切回同目录原会话仍能看失败", async () => {
+  const defs = [{ name: "验收", command: "check", source: "launch.json", engine: "unknown" } as const];
+  await list(conv("fix"), conv("other"));
+  st().open("fix");
+  await history("fix", []);
+  await show(<PreviewTab root="/work" outputs={[]} />);
+  fake.on.run_shell = () => ({ code: 1 });
+  await runSelfCheck("/work", { defs, postToChat: false });
+  await expect.element(page.getByText(/自检失败/)).toBeVisible();
+  st().open("other");
+  await history("other", []);
+  await expect.element(page.getByText(/自检失败/)).not.toBeInTheDocument();
+  fake.on.run_shell = () => ({ code: 0 });
+  await runSelfCheck("/work", { defs, postToChat: false });
+  await expect.element(page.getByText("自检通过")).toBeVisible();
+  st().open("fix");
+  await history("fix", []);
+  await expect.element(page.getByText(/自检失败/)).toBeVisible();
 });
 
 test("自检失败填进原对话，切账号不显示原报告和退回提示", async () => {
