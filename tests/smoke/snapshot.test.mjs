@@ -23,6 +23,8 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 let procCap = 0;
 let usageOverride = null;
 let procHook = null;
+// 非空时代替原生报文件大小（返回数字就用它），用来造出几 GB 的工作区，不用真写那么多字节
+let statSize = null;
 const OTHERS = "ls-files --others --exclude-standard -z";
 const inData = (p) => (isAbsolute(p) ? p : join(dataDir, p));
 const ops = {
@@ -32,7 +34,7 @@ const ops = {
     const p = path === "~" ? homedir() : path, lst = lstatSync(p, { throwIfNoEntry: false });
     if (!lst) return { exists: false, path: p };
     const st = statSync(p, { throwIfNoEntry: false }) ?? lst;
-    return { exists: true, path: p, realpath: realpathSync(p), type: st.isDirectory() ? "dir" : "file", isLink: lst.isSymbolicLink(), size: st.size, mtimeMs: st.mtimeMs };
+    return { exists: true, path: p, realpath: realpathSync(p), type: st.isDirectory() ? "dir" : "file", isLink: lst.isSymbolicLink(), size: statSize?.(p) ?? st.size, mtimeMs: st.mtimeMs };
   },
   "fs.list": ({ path }) => ({ entries: readdirSync(inData(path), { withFileTypes: true }).map((e) => ({ name: e.name, type: e.isDirectory() ? "dir" : "file" })) }),
   "fs.read": ({ path }) => { const b = readFileSync(path); return { b64: b.toString("base64"), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 0 }; },
@@ -67,7 +69,7 @@ const ops = {
   },
 };
 globalThis.window = { webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } } };
-const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
+const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, markTurnEnd, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
 
 let n = 0;
 function project(files) {
@@ -383,8 +385,24 @@ test("一次要存的文件超过上限：不拍快照、不写进仓库，提�
   // 后来一次放进来很多：照样拦
   writeFileSync(join(dir, "b.bin"), Buffer.alloc(7000, 4));
   await assert.rejects(takeSnapshot(dir, { maxCaptureBytes: 6000 }), /\.gitignore/);
-  // 恢复前的备份不拦
-  assert.equal((await takeSnapshot(dir, { maxCaptureBytes: 6000, kind: "pre-restore" })).fileCount, 3);
+});
+
+test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份不拦", async () => {
+  const dir = project({ "a.txt": "a" });
+  const snap = await takeSnapshot(dir, { session: "s1" });
+  mkdirSync(join(dir, "资料"));
+  for (let i = 0; i < 150; i++) writeFileSync(join(dir, "资料", `${i}.pdf`), `pdf ${i}`);
+  // 每个报 15 MB（不到单文件上限），合计约 2.2 GB
+  statSize = (p) => (p.includes(`${sep}资料${sep}`) ? 15 * 1024 * 1024 : null);
+  try {
+    await assert.rejects(markTurnEnd(dir, "s1", snap.id), /\.gitignore/);
+    assert.equal((await listSnapshots(dir))[0].afterTurnTree, undefined);
+    await restore(dir, snap.id);
+  } finally {
+    statSize = null;
+  }
+  assert.deepEqual((await listSnapshots(dir)).map((s) => s.kind), ["turn", "pre-restore"]);
+  assert.equal(lstatSync(join(dir, "资料", "0.pdf"), { throwIfNoEntry: false }), undefined);
 });
 
 test("存文件超时：说清是工作区太大，提示用 .gitignore 排除", async () => {
@@ -421,8 +439,29 @@ test("仓库超限但离上次 gc 不到 5 张：不跑全量 gc，也不接着�
     writeFileSync(metaPath, JSON.stringify(meta));
     const due = await pruneSnapshots(dir, { maxRepoBytes: 1024 });
     assert.equal(due.ranGc, true);
+    assert.equal(due.removedIds.length, 1);
   } finally {
     usageOverride = null;
     procHook = null;
+  }
+});
+
+test("张数满了又超限：按张数删一张、按体积再删一张就停，不一轮连删好几张", async () => {
+  const dir = project({ "a.txt": "v0" });
+  for (let i = 1; i <= 7; i++) {
+    writeFileSync(join(dir, "a.txt"), `v${i}`);
+    await takeSnapshot(dir, { skipPrune: true });
+  }
+  await pruneSnapshots(dir, { forceGc: true });
+  writeFileSync(join(dir, "a.txt"), "v8");
+  await takeSnapshot(dir, { skipPrune: true });
+
+  usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
+  try {
+    const r = await pruneSnapshots(dir, { maxSnapshots: 7, maxRepoBytes: 1024 });
+    assert.equal(r.removedIds.length, 2);
+    assert.equal((await listSnapshots(dir)).length, 6);
+  } finally {
+    usageOverride = null;
   }
 });

@@ -125,19 +125,22 @@ async function pruneUnlocked(
     return false;
   };
 
+  // 按张数删过的先 prune 一次再量，不然会按没腾出来的体积接着删
+  if (removedIds.length > 0 && repoBytes > maxRepoBytes) await runLoosePrune();
+
   if (repoBytes > maxRepoBytes) {
-    // 先删最旧快照直到低于上限或只剩受保护的
+    // 先删最旧快照直到低于上限或只剩受保护的。每删一批（第 1、6、11……张）用轻量的 git prune 清松散对象再量（不生成 tmp_pack_*）
+    let sizeDrops = 0;
     while (repoBytes > maxRepoBytes && meta.snapshots.length > 3) {
       if (!await dropOldest()) break;
-      // 每删一批先用轻量的 git prune 清理松散对象（不生成 tmp_pack_*）。还超限且有 pack 时，删掉的快照可能还在 pack 里占着地方：
-      // 离上次 gc 够远就跑全量 gc 量准，不够远（或在冷却）就先停手，免得按虚高的体积一路删到只剩 3 张
-      if (removedIds.length % 5 === 1 || meta.snapshots.length <= 4) {
-        await runLoosePrune();
-        if (repoBytes > maxRepoBytes && await hasPackFiles(pid)) {
-          if (gcCoolingDown || gcFailed || meta.snapsSinceGc < GC_MIN_SNAPS_BETWEEN) break;
-          await tryFullGc();
-        }
-      }
+      sizeDrops++;
+      if (sizeDrops % 5 !== 1 && meta.snapshots.length > 4) continue;
+      await runLoosePrune();
+      if (repoBytes <= maxRepoBytes || !await hasPackFiles(pid)) continue;
+      // 还超限又有 pack：删掉的快照可能还在 pack 里占着地方，只有全量 gc 能量准。
+      // 离上次 gc 够远就跑一次；不管跑没跑、成没成都停手，等下一轮再量，不按量不准的体积一路删下去
+      if (!gcCoolingDown && !gcFailed && meta.snapsSinceGc >= GC_MIN_SNAPS_BETWEEN) await tryFullGc();
+      break;
     }
   }
 
@@ -161,7 +164,7 @@ export async function takeSnapshot(folder: string, opts: SnapshotOptions = {}): 
   if (opts.maxWaitMs === undefined) return captureSnapshot(folder, opts);
   const waitMs = opts.maxWaitMs;
   const deadline = performance.now() + waitMs;
-  const timeoutError = new Error("工作区快照超时");
+  const timeoutError = new Error("工作区快照超时。文件很多的话，可以在工作区根目录的 .gitignore 里排除放资料的文件夹");
   const checkDeadline = () => {
     if (performance.now() >= deadline) throw timeoutError;
   };
@@ -318,7 +321,8 @@ export async function markTurnEnd(folder: string, sessionId: string | null, snap
     }
     if (!target || target.afterTurnTree) return null;
     const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
-    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, target.maxFileBytes || DEFAULT_MAX_FILE_BYTES);
+    // 这一轮里放进来几 GB 资料时一样拦：不记轮末树，恢复预览只是少一项「对话停下后手动改过的」提示
+    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, target.maxFileBytes || DEFAULT_MAX_FILE_BYTES, undefined, undefined, DEFAULT_MAX_CAPTURE_BYTES);
     // 用单独 ref 钉住 afterTurnTree，防止 gc 回收
     const commit = await createSnapshotRef(ctx.real, repoDir, `${target.id}-after`, cap.tree, `c2 after-turn ${sessionId}`);
     void commit;

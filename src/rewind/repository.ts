@@ -221,7 +221,8 @@ async function findLargeNonIgnored(
   scanTree: () => Promise<TreeScan>,
   checkDeadline?: () => void,
 ): Promise<{ large: SkippedLargeFile[]; addBytes: number }> {
-  // addBytes：这次 git add 大约要新写进仓库多少字节。整棵树扫时是全部要存的小文件，增量时是改过和新增的
+  // addBytes：这次 git add 大约要新写进仓库多少字节。整棵树扫时是全部要存的小文件，增量时是改过和新增的。
+  // 已有索引但 Git 输出被截断时也走整棵树，会把已经存过的算进去：要列几万个新文件才会这样，宁可多拦
   const fromScan = async () => {
     const { files, smallBytes } = await scanTree();
     return { large: files.filter((x) => !isIgnored(x.path)), addBytes: smallBytes ?? 0 };
@@ -440,10 +441,10 @@ export async function captureWorktree(
 
   checkDeadline?.();
   const addRes = await native.runGit(["add", "-A", "."], { cwd: workTree, env, timeoutMs: 120_000 });
-  checkDeadline?.();
   if (addRes.timedOut) {
     throw new Error(`存文件超时（120 秒没存完），工作区里要存的文件太多。${IGNORE_HINT}`);
   }
+  checkDeadline?.();
   if (addRes.code !== 0) {
     throw new Error(`写入快照索引失败：${addRes.stderr.trim() || `exit ${addRes.code}`}`);
   }
