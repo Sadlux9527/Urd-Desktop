@@ -77,11 +77,12 @@ function CliRow() {
 export function GeneralTab() {
   const { prefs, adminNet } = useC2(useShallow((s) => ({ prefs: s.prefs, adminNet: s.adminNet })));
   const { setConsentMode, setLocalPref } = useC2.getState();
-  const { thinkMode, turnNavPosition } = useUiPrefs(useShallow((u) => ({
+  const { thinkMode, turnNavPosition, keepAwake } = useUiPrefs(useShallow((u) => ({
+    keepAwake: u.keepAwake,
     thinkMode: u.thinkMode,
     turnNavPosition: u.turnNavPosition,
   })));
-  const { setThinkMode, setTurnNavPosition } = useUiPrefs.getState();
+  const { setThinkMode, setTurnNavPosition, setKeepAwake } = useUiPrefs.getState();
   const attn = useAttentionPrefs();
 
   return (
@@ -153,6 +154,11 @@ export function GeneralTab() {
       <SettingRow title="关闭窗口后保持运行" desc="关掉主窗口后不断开连接">
         <Switch on={prefs.keepRunning} onChange={(v) => setLocalPref("keepRunning", v)} label="关闭窗口后保持运行" />
       </SettingRow>
+      {isShell && (
+        <SettingRow title="运行本机任务时阻止休眠" desc="本机对话、命令或自检运行时，电脑不会因空闲休眠。屏幕可以熄灭，合盖仍会睡。">
+          <Switch on={keepAwake} onChange={setKeepAwake} label="运行本机任务时阻止休眠" />
+        </SettingRow>
+      )}
       <h3>通知和提示音</h3>
       <SettingRow title="后台系统通知" desc="窗口在后台时，用系统通知提醒">
         <div className="set-actions">

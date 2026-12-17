@@ -84,6 +84,7 @@ export interface UiPrefsState {
   // 对话视图与导航
   viewMode: ViewMode;
   showTurnNav: boolean;
+  keepAwake: boolean;
   turnNavPosition: TurnNavPosition;
   runningStyle: RunningStyle;
   chatReveal: boolean;
@@ -117,6 +118,7 @@ export interface UiPrefsState {
   setViewMode(m: ViewMode): void;
   toggleViewMode(): void;
   setShowTurnNav(on: boolean): void;
+  setKeepAwake(on: boolean): void;
   setTurnNavPosition(p: TurnNavPosition): void;
   setRunningStyle(r: RunningStyle): void;
   setChatReveal(on: boolean): void;
@@ -148,6 +150,7 @@ export interface UiPrefsState {
 export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   viewMode: initMain.viewMode === "trace" ? "trace" : "chat",
   showTurnNav: initMain.showTurnNav !== false,
+  keepAwake: initMain.keepAwake !== false,
   turnNavPosition: initMain.turnNavPosition === "left-center" || initMain.turnNavPosition === "right-center" ? initMain.turnNavPosition : "left-top",
   runningStyle: initMain.runningStyle === "shimmer" || initMain.runningStyle === "ring" ? initMain.runningStyle : "breathe",
   chatReveal: initMain.chatReveal !== false,
@@ -178,6 +181,7 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   setViewMode(m) { saveMain({ viewMode: m }); set({ viewMode: m }); },
   toggleViewMode() { const next: ViewMode = get().viewMode === "chat" ? "trace" : "chat"; saveMain({ viewMode: next }); set({ viewMode: next }); },
   setShowTurnNav(on) { saveMain({ showTurnNav: on }); set({ showTurnNav: on }); },
+  setKeepAwake(on) { saveMain({ keepAwake: on }); set({ keepAwake: on }); },
   setTurnNavPosition(p) { saveMain({ turnNavPosition: p }); set({ turnNavPosition: p }); },
   setRunningStyle(r) { saveMain({ runningStyle: r }); set({ runningStyle: r }); },
   setChatReveal(on) { saveMain({ chatReveal: on }); set({ chatReveal: on }); },

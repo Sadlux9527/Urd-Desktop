@@ -5,6 +5,7 @@ mod c2;
 mod cli_install;
 mod crash;
 mod exit_guard;
+mod keepawake;
 mod kernel;
 mod native;
 mod open_intent;
@@ -110,6 +111,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(c2::Core::default())
         .manage(exit_guard::ExitGuard::default())
+        .manage(keepawake::KeepAwake::new())
         .manage(open_intent::OpenIntents::default())
         .on_page_load(|webview, page| {
             if webview.label() == "main" && page.event() == tauri::webview::PageLoadEvent::Started {
@@ -133,6 +135,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            keepawake::keepawake_lease,
+            keepawake::keepawake_release,
             cli_install::cli_status,
             cli_install::cli_install,
             cli_install::cli_uninstall,
@@ -253,6 +257,7 @@ pub fn run() {
                 }
             }
             tauri::RunEvent::Exit => {
+                app.state::<keepawake::KeepAwake>().shutdown();
                 c2ly_core::browser::shutdown();
                 native::shutdown();
             }

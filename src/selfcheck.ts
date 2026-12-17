@@ -74,8 +74,12 @@ function emit(save = false) {
 }
 
 export const selfCheckSnapshot = () => st;
+export function subscribeSelfCheck(fn: () => void) {
+  subs.add(fn);
+  return () => { subs.delete(fn); };
+}
 export function useSelfCheck() {
-  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
+  return useSyncExternalStore(subscribeSelfCheck, selfCheckSnapshot);
 }
 export function isSelfCheckEnabled(folder: string): boolean {
   return !!folder && !!st.enabled[folder];
