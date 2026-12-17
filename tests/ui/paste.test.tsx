@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Composer } from "../../src/components/Composer";
 import { useDrafts } from "../../src/drafts";
+import { resetUploads, useUploads } from "../../src/cloud/upload";
 import { useC2 } from "../../src/store";
 import * as native from "../../src/native";
 
@@ -49,12 +50,80 @@ beforeEach(async () => {
   };
   fake.on.read_attachment = () => { throw "larger than 5 MB"; };
   await push("c2ly-usage", { me: "m1", cloud: true });
-  await list(conv("a", "a", { folder: "/w/app", on_computer: true }));
+  await list(conv("a", "a", { folder: "/w/app", on_computer: true }), conv("b", "云端"));
   useC2.getState().open("a");
   await history("a", []);
   await show(<><p>旁边的字</p><input aria-label="别的输入框" /><Composer /></>);
 });
-afterEach(() => { for (const k of Object.keys(fake.on)) delete fake.on[k]; useDrafts.setState({ buckets: {} }); });
+afterEach(() => {
+  resetUploads();
+  for (const k of Object.keys(fake.on)) delete fake.on[k];
+  useDrafts.setState({ buckets: {} });
+});
+
+/** 所有草稿里的文字和附件名：异步处理落地了没有 */
+const drafted = () => Object.values(useDrafts.getState().buckets).flatMap((b) => [b.text, ...b.atts.map((a) => a.name)]).join("\n");
+/** 切过去，等输入框换成那个对话的运行位置（a 在本机，b 在云端） */
+const switchTo = async (id: "a" | "b") => {
+  useC2.getState().open(id);
+  await history(id, []);
+  await expect.poll(() => document.querySelector<HTMLElement>(".placechip")?.dataset.place).toBe(id === "a" ? "computer" : "cloud");
+};
+
+function holdNative(op: string) {
+  const original = fake.on.native;
+  let release!: (result: unknown) => void;
+  const pending = new Promise((ok) => { release = ok; });
+  const calls: string[] = [];
+  fake.on.native = (args) => {
+    calls.push(args.op);
+    return args.op === op ? pending : original(args);
+  };
+  return { release, calls };
+}
+
+test("本机粘贴后切到云端：有路径和没路径的文件都留在本机草稿做附件", async () => {
+  const clip = holdNative("clip.files");
+  const path = "/u/说明.txt";
+  paste(box.element(), ...finder(path), new File(["正文"], "另一份.txt"));
+  await expect.poll(() => clip.calls).toContain("clip.files");
+  await switchTo("b");
+  clip.release({ files: [{ path, size: disk[path].length, dir: false }] });
+  await expect.poll(drafted).toMatch(/说明.txt[^]*另一份.txt|另一份.txt[^]*说明.txt/);
+  await switchTo("a");
+  for (const name of ["说明.txt", "另一份.txt"]) {
+    await expect.element(page.getByRole("button", { name: `移除 ${name}` })).toBeVisible();
+  }
+  await switchTo("b");
+  await expect.element(page.getByText(/说明.txt|另一份.txt/)).not.toBeInTheDocument();
+});
+
+test("本机粘贴后切走：写成 @路径时按发起那个对话的文件夹算相对路径", async () => {
+  disk["/w/app/a.zip"] = bytes("zip");
+  const clip = holdNative("clip.files");
+  paste(box.element(), ...finder("/w/app/a.zip"));
+  await expect.poll(() => clip.calls).toContain("clip.files");
+  await switchTo("b");
+  clip.release({ files: [{ path: "/w/app/a.zip", size: 3, dir: false }] });
+  await expect.poll(drafted).toContain("a.zip");
+  await switchTo("a");
+  await expect.element(box).toHaveValue("@a.zip ");
+});
+
+test("云端选文件时切到本机：文件只在云端草稿显示上传卡", async () => {
+  await switchTo("b");
+  const dialog = holdNative("dlg.open");
+  await userEvent.click(page.getByTitle("添加附件、技能或工作树"));
+  await userEvent.click(page.getByRole("menuitem", { name: /添加文件/ }));
+  await expect.poll(() => dialog.calls).toContain("dlg.open");
+  await switchTo("a");
+  dialog.release({ paths: ["/u/说明.txt"] });
+  await expect.poll(() => useUploads.getState().list.length > 0 || drafted().includes("说明.txt")).toBe(true);
+  await switchTo("b");
+  await expect.element(page.getByRole("progressbar", { name: "说明.txt 上传进度" })).toBeVisible();
+  await switchTo("a");
+  await expect.element(page.getByText("说明.txt")).not.toBeInTheDocument();
+});
 
 /** 发出去，看服务器收到的图有多大 */
 const sentImage = async () => {

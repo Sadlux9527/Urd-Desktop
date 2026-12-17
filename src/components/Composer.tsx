@@ -399,16 +399,16 @@ export function Composer({ home }: { home?: boolean }) {
   }, [atts, draftScope]); // eslint-disable-line react-hooks/exhaustive-deps
   const removeAtt = (id: string) => { dropData(id); setAtts((arr) => arr.filter((x) => x.id !== id)); };
   /** 在电脑上运行的对话：读不了的文件和文件夹写成 @路径，Claude 自己去打开（照官方 app.js 的 takePath）。 */
-  const addRef = (p: string, scope: string, dir = false) => {
+  const addRef = (p: string, scope: string, dir = false, folder = folderOf(useC2.getState())) => {
     setTextFor(scope, (t) => {
-      const v = t + (t && !/\s$/.test(t) ? " " : "") + atPath(folderOf(useC2.getState()), p, dir) + " ";
+      const v = t + (t && !/\s$/.test(t) ? " " : "") + atPath(folder, p, dir) + " ";
       if (scope === draftScopeRef.current) caret.current = v.length;
       return v;
     });
     if (scope === draftScopeRef.current) ta.current?.focus();
   };
   const toPath = (a: Att) => { removeAtt(a.id); addRef(a.path!, draftScopeRef.current); };
-  const startAtt = (a: Att, src: { path?: string; file?: File }, scope = draftScopeRef.current) => {
+  const startAtt = (a: Att, src: { path?: string; file?: File }, scope = draftScopeRef.current, folder = folderOf(useC2.getState())) => {
     const curAtts = useDrafts.getState().buckets[scope]?.atts ?? [];
     if (a.path && curAtts.some((x) => x.path === a.path)) return; // 同一个文件不重复加
     setAttsFor(scope, (arr) => [...arr, a]);
@@ -421,15 +421,23 @@ export function Composer({ home }: { home?: boolean }) {
       if (done.status === "failed" && a.path) {
         dropData(a.id);
         setAttsFor(scope, (arr) => arr.filter((x) => x.id !== a.id));
-        addRef(a.path, scope);
+        addRef(a.path, scope, false, folder);
         localNote(`${a.name}：${done.error || "读不出来"}。已改成文件路径，让 Claude 自己打开。`);
         return;
       }
       setAttsFor(scope, (arr) => arr.map((x) => (x.id === a.id ? { ...done, pageSpec: x.pageSpec ?? done.pageSpec } : x)));
     });
   };
-  const addImagePath = async (filePath: string, scope = draftScopeRef.current) => {
-    if ((useDrafts.getState().buckets[scope]?.imgs.length ?? 0) >= IMAGE_LIMIT) { addRef(filePath, scope); return; }
+  // 等剪贴板、选文件窗口或读图返回时，用户可能已经切到了另一种对话。
+  const fileTarget = () => { const st = useC2.getState(); return { scope: draftScopeRef.current, cloud: convCloud(st), folder: folderOf(st) }; };
+  type FileTarget = ReturnType<typeof fileTarget>;
+  const inputTarget = useRef<FileTarget | null>(null);
+  const openFileInput = (target: FileTarget) => {
+    inputTarget.current = target;
+    fileInput.current?.click();
+  };
+  const addImagePath = async (filePath: string, { scope, cloud, folder }: FileTarget) => {
+    if ((useDrafts.getState().buckets[scope]?.imgs.length ?? 0) >= IMAGE_LIMIT) { addRef(filePath, scope, false, folder); return; }
     try {
       const a = await transport.invoke<{ media_type: string; data: string }>("read_attachment", { path: filePath });
       if (a?.media_type && a?.data && IMAGE_TYPES.includes(a.media_type)) {
@@ -437,9 +445,9 @@ export function Composer({ home }: { home?: boolean }) {
       }
     } catch {
       // 云端对话：读不了的图片（太大）当文件传上去
-      if (convCloud(useC2.getState())) { void addUpload(scope, { path: filePath }); return; }
+      if (cloud) { void addUpload(scope, { path: filePath }); return; }
       try { await addBigImage(await native.readFile(filePath), IMAGE_MIME[extOf(filePath)], scope); }
-      catch { addRef(filePath, scope); } // 缩不了，或者读不了
+      catch { addRef(filePath, scope, false, folder); } // 缩不了，或者读不了
     }
   };
   const addBigImage = async (bytes: Uint8Array, mime: string, scope: string) => {
@@ -447,40 +455,41 @@ export function Composer({ home }: { home?: boolean }) {
     setImgsFor(scope, (arr) => (arr.length >= IMAGE_LIMIT ? arr : [...arr, img]));
   };
   /** 拖进来或「+」选的本机路径：图片照旧做缩略图，文档和表格做成附件卡，其余写成 @路径。 */
-  const addPaths = async (paths: string[], scope = draftScopeRef.current) => {
-    const cloud = convCloud(useC2.getState());
+  const addPaths = async (paths: string[], target = fileTarget()) => {
+    const { scope, cloud, folder } = target;
     for (const p of paths) {
       const name = baseName(p), k = kindOf(name);
       // 云端对话：图片满了以后和别的文件都传到容器（不在这里抽文字），消息里写它在哪
       if (cloud && (k !== "image" || (useDrafts.getState().buckets[scope]?.imgs.length ?? 0) >= IMAGE_LIMIT)) { void addUpload(scope, { path: p }); continue; }
-      if (k === "image") { await addImagePath(p, scope); continue; }
+      if (k === "image") { await addImagePath(p, target); continue; }
       let size = 0;
       try {
         const st = await native.stat(p);
-        if (st.type === "dir") { addRef(p, scope, true); continue; }
+        if (st.type === "dir") { addRef(p, scope, true, folder); continue; }
         size = st.size ?? 0;
       } catch { /* 读不到信息交给 extract 报错 */ }
-      if (!k) { addRef(p, scope); continue; }
-      startAtt({ id: newId(), name, path: p, kind: k, size, status: "reading", notes: [] }, { path: p }, scope);
+      if (!k) { addRef(p, scope, false, folder); continue; }
+      startAtt({ id: newId(), name, path: p, kind: k, size, status: "reading", notes: [] }, { path: p }, scope, folder);
     }
   };
   const pickFiles = async () => {
+    const target = fileTarget();
     try {
       const r = await native.pickFiles({ multiple: true, title: "选择要附上的文件" });
-      if (r.status === "picked") addPaths(r.paths);
-      else if (r.status === "unavailable") fileInput.current?.click();
+      if (r.status === "picked") addPaths(r.paths, target);
+      else if (r.status === "unavailable") openFileInput(target);
     } catch (e) {
       localNote("打不开选文件窗口：" + (e instanceof Error ? e.message : String(e)));
     }
   };
 
-  const addFile = (f: File, scope = draftScopeRef.current) => {
+  const addFile = (f: File, { scope, cloud, folder }: FileTarget) => {
     const k = kindOf(f.name);
-    if (convCloud(useC2.getState())) {
+    if (cloud) {
       const img = IMAGE_TYPES.includes(f.type) && f.size <= IMAGE_BYTES && (useDrafts.getState().buckets[scope]?.imgs.length ?? 0) < IMAGE_LIMIT;
       if (!img) { void addUpload(scope, { file: f }); return; }
     }
-    if (k && k !== "image") { startAtt({ id: newId(), name: f.name, kind: k, size: f.size, status: "reading", notes: [] }, { file: f }, scope); return; }
+    if (k && k !== "image") { startAtt({ id: newId(), name: f.name, kind: k, size: f.size, status: "reading", notes: [] }, { file: f }, scope, folder); return; }
     if (!k && !IMAGE_TYPES.includes(f.type)) { localNote(unsupportedHint(f.name)); return; }
     if (!IMAGE_TYPES.includes(f.type)) return;
     if ((useDrafts.getState().buckets[scope]?.imgs.length ?? 0) >= IMAGE_LIMIT) { localNote(`一条消息最多带 ${IMAGE_LIMIT} 张图，${f.name} 没有附上。`, "warn"); return; }
@@ -498,7 +507,7 @@ export function Composer({ home }: { home?: boolean }) {
     const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
     if (!files.length) return false;
     e.preventDefault();
-    const scope = draftScopeRef.current;
+    const target = fileTarget();
     void (async () => {
       const copied = await native.call<{ files: { path: string; dir: boolean; size: number }[] }>("clip.files").then((r) => r.files ?? []).catch(() => []);
       const paths: string[] = [], rest: File[] = [];
@@ -507,8 +516,8 @@ export function Composer({ home }: { home?: boolean }) {
         const i = copied.findIndex((c) => baseName(c.path).normalize() === f.name.normalize() && (c.dir || c.size === f.size));
         if (i < 0) rest.push(f); else paths.push(...copied.splice(i, 1).map((c) => c.path));
       }
-      rest.forEach((f) => addFile(f, scope));
-      await addPaths(paths, scope);
+      rest.forEach((f) => addFile(f, target));
+      await addPaths(paths, target);
     })();
     return true;
   };
@@ -902,7 +911,8 @@ export function Composer({ home }: { home?: boolean }) {
           e.preventDefault();
           fileDragDepth.current = 0;
           setDrop(false);
-          [...e.dataTransfer.files].forEach((f) => addFile(f));
+          const target = fileTarget();
+          [...e.dataTransfer.files].forEach((f) => addFile(f, target));
         }}>
         <Mascot />
         {s.rewind?.fork && (
@@ -1038,7 +1048,12 @@ export function Composer({ home }: { home?: boolean }) {
             </div>
           </div>
           <input ref={fileInput} type="file" accept={cloudConv ? undefined : ["image/png", "image/jpeg", "image/gif", "image/webp", ...ACCEPT_EXTS.map((e) => "." + e)].join(",")} multiple hidden
-            onChange={(e) => { [...(e.target.files || [])].forEach((f) => addFile(f)); e.target.value = ""; }} />
+            onChange={(e) => {
+              const target = inputTarget.current ?? fileTarget();
+              inputTarget.current = null;
+              [...(e.target.files || [])].forEach((f) => addFile(f, target));
+              e.target.value = "";
+            }} />
         </div>
         <div className="composer-send-status" role="status">{!sending ? "" : queuedMove ? "正在搬另一个对话，搬完就发这条…" : "正在准备发送…"}</div>
         <div className="bar inline-bar">
@@ -1049,7 +1064,7 @@ export function Composer({ home }: { home?: boolean }) {
               plan={plan}
               hasSnippets={s.prefs.snippets.length > 0}
               hasFolder={!!s.where}
-              onPickImages={() => fileInput.current?.click()}
+              onPickImages={() => openFileInput(fileTarget())}
               onPickFiles={pickFiles}
               onTogglePlan={togglePlan}
               onWorktree={() => createWorktree(s.where)}
