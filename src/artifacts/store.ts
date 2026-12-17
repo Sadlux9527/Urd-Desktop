@@ -34,7 +34,7 @@ const rel = (id: string, ...p: string[]) => {
 
 async function abs(r: string): Promise<string> {
   const h = await native.hello();
-  if (!h) throw new Error("原生通道不可用，成品要在打过补丁的 C2 里用");
+  if (!h) throw new Error("原生通道不可用，成品要在 Urd 桌面应用里用");
   return h.dataDir + "/" + r;
 }
 async function readJson<T>(r: string): Promise<T | null> {

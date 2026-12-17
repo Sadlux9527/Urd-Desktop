@@ -88,7 +88,7 @@ export function ProjectPage() {
                 {page.tab === "notes" && <NotesTab folder={page.folder} pid={proj.id} />}
                 {page.tab === "memory" && <MemoryTab folder={page.folder} pid={proj.id} />}
                 {page.tab === "design" && <DesignTab folder={page.folder} pid={proj.id} />}
-                <p className="set-d proj-where">项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}按当前账号区分</p>
+                <p className="set-d proj-where">项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}按文件夹区分，换账号也共用</p>
               </>}
           </div>
         </section>
