@@ -1,6 +1,7 @@
 //! Urd Desktop 使用内置核心连接服务器，可从官方客户端导入账号和设置。
 //! 页面要的本机能力走 native 命令（src-tauri/src/native）。
 
+mod artifact_win;
 mod c2;
 mod cli_install;
 mod crash;
@@ -14,7 +15,9 @@ mod open_intent;
 mod shell_path;
 mod tray;
 
+use open_intent::LaunchAction;
 use serde_json::Value;
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_deep_link::DeepLinkExt;
 
@@ -55,9 +58,28 @@ fn relaunch(app: AppHandle) {
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        c2::set_artifact_only(app, false);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+// macOS 可能在 setup 创建 main 之前就送来 Opened。
+struct Startup(Mutex<Option<Vec<LaunchAction>>>);
+
+fn launch(app: &AppHandle, action: LaunchAction) {
+    if let Some(pending) = app.state::<Startup>().0.lock().unwrap().as_mut() {
+        pending.push(action);
+        return;
+    }
+    match action {
+        LaunchAction::ShowMain => show_main(app),
+        LaunchAction::Artifact(id) => artifact_win::open(app, id),
+        LaunchAction::Main(intent) => {
+            show_main(app);
+            app.state::<open_intent::OpenIntents>().push(app, intent);
+        }
     }
 }
 
@@ -66,6 +88,10 @@ pub fn run() {
     let mut ctx = tauri::generate_context!();
     #[cfg(target_os = "macos")]
     cli_install::mac::handle_launch(&ctx.config().identifier);
+    // 先隐藏再按启动意图显示，避免成品冷启动闪一下主窗口（含平台配置覆盖）。
+    if let Some(main) = ctx.config_mut().app.windows.iter_mut().find(|w| w.label == "main") {
+        main.visible = false;
+    }
     // 开发用：C2DESK_START=tests/smoke/index.html 让主窗口直接打开某个页面（冒烟测试）。
     // 要在建窗口前换：Windows 上窗口刚建好时 url() 还是 about:blank，拼不出地址
     if let (Ok(p), Some(w)) = (
@@ -88,10 +114,7 @@ pub fn run() {
     });
     let built = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            show_main(app);
-            if let Some(intent) = open_intent::parse_launch(&args, cwd.as_ref()) {
-                app.state::<open_intent::OpenIntents>().push(app, intent);
-            }
+            launch(app, open_intent::parse_launch(&args, cwd.as_ref()).unwrap_or(LaunchAction::ShowMain));
         }))
         .plugin(tauri_plugin_deep_link::init())
         // 只记 Urd 自己写的（都经过 crash::scrub 打码），依赖库的日志不进文件，免得网址里带的凭据落盘
@@ -115,6 +138,7 @@ pub fn run() {
         .manage(exit_guard::ExitGuard::default())
         .manage(keepawake::KeepAwake::new())
         .manage(open_intent::OpenIntents::default())
+        .manage(Startup(Mutex::new(Some(Vec::new()))))
         .on_page_load(|webview, page| {
             if webview.label() == "main" && page.event() == tauri::webview::PageLoadEvent::Started {
                 webview.state::<exit_guard::ExitGuard>().reset();
@@ -128,8 +152,28 @@ pub fn run() {
                 log::warn!("托盘没建起来：{e}");
             }
             let cwd = std::env::current_dir().unwrap_or_default();
-            if let Some(intent) = open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd) {
-                app.state::<open_intent::OpenIntents>().push(app.handle(), intent);
+            let startup = app.state::<Startup>();
+            let mut pending = startup.0.lock().unwrap();
+            let mut actions = pending.take().unwrap();
+            if let Some(action) = open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd) {
+                actions.push(action);
+            }
+            let only_artifacts = !actions.is_empty()
+                && actions.iter().all(|a| matches!(a, LaunchAction::Artifact(_)));
+            c2::set_artifact_only(app.handle(), only_artifacts);
+            drop(pending);
+            if actions.is_empty() {
+                show_main(app.handle());
+            } else {
+                // 小窗可能在主页面推送设置之前就被关掉。
+                if actions.iter().any(|a| matches!(a, LaunchAction::Artifact(_))) {
+                    if let Ok(prefs) = c2::core_prefs(app.handle().clone(), app.state(), None) {
+                        c2::set_keep_running(app.state(), prefs["keepRunning"] == true);
+                    }
+                }
+                for action in actions {
+                    launch(app.handle(), action);
+                }
             }
             #[cfg(unix)]
             shell_path::start();
@@ -253,9 +297,8 @@ pub fn run() {
     let handle = app.handle().clone();
     app.deep_link().on_open_url(move |event| {
         for url in event.urls() {
-            if let Some(intent) = open_intent::parse_deep_link(url.as_str()) {
-                show_main(&handle);
-                handle.state::<open_intent::OpenIntents>().push(&handle, intent);
+            if let Some(action) = open_intent::parse_deep_link(url.as_str()) {
+                launch(&handle, action);
             }
         }
     });

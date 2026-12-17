@@ -56,8 +56,25 @@ fn directory(raw: &str, cwd: Option<&Path>) -> Option<String> {
     })
 }
 
-pub fn parse_deep_link(raw: &str) -> Option<OpenIntent> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum LaunchAction {
+    ShowMain,
+    Main(OpenIntent),
+    Artifact(String),
+}
+
+fn artifact(id: &str) -> Option<LaunchAction> {
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+        .then(|| LaunchAction::Artifact(id.into()))
+}
+
+pub fn parse_deep_link(raw: &str) -> Option<LaunchAction> {
     let url = Url::parse(raw).ok()?;
+    if url.scheme() == "urd" && url.host_str().is_some_and(|h| h.eq_ignore_ascii_case("artifact")) {
+        // Url 会折叠 ../ 等路径段，校验原始路径。
+        let path = raw.split(['?', '#']).next()?.split_once("://")?.1.split_once('/')?.1;
+        return artifact(path);
+    }
     let action = url
         .host_str()
         .filter(|host| !host.is_empty())
@@ -76,10 +93,10 @@ pub fn parse_deep_link(raw: &str) -> Option<OpenIntent> {
             _ => {}
         }
     }
-    Some(intent)
+    Some(LaunchAction::Main(intent))
 }
 
-pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
+pub fn parse_launch(args: &[String], cwd: &Path) -> Option<LaunchAction> {
     // 内部参数只认开头那几个：LaunchServices 冷启动时用 --urd-cwd 带回终端的工作目录，
     // 后面的都是用户写的，原样当文件夹或提示词
     let mut cwd = cwd;
@@ -98,6 +115,14 @@ pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
             _ => break,
         }
     }
+    if let Some(first) = args.peek() {
+        if first.as_str() == "--artifact" {
+            return artifact(args.nth(1)?);
+        }
+        if let Some(id) = first.strip_prefix("--artifact=") {
+            return artifact(id);
+        }
+    }
     let words: Vec<&str> = args.map(String::as_str).filter(|s| !s.is_empty()).collect();
     let first = words.first()?;
     if words.len() == 1
@@ -109,11 +134,11 @@ pub fn parse_launch(args: &[String], cwd: &Path) -> Option<OpenIntent> {
     }
     let folder = directory(first, Some(cwd));
     let rest = &words[usize::from(folder.is_some())..];
-    Some(OpenIntent {
+    Some(LaunchAction::Main(OpenIntent {
         folder,
         prompt: (!rest.is_empty()).then(|| rest.join(" ")),
         ..OpenIntent::default()
-    })
+    }))
 }
 
 #[derive(Default)]
@@ -185,7 +210,31 @@ mod tests {
     }
 
     fn launch(args: &[&str], cwd: &Path) -> Option<OpenIntent> {
-        parse_launch(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), cwd)
+        parse_launch(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), cwd).map(main_intent)
+    }
+
+    fn main_intent(action: LaunchAction) -> OpenIntent {
+        let LaunchAction::Main(intent) = action else { panic!("expected main window") };
+        intent
+    }
+
+    fn parse_deep_link(raw: &str) -> Option<OpenIntent> {
+        super::parse_deep_link(raw).map(main_intent)
+    }
+
+    #[test]
+    fn artifact_launch() {
+        for id in ["a1_B-9", "../x", "", "x/y", "a b"] {
+            let expected = (id == "a1_B-9").then(|| LaunchAction::Artifact(id.into()));
+            for args in [
+                vec!["urd".into(), "--artifact".into(), id.into()],
+                vec!["urd".into(), format!("--artifact={id}")],
+                vec!["urd".into(), format!("urd://artifact/{id}")],
+            ] {
+                assert_eq!(parse_launch(&args, Path::new(".")), expected, "{args:?}");
+            }
+        }
+        assert_eq!(parse_launch(&["urd".into(), "--artifact".into()], Path::new(".")), None);
     }
 
     #[test]

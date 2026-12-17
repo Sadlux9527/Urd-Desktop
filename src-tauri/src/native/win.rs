@@ -12,12 +12,21 @@ static OPENERS: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
 static NEXT: Mutex<u32> = Mutex::new(0);
 static FULLSCREEN: Mutex<bool> = Mutex::new(false);
 
-pub fn win_id(label: &str) -> u32 {
-    label.strip_prefix("pop-").and_then(|n| n.parse().ok()).unwrap_or(0)
+pub fn win_id(label: &str) -> Option<u32> {
+    if label == "main" { return Some(0); }
+    label.strip_prefix("pop-")?.parse().ok().filter(|&n| n != 0)
 }
 
 fn label_of(id: u32) -> String {
     if id == 0 { "main".into() } else { format!("pop-{id}") }
+}
+
+#[test]
+fn window_ids() {
+    assert_eq!(win_id("main"), Some(0));
+    assert_eq!(win_id("pop-3"), Some(3));
+    assert_eq!(win_id("artifact-a1"), None);
+    assert_eq!(win_id("pop-0"), None);
 }
 
 fn openers<T>(f: impl FnOnce(&mut HashMap<u32, String>) -> T) -> T {
@@ -57,12 +66,17 @@ pub fn handle(app: &AppHandle, w: &WebviewWindow, op: &str, a: &Value) -> R {
         "win.open" => open(app, w, a),
         "win.hello" => Ok(json!({ "win": me })),
         "win.post" => {
+            let me = me.ok_or("窗口没有编号")?;
             let to = a["to"].as_u64().unwrap_or(0) as u32;
             let target = if to == 0 { openers(|m| m.get(&me).cloned()).unwrap_or_else(|| "main".into()) } else { label_of(to) };
             if app.get_webview_window(&target).is_none() {
                 return Err("no target".into());
             }
             emit_to(app, &target, json!({ "type": "win.message", "from": me, "msg": a.get("msg").cloned().unwrap_or(Value::Null) }));
+            Ok(json!({ "ok": true }))
+        }
+        "win.close" if w.label().starts_with("artifact-") && a.get("id").is_none() => {
+            w.close().map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
         "win.close" => {
@@ -82,7 +96,7 @@ pub fn handle(app: &AppHandle, w: &WebviewWindow, op: &str, a: &Value) -> R {
             Ok(json!({ "ok": true }))
         }
         "win.chrome" => {
-            if me != 0 {
+            if me != Some(0) {
                 return Err("只用于主窗口".into());
             }
             if let Some(t) = s(a, "title").filter(|t| !t.is_empty()) {
@@ -100,8 +114,7 @@ pub fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     let app = w.app_handle();
     match ev {
         tauri::WindowEvent::Destroyed => {
-            let id = win_id(w.label());
-            if id != 0 {
+            if let Some(id) = win_id(w.label()).filter(|&id| id != 0) {
                 if let Some(opener) = openers(|m| m.remove(&id)) {
                     emit_to(app, &opener, json!({ "type": "win.closed", "id": id }));
                 }

@@ -25,7 +25,7 @@ export const SOURCE_MAX = 2 * 1024 * 1024; // 单版源码上限
 const ROOT = "artifacts";
 const EXT: Record<ArtKind, string> = { html: "html", svg: "svg", markdown: "md", jsx: "jsx", tsx: "tsx", sheet: "csv" };
 
-const ID_RE = /^a[0-9a-z]{6,20}$/;
+const ID_RE = /^[A-Za-z0-9_-]+$/;
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const rel = (id: string, ...p: string[]) => {
   if (!ID_RE.test(id)) throw new Error("成品 id 不对：" + id);

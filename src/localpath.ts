@@ -7,7 +7,7 @@ import { IMAGE_MIME } from "./attach/image";
 import { IMAGE_EXTS, viewKind } from "./file-kind";
 import { esc } from "./highlight";
 import { FILE_MANAGER, IS_WIN, baseName, extOf, isAbs, relTo, trimSlash } from "./paths";
-import { folderOf, useC2 } from "./store";
+import type { C2State } from "./store/types";
 
 export interface LocalRef { path: string; line?: number; col?: number }
 
@@ -141,10 +141,17 @@ export const barePathExtension = {
 // 打开
 // ---------------------------------------------------------------------------
 
-const projectRoot = () => trimSlash(folderOf(useC2.getState()));
+// 独立成品也用 Markdown，但不能因此加载会启动连接的聊天 store。
+let chat: (() => C2State) | undefined;
+let root = () => "";
+export function bindLocalPaths(get: () => C2State, folder: () => string) {
+  chat = get;
+  root = folder;
+}
+const projectRoot = () => trimSlash(root());
 /** Markdown 链接按哪个项目文件夹认（md 的缓存要分开存） */
 export const linkRoot = projectRoot;
-const note = (text: string, tone?: "err" | "warn") => useC2.getState().localNote(text, tone);
+const note = (text: string, tone?: "err" | "warn") => chat?.().localNote(text, tone);
 const copy = (s: string) => navigator.clipboard.writeText(s).catch(() => {});
 
 /** 相对路径按项目文件夹补全；~/ 和绝对路径原样交给原生层展开 */
@@ -170,9 +177,9 @@ export async function openLocal(ref: LocalRef): Promise<void> {
   const rel = inProject(ref.path);
   if (rel && viewKind(ref.path) !== "none" && !/[\\/]$/.test(ref.path)) {
     // 相对路径不确认存在：openPanelFile 会用 find_file 在项目里找
-    if (!isFull(ref.path)) { await useC2.getState().openPanelFile(rel, ref.line ?? null); return; }
+    if (!isFull(ref.path)) { await chat?.().openPanelFile(rel, ref.line ?? null); return; }
     const st = (await native.available()) ? await native.stat(ref.path).catch(() => null) : null;
-    if (!st || st.type === "file") { await useC2.getState().openPanelFile(rel, ref.line ?? null); return; }
+    if (!st || st.type === "file") { await chat?.().openPanelFile(rel, ref.line ?? null); return; }
   }
   await openDefault(ref.path);
 }

@@ -7,7 +7,7 @@ import { IS_WIN, slash } from "./paths";
 export interface NativeHello {
   version: string;
   ops: string[];
-  win: number; // 0 = C2 主窗口，>0 = 原生弹出窗口
+  win: number | null; // 0 = 主窗口，>0 = 弹出面板，独立窗口没有编号
   test: boolean;
   pid: number;
   macos: string;

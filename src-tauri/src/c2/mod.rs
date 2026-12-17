@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{atomic::Ordering, Arc, Mutex},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex, Notify};
@@ -126,6 +126,7 @@ impl Events {
 pub struct Core {
     embedded: std::sync::atomic::AtomicBool,
     keep_running: std::sync::atomic::AtomicBool,
+    hidden_for_artifacts: std::sync::atomic::AtomicBool,
     prefs: Mutex<Option<Value>>,
     lifecycle: AsyncMutex<Lifecycle>,
     events: Mutex<Events>,
@@ -577,24 +578,74 @@ pub fn set_keep_running(state: State<Core>, on: bool) {
         .keep_running
         .store(on, std::sync::atomic::Ordering::Relaxed);
 }
+#[derive(Debug, PartialEq, Eq)]
+enum MainClose {
+    Close,
+    KeepRunning,
+    HideForArtifacts,
+}
+
+fn main_close(keep: bool, artifacts: bool) -> MainClose {
+    if keep {
+        MainClose::KeepRunning
+    } else if artifacts {
+        MainClose::HideForArtifacts
+    } else {
+        MainClose::Close
+    }
+}
+
+pub fn set_artifact_only(app: &AppHandle, on: bool) {
+    app.state::<Core>().hidden_for_artifacts.store(on, Ordering::Release);
+}
+
+// 页面异步回复 Close 时也要重新判断，期间可能刚开了成品。
+pub fn hide_instead_of_close(app: &AppHandle) -> tauri::Result<bool> {
+    let keep = app.state::<Core>().keep_running.load(Ordering::Relaxed);
+    let artifacts = crate::artifact_win::opening()
+        || app.webview_windows().keys().any(|k| k.starts_with("artifact-"));
+    let action = main_close(keep, artifacts);
+    if action == MainClose::Close {
+        return Ok(false);
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        main.hide()?;
+        set_artifact_only(app, action == MainClose::HideForArtifacts);
+        if !keep {
+            close_popouts(app);
+        }
+    }
+    Ok(true)
+}
+
+fn should_exit(label: &str, for_artifacts: bool, keep: bool, other: bool) -> bool {
+    label.starts_with("artifact-") && for_artifacts && !keep && !other
+}
+
+pub fn artifact_closed(app: &AppHandle, closing: &str) {
+    let state = app.state::<Core>();
+    let other = crate::artifact_win::opening() || app.webview_windows().iter().any(|(label, w)| {
+        label != closing && label.starts_with("artifact-")
+            && (w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
+    });
+    if should_exit(closing, state.hidden_for_artifacts.load(Ordering::Acquire),
+        state.keep_running.load(Ordering::Relaxed), other) {
+        set_artifact_only(app, false);
+        app.exit(0);
+    }
+}
+
 pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
+        tauri::WindowEvent::Destroyed if window.label().starts_with("artifact-") => {
+            artifact_closed(window.app_handle(), window.label());
+        }
         tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
             commands::transfer::offer(paths)
         }
-        tauri::WindowEvent::CloseRequested { api, .. }
-            if window.label() == "main"
-                && window
-                    .state::<Core>()
-                    .keep_running
-                    .load(std::sync::atomic::Ordering::Relaxed) =>
-        {
-            api.prevent_close();
-            let _ = window.hide();
-        }
         tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
             let app = window.app_handle();
-            if crate::exit_guard::request_close(app) {
+            if hide_instead_of_close(app).unwrap_or(true) || crate::exit_guard::request_close(app) {
                 api.prevent_close();
             } else {
                 close_popouts(app);

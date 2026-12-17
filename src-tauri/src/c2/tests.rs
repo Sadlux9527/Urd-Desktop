@@ -22,6 +22,23 @@ use tokio_rustls::{
 };
 use zeroize::Zeroizing;
 
+#[test]
+fn only_last_artifact_can_end_an_artifact_only_session() {
+    assert!(should_exit("artifact-a", true, false, false));
+    assert!(!should_exit("artifact-a", true, true, false), "保持运行");
+    assert!(!should_exit("artifact-a", true, false, true), "另有成品");
+    assert!(!should_exit("pop-1", false, false, false), "在后台继续");
+    assert!(!should_exit("pop-1", true, false, false), "收回面板");
+    assert!(!should_exit("artifact-a", false, false, false), "Cmd+H 或已唤回主窗");
+}
+
+#[test]
+fn recheck_main_close_after_page_reply() {
+    assert_eq!(main_close(false, false), MainClose::Close);
+    assert_eq!(main_close(false, true), MainClose::HideForArtifacts);
+    assert_eq!(main_close(true, true), MainClose::KeepRunning);
+}
+
 #[tokio::test]
 async fn unexpected_exit_clears_running_and_reports_failure() {
     let core = Core::default();

@@ -78,7 +78,8 @@ pub fn finish_main_exit(app: AppHandle, action: ExitAction) -> tauri::Result<()>
             if let Some(window) = app.get_webview_window("main") {
                 if matches!(action, ExitAction::Hide) {
                     window.hide()?;
-                } else {
+                    crate::c2::set_artifact_only(&app, false);
+                } else if !crate::c2::hide_instead_of_close(&app)? {
                     crate::c2::close_popouts(&app);
                     window.destroy()?;
                 }

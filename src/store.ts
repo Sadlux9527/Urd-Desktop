@@ -5,6 +5,7 @@ import { bindActivity, noteToolCall } from "./store/activity";
 import { createSessionList } from "./store/session-list";
 import { createExports } from "./store/exports";
 import { create } from "zustand";
+import { bindLocalPaths } from "./localpath";
 import { control, isCoreMode, isEmbedded, readParentPrefs, readParentUsage, transport } from "./bridge";
 import { Timeline, emptyStats, type ChatEvent, type Item } from "./timeline";
 import { reportAttention, reportQuota } from "./attention";
@@ -1302,6 +1303,8 @@ export const useC2 = create<C2State>((set, get, api) => {
 
   };
 });
+
+bindLocalPaths(useC2.getState, () => folderOf(useC2.getState()));
 
 // 未读的蓝点重启后还在
 useC2.subscribe((s, was) => { if (s.unreadSessions !== was.unreadSessions) save({ unread: s.unreadSessions }); });

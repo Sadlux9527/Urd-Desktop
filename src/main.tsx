@@ -1,15 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import { applyTheme, loadTheme } from "./theme";
 import { announce } from "./native";
-import { watchAppUpdate } from "./app-update";
-import { isShell } from "./bridge";
-import { startAuto } from "./core/auto";
-import { initCore, ownsCore } from "./core/conn";
-import { billingOnline } from "./cloud/billing";
-import { cloudOn, useC2 } from "./store";
-import { bootMark, warmHistoryDb } from "./history-cache";
 import { isPopout, popoutTab } from "./popout-link";
 import { noticeLastCrash, reportError, watchErrors } from "./error-report";
 import "katex/dist/katex.min.css";
@@ -45,7 +37,12 @@ watchErrors();
 applyTheme(loadTheme(), false, false);
 const root = createRoot(document.getElementById("root")!);
 
-if (isPopout) {
+const artifactId = window.parent === window && new URLSearchParams(location.search).get("artifact");
+if (artifactId) {
+  void import("./components/StandaloneArtifact").then(({ StandaloneArtifact }) => {
+    root.render(<BootErrorBoundary><StandaloneArtifact id={artifactId} /></BootErrorBoundary>);
+  });
+} else if (isPopout) {
   // 弹出窗口（原生子窗口）：只渲染一个面板，store 是主窗口的镜像，不直接碰 __TAURI__
   document.documentElement.classList.add("popout");
   void Promise.all([import("./popout"), import("./components/Panel"), import("./components/ui")]).then(([pop, panel, ui]) => {
@@ -54,6 +51,16 @@ if (isPopout) {
     root.render(<BootErrorBoundary><panel.PopoutPanel tab={tab} /><ui.DialogHost /></BootErrorBoundary>);
   });
 } else {
+  void startMain();
+}
+
+async function startMain() {
+  // store 模块加载时就会启动传输和定时器，不能从独立成品入口静态导入。
+  const [{ default: App }, { watchAppUpdate }, { isShell }, { startAuto }, { initCore, ownsCore },
+    { billingOnline }, { cloudOn, useC2 }, { bootMark, warmHistoryDb }] = await Promise.all([
+    import("./App"), import("./app-update"), import("./bridge"), import("./core/auto"),
+    import("./core/conn"), import("./cloud/billing"), import("./store"), import("./history-cache"),
+  ]);
   // 订阅和工单只由主窗口查询；连上且认出 Cloud 账号后问一次，离线或换账号后可再问。
   let billed = false;
   const refreshBilling = (s: ReturnType<typeof useC2.getState>) => {
