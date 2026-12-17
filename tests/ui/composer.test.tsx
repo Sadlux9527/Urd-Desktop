@@ -140,12 +140,16 @@ test("回答中按 Esc 需连按两次才停，超时重置，点停止按钮一
   await expect.element(hint).not.toBeInTheDocument();
   expect(got("chat_stop")).toEqual([]);
 
-  await userEvent.keyboard("{Escape}");
-  await expect.element(hint).toBeVisible();
-  expect(got("chat_stop")).toEqual([]);
-
-  // 期限内紧接着再按一次才停
-  await userEvent.keyboard("{Escape}");
+  // 两次真实按键之间的浏览器通信不计入连按期限。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await userEvent.keyboard("{Escape}");
+    await expect.element(hint).toBeVisible();
+    expect(got("chat_stop")).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+  } finally {
+    vi.useRealTimers();
+  }
   await expect.poll(() => got("chat_stop")).toEqual([{ t: "chat_stop", session: "a" }]);
   await expect.element(hint).not.toBeInTheDocument();
 

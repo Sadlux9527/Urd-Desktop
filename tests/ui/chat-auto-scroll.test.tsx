@@ -113,7 +113,10 @@ test("主对话向上读时只请求一页，旧页插入和晚到的图片都�
     await press("Home");
     await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
     await scrollTo(box().clientHeight);
-    await press("Home");
+    // 第二次上滚验证在途请求去重。和停手计时用例一样给出按键和滚动位置，
+    // 不依赖 Chromium 紧接着程序滚动再启动一次原生平滑滚动。
+    box().dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    await scrollTo(0);
     expect(older()).toHaveLength(1);
     const mark = box().querySelector(".m.user")!;
     const before = topOf(mark);

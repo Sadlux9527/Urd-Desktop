@@ -172,9 +172,10 @@ test("窗口最小化或被挡住时照样识别、照样画页面图", async ()
 test("点停止：不再识别后面的页", async () => {
   let open!: () => void;
   headGate = new Promise((ok) => { open = ok; });
-  // 停在第 1 页刚开始、还没画页面图的时候点停止，同步点不受渲染快慢影响。页面缩小，放行后画得快
+  // 文件名在 PDF 解析前就有。等卡片确认是扫描件，再检查第 1 页的读请求。
   try {
     await drop("/u/长.pdf", range(8).map(color), 1 / 8);
+    await expect.element(card("长").getByText(/扫描件 · 识别中 0\/8/)).toBeVisible();
     await userEvent.click(card("长"));
     await expect.poll(() => heads).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "停止" }));

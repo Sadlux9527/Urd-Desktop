@@ -182,6 +182,21 @@ test("⌘K 搜索设置项（支持别名），选中后打开对应设置页并
   await expect.element(dlg.getByText("界面字号", { exact: true })).toBeVisible();
 });
 
+test("设置搜索：目标行在打开设置后才出现，也能定位", async ({ onTestFinished }) => {
+  hide();
+  const mascotPos = loadAttentionPrefs().mascotPos;
+  onTestFinished(() => { saveAttentionPrefs({ mascotPos }); });
+  saveAttentionPrefs({ mascotPos: "hidden" });
+  const title = "天鹅头顶像素气泡";
+  useC2.getState().openSettings("general", { title });
+  await show(<SettingsModal />);
+  await expect.element(page.getByRole("radio", { name: "隐藏", checked: true })).toBeVisible();
+  expect(document.body.textContent).not.toContain(title);
+  await userEvent.click(page.getByRole("radio", { name: "右侧", exact: true }));
+  await expect.element(page.getByText(title, { exact: true })).toBeVisible();
+  await expect.poll(() => document.querySelector("[data-set-found]")?.textContent ?? "").toContain(title);
+});
+
 test("设置搜索清单防过期：清单里每一项打开对应设置页都能找到这个名称", async ({ onTestFinished }) => {
   hide();
   const prevMascot = loadAttentionPrefs().mascotPos;

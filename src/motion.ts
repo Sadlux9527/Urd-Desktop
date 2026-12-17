@@ -22,7 +22,12 @@ export function usePresence(open: boolean, exitVar: string, fallback: number) {
   if (open !== initial.current) toggled.current = true;
   useEffect(() => {
     if (open) { setMounted(true); return; }
-    const t = setTimeout(() => setMounted(false), motionReduced() ? 0 : motionMs(exitVar, fallback));
+    // 遮挡时 CSS 已关掉过渡，后台定时器还可能被节流。
+    if (motionReduced() || document.documentElement.hasAttribute("data-page-hidden")) {
+      setMounted(false);
+      return;
+    }
+    const t = setTimeout(() => setMounted(false), motionMs(exitVar, fallback));
     return () => clearTimeout(t);
   }, [open]);
   return { mounted: open || mounted, closing: !open && mounted, anim: toggled.current };

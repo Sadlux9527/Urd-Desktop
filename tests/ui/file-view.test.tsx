@@ -157,7 +157,10 @@ test("图片：先适应宽度，点一下看原尺寸", async () => {
   put("/work/大图.png", await png(1600, 400));
   await open("大图.png");
   const img = page.getByRole("img", { name: "大图.png" });
-  await expect.poll(() => (img.element() as HTMLImageElement).naturalWidth).toBe(1600);
+  await expect.element(img).toBeInTheDocument();
+  const image = img.element() as HTMLImageElement;
+  await image.decode();
+  expect(image.naturalWidth).toBe(1600);
   expect(img.element().clientWidth).toBeLessThan(600);
   await userEvent.click(button("原尺寸"));
   await expect.poll(() => img.element().clientWidth).toBe(1600);

@@ -2,7 +2,7 @@ import {
   CardIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, HistoryIcon, McpIcon, PackageIcon, PaletteIcon, SlidersIcon,
   SupportIcon, TerminalIcon, UserIcon, ZapIcon, type Icon,
 } from "./icons";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { isCoreMode } from "../bridge";
 import { cloudOn, useC2, type SettingsTab } from "../store";
 import { SchedulesTab } from "./CoreAuto";
@@ -48,12 +48,11 @@ export function SettingsModal() {
   const unread = useBilling(unreadOf);
   const tabs = TABS.filter((t) => (cloud || !CLOUD_TABS.has(t.id)) && (t.id !== "support" || supportOn));
 
-  useEffect(() => {
-    if (!tab || !target?.title) return;
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box || !tab || !target?.title) return;
     let found: HTMLElement | undefined;
-    const raf = requestAnimationFrame(() => {
-      const box = scrollRef.current;
-      if (!box) return;
+    const locate = () => {
       const nodes = [...box.querySelectorAll<HTMLElement>(".set-t, h3, label")];
       const find = (wanted: string) => nodes.find((el) => {
         const t = el.textContent?.trim() || "";
@@ -65,9 +64,18 @@ export function SettingsModal() {
       row.scrollIntoView({ block: "center" });
       row.setAttribute("data-set-found", "");
       found = row;
+    };
+    locate();
+    if (found) return () => found?.removeAttribute("data-set-found");
+    // 条件行可能在子页切换或偏好加载后才出现。只观察当前页，避免用户已经翻走后再抢位置。
+    const observer = new MutationObserver(() => {
+      locate();
+      if (found) observer.disconnect();
     });
-    return () => { cancelAnimationFrame(raf); found?.removeAttribute("data-set-found"); };
-  }, [tab, target?.seq, target?.title]);
+    observer.observe(box, { childList: true, subtree: true, characterData: true });
+    const timer = window.setTimeout(() => observer.disconnect(), 3000);
+    return () => { clearTimeout(timer); observer.disconnect(); found?.removeAttribute("data-set-found"); };
+  }, [tab, target]);
 
   // 用 layout effect：窗口画出来时 Esc 就已经管用。WebKit 的 effect 会晚一拍，刚打开就按 Esc 会落空
   useLayoutEffect(() => {

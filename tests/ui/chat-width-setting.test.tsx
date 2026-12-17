@@ -38,9 +38,16 @@ async function open(turns = 3) {
   useC2.getState().setPanel(false);
   useC2.getState().closeSplit();
   await show(<App />, false);
-  await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
-  // 侧栏收起的动画放完才量
-  await expect.poll(() => document.querySelector("aside.side")).toBeNull();
+  // 这里只需要侧栏卸载后的宽度，不让退场动画参与测量。
+  const root = document.documentElement, motion = root.dataset.motion;
+  root.dataset.motion = "reduced";
+  try {
+    await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+    await expect.poll(() => document.querySelector("aside.side")).toBeNull();
+  } finally {
+    if (motion === undefined) delete root.dataset.motion;
+    else root.dataset.motion = motion;
+  }
   await history("w", seal(Array.from({ length: turns }, (_, i) => [
     user(`第 ${i + 1} 问`),
     text(i === turns - 1 ? LONG : `第 ${i + 1} 答`),
