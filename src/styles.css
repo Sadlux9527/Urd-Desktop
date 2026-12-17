@@ -1319,9 +1319,29 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .p-card-body { border-top: var(--hairline) solid var(--divider); }
 
 /* Diff 视图与行内评论 */
-.p-diff { font: 12px/1.55 var(--font-code); overflow-x: auto; background: var(--code-block); }
-.p-diff.is-wrap { overflow-x: hidden; }
-.p-diff-row { display: grid; grid-template-columns: 34px 34px 16px minmax(0, 1fr); padding: 0 8px 0 4px; cursor: pointer; white-space: pre; }
+.p-review-tools, .p-cmt-bar, .p-cmt-acts { flex-wrap: wrap; }
+.p-edit-meta { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: var(--hairline) solid var(--divider); }
+.p-review-edit.is-undone { opacity: 0.72; }
+.p-review-edit.is-err { border-left: 2px solid var(--bad); }
+.p-diff, .p-cmt-bar { color: var(--ink); }
+.p-diff { container: review / inline-size; font: 12px/1.55 var(--font-code); overflow-x: auto; background: var(--code-block); }
+.p-diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 单列整块横滚；分栏只滚长代码行，不让左侧长行挤走右侧。 */
+.p-diff:not(.is-wrap) .p-diff-grid { min-width: var(--diff-min, max-content); }
+.p-diff.split .p-diff-grid { display: grid; --diff-min: 0; --diff-scroll: auto; --diff-empty: 0px; --diff-rule: 1px solid var(--divider); }
+@container review (min-width: 680px) {
+  .p-diff.auto .p-diff-grid { display: grid; --diff-min: 0; --diff-scroll: auto; --diff-empty: 0px; --diff-rule: 1px solid var(--divider); }
+}
+.p-diff-grid > * { grid-row: var(--split-row); grid-column: 1 / -1; }
+.p-diff-cell.old { grid-column: 1; }
+.p-diff-cell.old { --new-ln: var(--diff-empty, 34px); }
+.p-diff-cell.new { grid-column: -2; border-left: var(--diff-rule, none); --old-ln: var(--diff-empty, 34px); }
+.p-diff:not(.is-wrap) .p-diff-row { overflow-x: var(--diff-scroll, visible); }
+.p-diff-fold, .p-cmt-box, .p-cmt-pill, .p-diff .cloud-diff-more { position: sticky; left: 0; width: min(100%, 100cqi); box-sizing: border-box; }
+.p-diff-row:not([title]) { cursor: text; }
+.p-diff-row mark { color: inherit; border-radius: 2px; background: color-mix(in oklch, var(--ok) 32%, transparent); }
+.p-diff-row.del mark { background: color-mix(in oklch, var(--bad) 32%, transparent); }
+.p-diff-row { display: grid; grid-template-columns: var(--old-ln, 34px) var(--new-ln, 34px) 16px minmax(0, 1fr); padding: 0 8px 0 4px; cursor: pointer; white-space: pre; }
 .p-diff.is-wrap .p-diff-row { white-space: pre-wrap; overflow-wrap: anywhere; }
 .p-diff-row:hover { filter: brightness(0.97); }
 :root[data-mode="dark"] .p-diff-row:hover { filter: brightness(1.08); }
@@ -1339,7 +1359,7 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .p-cmt-box textarea { width: 100%; padding: 6px 8px; border-radius: var(--r-s); border: var(--hairline) solid var(--border-2); background: var(--canvas); font-size: var(--fs-s); line-height: 1.45; resize: vertical; }
 .p-cmt-acts { display: flex; justify-content: flex-end; gap: 6px; }
 .p-cmt-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; background: var(--accent-soft); color: var(--ink); font: var(--fs-s)/1.4 var(--font-ui); cursor: pointer; border-bottom: var(--hairline) solid var(--divider); }
-.p-cmt-pill span { min-width: 0; overflow-wrap: anywhere; }
+.p-cmt-pill span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .p-cmt-pill button { flex: none; color: var(--ink-3); font-size: var(--fs-l); padding: 0 4px; }
 .p-cmt-pill button:hover { color: var(--ink); }
 .p-cmt-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-pop); background: var(--card); border: var(--hairline) solid var(--border-2); box-shadow: var(--shadow-pop); font-size: var(--fs-s); }

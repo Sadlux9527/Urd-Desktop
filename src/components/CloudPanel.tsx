@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useC2 } from "../store";
 import { cloudShell, gitCmd, GIT_LIST, okBranch, parseGitList, useGit, type GitRepo } from "../cloud/shell";
-import { buildDiffRows, diffLines, splitLines } from "../activity";
 import { highlight } from "../highlight";
 import * as native from "../native";
 import { cloudList, cloudPart, cloudRemove, newId, type CloudEntry } from "../cloud/files";
@@ -13,9 +12,8 @@ import { addUpload, dropUpload, retryUpload, useUploads } from "../cloud/upload"
 import { cloudRecords, cloudSignature, isCloudChange, laterChanges, undoable, type CloudRecord } from "../cloud/panel";
 import { sz } from "../cloud/steps";
 import { Caret, CheckIcon, ChevronLeftIcon, CloseIcon, FileKindIcon, RefreshIcon } from "./icons";
-import { DiffWrapToggle } from "./ChangesTab";
+import { ReviewCommentBar, ReviewControls, ReviewRecords } from "./ReviewDiff";
 import { DownloadButton } from "./Cloud";
-import { useUiPrefs } from "../ui-prefs";
 import { ask, askText } from "./ui";
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -38,8 +36,6 @@ export function useCloudRecords(on: boolean): CloudRecord[] {
 // ---- 改动 ----
 export function CloudChangesTab({ all }: { all: CloudRecord[] }) {
   const { undoCloud } = useC2.getState();
-  const diffWrap = useUiPrefs((u) => u.diffWrap);
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const items = useMemo(() => all.filter(isCloudChange).reverse(), [all]);
   const live = useMemo(() => items.filter(undoable), [items]);
@@ -69,65 +65,24 @@ export function CloudChangesTab({ all }: { all: CloudRecord[] }) {
   return (
     <div className="p-stack" data-cloud="changes">
       <CloudGitBox />
-      <div className="p-toolbar">
+      <div className="p-toolbar p-review-tools">
         <span className="p-muted">{live.length > 1 ? `${live.length} 处改动可撤销` : `${items.length} 处改动`}</span>
         <span className="grow" />
-        <DiffWrapToggle />
+        <ReviewControls />
         {live.length > 1 && (
           <button type="button" className="p-btn danger" disabled={!!busy} onClick={undoAll}>全部撤销</button>
         )}
       </div>
-      {items.map((a, idx) => {
-        const isOpen = opened[a.id] ?? idx === 0;
-        const kind = a.undone ? "已撤销" : a.running ? "仍在运行" : a.halted ? "已中断" : !a.ok ? "失败"
-          : a.whole ? (a.old ? "重写" : "新建") : "修改";
-        const hasText = a.old || a.new;
-        const rows = isOpen && a.ok && hasText ? buildDiffRows(diffLines(splitLines(a.old), splitLines(a.new))) : [];
-        return (
-          <div key={a.id} className={"p-card" + (!a.ok ? " is-err" : "") + (a.undone ? " is-undone" : "")} data-step={a.id}>
-            <div className="p-card-head" onClick={() => setOpened((m) => ({ ...m, [a.id]: !isOpen }))}>
-              <span className="p-caret"><Caret open={isOpen} /></span>
-              <span className="p-path" title={a.path}>{a.path}</span>
-              <span className="p-kind">{kind}</span>
-              {a.ok && (
-                <span className="p-delta">
-                  {!!a.added && <b className="plus">+{a.added}</b>}
-                  {!!a.removed && <b className="minus">−{a.removed}</b>}
-                </span>
-              )}
-              <span className="p-time">{clock(a.at)}</span>
-            </div>
-            {undoable(a) && (
-              <div className="p-card-acts">
-                <DownloadButton path={a.path!} small />
-                <button type="button" className="p-btn" disabled={!!busy} onClick={() => void undoOne(a)}>
-                  {busy === a.id ? "撤销中…" : "撤销"}
-                </button>
-              </div>
-            )}
-            {isOpen && (
-              <div className="p-card-body">
-                {!a.ok ? <div className="p-err">{a.error || "执行失败"}</div>
-                  : !hasText ? <div className="p-muted">（这一步没有带上文件内容）</div>
-                  : (
-                    <div className={"p-diff" + (diffWrap ? " is-wrap" : "")} role="region" aria-label={`${a.path} 差异`}>
-                      {rows.map((r, ri) => r.kind === "fold"
-                        ? <div key={ri} className="p-diff-fold">⋯ 省略 {r.count} 行未改动 ⋯</div>
-                        : (
-                          <div key={ri} className={"p-diff-row " + (r.op === "+" ? "add" : r.op === "-" ? "del" : "same")}>
-                            <span className="ln">{r.oldLine ?? ""}</span>
-                            <span className="ln">{r.newLine ?? ""}</span>
-                            <span className="sg">{r.op}</span>
-                            <span className="tx">{r.text || " "}</span>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      <ReviewRecords items={items}
+        kind={a => a.undone ? "已撤销" : a.running ? "仍在运行" : a.halted ? "已中断" : !a.ok ? "失败"
+          : a.whole ? (a.old ? "重写" : "新建") : "修改"}
+        actions={a => undoable(a) && <>
+          <DownloadButton path={a.path!} small />
+          <button type="button" className="p-btn" disabled={!!busy} onClick={() => void undoOne(a)}>
+            {busy === a.id ? "撤销中…" : "撤销"}
+          </button>
+        </>} />
+      <ReviewCommentBar />
     </div>
   );
 }

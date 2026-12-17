@@ -4,6 +4,7 @@ import { listLocal, moveHere, removeLocal, searchLocal, sendBack, type LocalConv
 import { isOnline } from "../cloud/files";
 import { dropHandoff, takeSummary } from "../cloud/handoff";
 import { useDrafts } from "../drafts";
+import { forgetReviewSession } from "../review-comments";
 import type { Session, C2State, SetC2, GetC2 } from "./types";
 import { cloudOn } from "./selectors";
 import type { StoreApi } from "zustand";
@@ -162,7 +163,10 @@ export function createSessionList(set: SetC2, get: GetC2, subscribe: StoreApi<C2
     },
     remove(id) {
       forgetSessions(new Set([id]));
-      const forgetDraft = () => useDrafts.getState().forgetSession(id);
+      const forgetDraft = () => {
+        useDrafts.getState().forgetSession(id);
+        forgetReviewSession(id);
+      };
       if (isLocal(id)) {
         removeLocal(account(), id).then(forgetDraft).catch((e) => get().localNote(`没有删掉：${e?.message || e}`, "err")).then(loadLocal);
         return;

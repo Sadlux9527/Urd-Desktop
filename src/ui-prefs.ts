@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { normKey } from "./sidebar/tree";
 
 export type ViewMode = "chat" | "trace";
+export type DiffLayout = "auto" | "unified" | "split";
 export type SidebarGroup = "workspace" | "tree" | "flat";
 export type SidebarSort = "recent" | "manual";
 export type SidebarFilter = "active" | "archived" | "all";
@@ -95,6 +96,7 @@ export interface UiPrefsState {
   composerMarkdown: boolean;
   composerMdFolded: boolean;
   diffWrap: boolean;
+  diffLayout: DiffLayout;
   thinkMode: ThinkMode;
 
   // 侧栏视图与形态
@@ -129,6 +131,7 @@ export interface UiPrefsState {
   setComposerMarkdown(on: boolean): void;
   setComposerMdFolded(on: boolean): void;
   setDiffWrap(on: boolean): void;
+  setDiffLayout(layout: DiffLayout): void;
   setThinkMode(m: ThinkMode): void;
 
   setSidebarGroup(g: SidebarGroup): void;
@@ -161,6 +164,7 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   composerMarkdown: initMain.composerMarkdown !== false,
   composerMdFolded: !!initMain.composerMdFolded,
   diffWrap: !!initMain.diffWrap,
+  diffLayout: initMain.diffLayout === "split" || initMain.diffLayout === "unified" ? initMain.diffLayout : "auto",
   thinkMode: initThink(),
 
   sidebarGroup: initGroup(),
@@ -192,6 +196,7 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   setComposerMarkdown(on) { saveMain({ composerMarkdown: on }); set({ composerMarkdown: on }); },
   setComposerMdFolded(on) { saveMain({ composerMdFolded: on }); set({ composerMdFolded: on }); },
   setDiffWrap(on) { saveMain({ diffWrap: on }); set({ diffWrap: on }); },
+  setDiffLayout(diffLayout) { saveMain({ diffLayout }); set({ diffLayout }); },
   setThinkMode(m) {
     try { localStorage.setItem(LS_THINK, m); } catch { /* */ }
     set({ thinkMode: m });
