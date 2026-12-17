@@ -1,5 +1,6 @@
 # 打包 macOS（通用包，Apple 芯片 + Intel）和 Windows 安装包，传到一个草稿 Release。
 # 触发：推 v* 标签，或在 Actions 页手动跑。
+# 手动跑时可以勾「跳过测试」：同一提交本机 pnpm verify 已全过、只是发版机偶发挂时用。推标签触发的照旧先测。
 #
 # macOS 签名（可选，没配就是 ad-hoc，朋友第一次打开要 xattr -cr）：
 #   APPLE_CERTIFICATE           自签证书导出的 .p12，base64 后的内容
@@ -16,6 +17,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      skip_test:
+        description: 跳过测试直接打包（本机 pnpm verify 已全过时才用）
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -52,12 +58,13 @@ jobs:
   # 测试不过就不打包
   test:
     needs: check
-    if: needs.check.outputs.go == 'true'
+    if: needs.check.outputs.go == 'true' && !inputs.skip_test
     uses: ./.github/workflows/test.yml
 
   build:
     needs: [check, test]
-    if: needs.check.outputs.go == 'true'
+    # 跳过测试时 test 是 skipped；要写 !cancelled()，不然前面有跳过的作业，这里也会被跳过
+    if: "!cancelled() && needs.check.outputs.go == 'true' && (needs.test.result == 'success' || (inputs.skip_test && needs.test.result == 'skipped'))"
     # 作业级权限会盖掉上面那份，contents 要再写一遍；另外两项给构建来源证明用
     permissions:
       contents: write
