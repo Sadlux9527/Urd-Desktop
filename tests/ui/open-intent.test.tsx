@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { emit } from "@tauri-apps/api/event";
 import App from "../../src/App";
+import { IMAGE_LIMIT } from "../../src/attach/image";
 import { useC2 } from "../../src/store";
 import { useDrafts } from "../../src/drafts";
 import { IS_WIN } from "../../src/paths";
@@ -27,6 +28,9 @@ afterEach(async () => {
   hide();
   useC2.getState().closeSettings();
   delete fake.on.take_open_intents;
+  delete fake.on.quick_entry_read;
+  delete fake.on.quick_entry_delete;
+  useDrafts.getState().setImgs("c1::__new__", []);
   delete fake.on.set_folders;
   fake.prefs.folders = initial.prefs.folders;
   useC2.setState({ prefs: initial.prefs, prefsLoaded: initial.prefsLoaded, folder: initial.folder, error: initial.error });
@@ -45,6 +49,56 @@ test("冷启动取出原生队列，选中并保存工作区，只填草稿", as
   await showReady([intent]);
   await checkDraft();
   expect(fake.prefs.folders).toEqual([folder]);
+});
+
+test("截图读完即删，缩小后追加到已有草稿，文字照填不发送", async () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2400;
+  const original = canvas.toDataURL();
+  const deleted: string[] = [];
+  fake.on.quick_entry_read = async ({ path }) => {
+    expect(path).toBe("shot.png");
+    return (await fetch(original)).arrayBuffer();
+  };
+  fake.on.quick_entry_delete = ({ path }) => deleted.push(path);
+  useDrafts.getState().setImgs("c1::__new__", [{ url: original, media_type: "image/png", data: original.split(",")[1] }]);
+  await showReady([{ ...intent, images: ["shot.png"] }]);
+  await expect.poll(() => document.querySelectorAll(".thumb img").length).toBe(2);
+  const [old, shot] = document.querySelectorAll<HTMLImageElement>(".thumb img");
+  expect(old.src).toBe(original);
+  await shot.decode();
+  expect(shot.naturalWidth).toBeLessThan(canvas.width);
+  expect(deleted).toEqual(["shot.png"]);
+  await checkDraft();
+});
+
+test("临时图片消失只提示一次，不尝试删除，文字照填", async () => {
+  fake.on.quick_entry_read = () => { throw new Error("not found"); };
+  const deleted: string[] = [];
+  fake.on.quick_entry_delete = ({ path }) => { deleted.push(path); throw new Error("not found"); };
+  await showReady([{ ...intent, images: ["gone.png", "missing.png"] }]);
+  await checkDraft();
+  expect(deleted).toEqual([]);
+  await expect.element(page.getByText("有图片无法读取，未附上（点击关闭）")).toBeVisible();
+  expect(page.getByText(/临时图片未能清理/).query()).toBeNull();
+});
+
+test("已有草稿图只补到上限，提示超出并清理所有读过的图", async () => {
+  const canvas = document.createElement("canvas");
+  const old = canvas.toDataURL();
+  canvas.getContext("2d")!.fillRect(0, 0, 10, 10);
+  const first = canvas.toDataURL();
+  useDrafts.getState().setImgs("c1::__new__", Array.from({ length: IMAGE_LIMIT - 1 }, () =>
+    ({ url: old, media_type: "image/png", data: old.split(",")[1] })));
+  fake.on.quick_entry_read = async ({ path }) => (await fetch(path === "first.png" ? first : old)).arrayBuffer();
+  const deleted: string[] = [];
+  fake.on.quick_entry_delete = ({ path }) => deleted.push(path);
+  await showReady([{ ...intent, images: ["first.png", "extra.png"] }]);
+  await checkDraft();
+  expect(Array.from(document.querySelectorAll<HTMLImageElement>(".thumb img"), (img) => img.src))
+    .toEqual([...Array(IMAGE_LIMIT - 1).fill(old), first]);
+  expect(deleted).toEqual(["first.png", "extra.png"]);
+  await expect.element(page.getByText(`一条消息最多带 ${IMAGE_LIMIT} 张图，超出的图片未附上（点击关闭）`)).toBeVisible();
 });
 
 test("从已有对话和设置页切回新对话", async () => {

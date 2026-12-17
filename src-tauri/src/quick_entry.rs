@@ -1,4 +1,4 @@
-use crate::{c2::core_prefs, open_intent::OpenIntents};
+use crate::{c2::core_prefs, open_intent::{OpenIntent, OpenIntents}};
 use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
 use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, Error as ShortcutError, GlobalShortcutExt, Modifiers, Shortcut};
@@ -122,6 +122,11 @@ pub fn quick_entry_toggle(app: AppHandle) {
 }
 
 fn toggle(app: &AppHandle) -> tauri::Result<()> {
+    if SUPPRESS_BLUR.load(Ordering::Acquire) {
+        #[cfg(windows)]
+        crate::quick_capture::cancel();
+        return Ok(());
+    }
     let w = match app.get_webview_window(LABEL) {
         Some(w) if w.is_visible()? => return w.hide(),
         Some(w) => w,
@@ -165,7 +170,7 @@ pub fn window_event(w: &tauri::Window, event: &WindowEvent) {
             api.prevent_close();
             let _ = w.hide();
         }
-        (LABEL, WindowEvent::Focused(false)) if !SUPPRESS_BLUR.load(Ordering::Relaxed) => {
+        (LABEL, WindowEvent::Focused(false)) if !SUPPRESS_BLUR.load(Ordering::Acquire) => {
             let _ = w.hide();
         }
         ("main", WindowEvent::CloseRequested { .. }) => quick_entry_hide(w.app_handle().clone()),
@@ -195,13 +200,11 @@ pub fn quick_entry_hide(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn quick_entry_submit(app: AppHandle, text: String) {
-    if text.trim().is_empty() {
-        return;
-    }
+pub fn quick_entry_submit(app: AppHandle, text: String, images: Vec<String>) {
+    let Some(intent) = OpenIntent::draft(text, images) else { return };
     quick_entry_hide(app.clone());
     crate::show_main(&app);
-    app.state::<OpenIntents>().submit_prompt(text, |intent| OpenIntents::deliver(&app, intent));
+    app.state::<OpenIntents>().push(&app, intent);
 }
 
 #[test]

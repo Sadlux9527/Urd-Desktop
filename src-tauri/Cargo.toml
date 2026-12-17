@@ -34,7 +34,7 @@ dirs = "6"
 fs4 = "1.1.1"
 walkdir = "2.5.1"
 dunce = "1.0.5"
-# 只用来读剪贴板里的文件路径，不要图片那部分
+# 共享文件路径读取，只有 Windows 截图需要图片。
 arboard = { version = "3.7", default-features = false }
 tauri-plugin-updater = "2"
 # 系统通知：显示成 Urd 发的（以前 macOS 走 osascript，显示成「脚本编辑器」）
@@ -64,8 +64,9 @@ block2 = "0.6"
 objc2-vision = "0.3"
 
 [target.'cfg(windows)'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 # windows 和 webview2-com 的版本跟着 tauri 走（cargo tree 里只该有一份），不然 COM 类型对不上
-windows = { version = "0.62", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Globalization", "Win32_System_Com", "Win32_UI_Shell", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Threading", "Win32_System_SystemServices"] }
+windows = { version = "0.62", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Globalization", "Win32_System_Com", "Win32_UI_Shell", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Threading", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_UI_Input_KeyboardAndMouse"] }
 windows-registry = "0.6"
 webview2-com = "0.39"
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }

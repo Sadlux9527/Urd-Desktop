@@ -3,6 +3,12 @@ import { bytesToB64 } from "../native";
 
 export interface Img { media_type: string; data: string }
 
+export const IMAGE_LIMIT = 6;
+
+export function clipboardFiles(data: DataTransfer | null) {
+  return [...(data?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
+}
+
 /** 服务器收的格式 */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 /** 扩展名 → 格式 */

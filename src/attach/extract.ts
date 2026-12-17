@@ -1,7 +1,7 @@
 // 附件提取：按类型分派。PDF 走原生通道 doc.pdf / doc.ocr / doc.render；DOCX、XLSX、CSV 用 fs.read 读字节，
 // 交给懒加载的 office.ts（mammoth、SheetJS）；PPTX 也在 office.ts 里解；TXT、MD 直接解码。图片不在这里，照旧走 read_attachment。
 import * as native from "../native";
-import { IMAGE_MIME, shrink, type Img } from "./image";
+import { IMAGE_LIMIT, IMAGE_MIME, shrink, type Img } from "./image";
 import type { BookResult, DocSection, PptxResult, SheetInfo, Slide } from "./office";
 
 export type AttachKind = "pdf" | "docx" | "pptx" | "sheet" | "csv" | "text";
@@ -45,7 +45,7 @@ export interface Att {
 /** 一次发送的正文上限（输入的字 + 所有附件块）。 */
 export const SEND_LIMIT = 100_000;
 /** 「附上这几页的图」最多几张，和输入框图片附件共用这个上限。 */
-export const IMAGE_LIMIT = 6;
+export { IMAGE_LIMIT };
 
 export const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
 const KINDS: Record<string, AttachKind> = {

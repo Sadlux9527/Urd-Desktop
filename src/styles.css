@@ -1611,7 +1611,13 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .quick-setting [role="alert"] { color: var(--bad); }
 .quick-entry { flex: none; background: var(--canvas); padding: 16px 20px 12px; }
 .quick-entry textarea { display: block; field-sizing: content; width: 100%; min-height: 1.5em; max-height: 12em; padding: 0; border: 0; outline: none; resize: none; background: transparent; font-size: 18px; line-height: 1.5; }
-.quick-hint { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--ink-3); font-size: var(--fs-s); }
+.quick-shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quick-error { color: var(--bad); font-size: var(--fs-s); margin-top: 10px; }
+.quick-error button { color: var(--accent-ink); text-decoration: underline; }
+.quick-hint { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--ink-3); font-size: var(--fs-s); }
+.quick-hint button { flex: none; padding: 3px 10px; border: var(--hairline) solid var(--border-2); border-radius: var(--r-pop); color: var(--ink); }
+.quick-hint button:hover { background: var(--surface); }
+.quick-hint span { margin-left: auto; }
 .quick-hint strong { color: var(--accent-ink); }
 .set-ok { font-size: var(--fs-s); color: var(--ok); }
 /* DSH settings-cards / settings-brand / typeface-cards / settings-zoom */

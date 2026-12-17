@@ -28,6 +28,8 @@ pub struct OpenIntent {
     target: Option<OpenTarget>,
     folder: Option<String>,
     prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    images: Vec<String>,
     warning: Option<String>,
 }
 
@@ -150,15 +152,14 @@ struct Inner {
 #[derive(Default)]
 pub struct OpenIntents(Mutex<Inner>);
 
-impl OpenIntents {
-    pub fn submit_prompt(&self, text: String, deliver: impl FnOnce(OpenIntent)) {
-        if !text.trim().is_empty() {
-            if let Some(intent) = self.enqueue(OpenIntent { prompt: Some(text), ..Default::default() }) {
-                deliver(intent);
-            }
-        }
+impl OpenIntent {
+    pub fn draft(text: String, images: Vec<String>) -> Option<Self> {
+        let prompt = (!text.trim().is_empty()).then_some(text);
+        (prompt.is_some() || !images.is_empty()).then_some(Self { prompt, images, ..Default::default() })
     }
+}
 
+impl OpenIntents {
     fn enqueue(&self, intent: OpenIntent) -> Option<OpenIntent> {
         let mut inner = self.0.lock().unwrap();
         if inner.ready {
@@ -175,7 +176,7 @@ impl OpenIntents {
         }
     }
 
-    pub fn deliver(app: &AppHandle, intent: OpenIntent) {
+    fn deliver(app: &AppHandle, intent: OpenIntent) {
         let _ = app.emit_to(EventTarget::webview_window("main"), "urd-open-intent", intent);
     }
 
@@ -353,10 +354,17 @@ mod tests {
     fn quick_entry_only_queues_nonblank_drafts() {
         let queue = OpenIntents::default();
         for text in ["", " \n ", "  第一行\n第二行"] {
-            queue.submit_prompt(text.into(), |_| panic!("main not ready"));
+            if let Some(intent) = OpenIntent::draft(text.into(), vec![]) {
+                queue.enqueue(intent);
+            }
+        }
+        if let Some(intent) = OpenIntent::draft(" ".into(), vec!["shot.png".into()]) {
+            queue.enqueue(intent);
         }
         assert_eq!(queue.take(), vec![OpenIntent {
             prompt: Some("  第一行\n第二行".into()), ..Default::default()
+        }, OpenIntent {
+            images: vec!["shot.png".into()], ..Default::default()
         }]);
     }
 

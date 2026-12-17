@@ -13,6 +13,7 @@ mod native;
 mod notify;
 mod open_intent;
 mod quick_entry;
+mod quick_capture;
 #[cfg(unix)]
 mod shell_path;
 mod tray;
@@ -154,6 +155,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            quick_capture::clear(app.handle());
             if let Err(e) = quick_entry::restore(app.handle()) {
                 log::warn!("快速输入快捷键未启用：{e}");
             }
@@ -207,6 +209,11 @@ pub fn run() {
             quick_entry::quick_entry_hide,
             quick_entry::quick_entry_resize,
             quick_entry::quick_entry_submit,
+            quick_capture::quick_entry_capture,
+            quick_capture::quick_entry_read,
+            quick_capture::quick_entry_delete,
+            quick_capture::quick_entry_save,
+            quick_capture::quick_entry_settings,
             keepawake::keepawake_lease,
             keepawake::keepawake_release,
             cli_install::cli_status,
@@ -330,6 +337,7 @@ pub fn run() {
                 }
             }
             tauri::RunEvent::Exit => {
+                quick_capture::clear(app);
                 let _ = app.global_shortcut().unregister_all();
                 app.state::<keepawake::KeepAwake>().shutdown();
                 c2ly_core::browser::shutdown();

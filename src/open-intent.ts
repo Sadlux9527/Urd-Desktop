@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useDrafts } from "./drafts";
+import { IMAGE_LIMIT, shrinkToSend } from "./attach/image";
+import { asDraftImg, useDrafts, type DraftImg } from "./drafts";
 import { closeChatOverlays, focusInbox, openInboxChat } from "./inbox";
 import { IS_WIN } from "./paths";
 import { normKey } from "./sidebar/tree";
@@ -15,10 +16,11 @@ export interface OpenIntent {
   target?: OpenTarget;
   folder?: string | null;
   prompt?: string | null;
+  images?: string[];
   warning?: string | null;
 }
 
-export async function applyOpenIntent({ folder, prompt, warning, target }: OpenIntent) {
+export async function applyOpenIntent({ folder, prompt, warning, target, images }: OpenIntent) {
   if (target) {
     const s = useC2.getState();
     if (target.account !== s.prefs.active) return;
@@ -41,8 +43,26 @@ export async function applyOpenIntent({ folder, prompt, warning, target }: OpenI
     if (allowed()) s.setPick({ folder: dir });
   }
   if (warning) s.localNote(warning, "warn");
+  const scope = `${useC2.getState().prefs.active || ""}::__new__`;
+  if (images?.length) {
+    const added: DraftImg[] = [];
+    let unreadable = false;
+    for (const path of images) {
+      try {
+        const raw = await invoke<ArrayBuffer>("quick_entry_read", { path });
+        await invoke("quick_entry_delete", { path }).catch(() => s.localNote("临时图片未能清理", "warn"));
+        added.push(asDraftImg(await shrinkToSend(new Uint8Array(raw), "image/png")));
+      } catch {
+        unreadable = true;
+      }
+    }
+    if (unreadable) s.localNote("有图片无法读取，未附上", "warn");
+    const drafts = useDrafts.getState();
+    const room = Math.max(0, IMAGE_LIMIT - (drafts.buckets[scope]?.imgs.length ?? 0));
+    if (added.length > room) s.localNote(`一条消息最多带 ${IMAGE_LIMIT} 张图，超出的图片未附上`, "warn");
+    if (room && added.length) drafts.setImgs(scope, (prev) => [...prev, ...added.slice(0, room)]);
+  }
   if (prompt) {
-    const scope = `${useC2.getState().prefs.active || ""}::__new__`;
     useDrafts.getState().setText(scope, (prev) => {
       if (!prev.trim()) return prompt;
       if (prev.trim() === prompt.trim() || prev.trimEnd().endsWith(`\n\n${prompt.trimEnd()}`)) return prev;

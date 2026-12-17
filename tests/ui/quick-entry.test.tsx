@@ -19,7 +19,7 @@ test("组字回车不提交，Shift+Enter 换行，Enter 原样填草稿", async
   await expect.element(field).toHaveValue("第一行\n第二行");
   expect(submit).not.toHaveBeenCalled();
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => submit.mock.calls).toEqual([[{ text: "第一行\n第二行" }]]);
+  await expect.poll(() => submit.mock.calls).toEqual([[{ text: "第一行\n第二行", images: [] }]]);
   await expect.element(field).toHaveValue("");
 });
 
@@ -31,6 +31,69 @@ test("空白不提交，Esc 隐藏", async () => {
   await userEvent.keyboard("{Enter}{Escape}");
   await expect.poll(() => hide.mock.calls.length).toBe(1);
   expect(submit).not.toHaveBeenCalled();
+});
+
+const capture = () => page.getByRole("button", { name: "截图", exact: true });
+const remove = () => page.getByRole("button", { name: "去掉这张图" });
+async function png() {
+  const canvas = document.createElement("canvas");
+  return (await fetch(canvas.toDataURL())).arrayBuffer();
+}
+
+test("连截两张，删除第一张，只有图片也能提交", async () => {
+  fake.on.quick_entry_capture = vi.fn().mockResolvedValueOnce("a.png").mockResolvedValueOnce("b.png");
+  fake.on.quick_entry_read = png;
+  const deleted = fake.on.quick_entry_delete = vi.fn();
+  const submit = fake.on.quick_entry_submit = vi.fn();
+  await show(<QuickEntry />);
+  await capture().click();
+  await expect.element(page.getByRole("img")).toBeVisible();
+  await capture().click();
+  await expect.poll(() => remove().all().length).toBe(2);
+  await remove().first().click();
+  await expect.poll(() => deleted.mock.calls).toEqual([[{ path: "a.png" }]]);
+  await expect.element(page.getByRole("textbox")).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => submit.mock.calls).toEqual([[{ text: "", images: ["b.png"] }]]);
+  await expect.element(remove()).not.toBeInTheDocument();
+});
+
+test("取消截图静默恢复，权限失败能打开设置", async () => {
+  const shot = fake.on.quick_entry_capture = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce("screen-permission");
+  const settings = fake.on.quick_entry_settings = vi.fn();
+  await show(<QuickEntry />);
+  await capture().click();
+  await expect.poll(() => shot.mock.calls.length).toBe(1);
+  await expect.element(page.getByRole("textbox")).toHaveFocus();
+  expect(page.getByRole("alert").query()).toBeNull();
+  expect(remove().query()).toBeNull();
+  await capture().click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("请到「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Urd。前往系统设置");
+  await page.getByRole("button", { name: "前往系统设置" }).click();
+  await expect.poll(() => settings.mock.calls.length).toBe(1);
+});
+
+test.each([
+  ["capture-timeout", "等待截图超时，可以重试或直接 Ctrl+V 粘贴图片"],
+  ["screenclip-unavailable", "打不开系统截图工具，截完图后直接 Ctrl+V 粘贴"],
+  ["capture already in progress", "capture already in progress"],
+])("截图错误 %s 显示原因而非权限引导", async (error, message) => {
+  fake.on.quick_entry_capture = vi.fn().mockRejectedValue(error);
+  await show(<QuickEntry />);
+  await capture().click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent(message);
+  await expect.element(page.getByRole("textbox")).toHaveFocus();
+});
+
+test("粘贴图片生成临时文件和缩略图", async () => {
+  const bytes = await png();
+  const save = fake.on.quick_entry_save = vi.fn(() => "paste.png");
+  await show(<QuickEntry />);
+  const data = new DataTransfer();
+  data.items.add(new File([bytes], "clip.png", { type: "image/png" }));
+  page.getByRole("textbox").element().dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  await expect.element(page.getByRole("img")).toBeVisible();
+  expect(save).toHaveBeenCalledWith(new Uint8Array(bytes));
 });
 
 const toggle = () => page.getByRole("switch", { name: "全局快捷输入条" });

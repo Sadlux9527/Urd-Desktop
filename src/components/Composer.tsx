@@ -24,7 +24,7 @@ import { contextScale } from "../ctx-stats";
 import { AgentChip, AgentChoicePicker, ContextRing, EffortPicker, FolderPicker, MODELS, ModelPicker, PermPicker, PlaceChip, PlusMenu, ReplyChip } from "./ComposerControls";
 import * as native from "../native";
 import { ACCEPT_EXTS, IMAGE_LIMIT, SEND_LIMIT, books, decks, extract, kindOf, newId, ocrPending, pageList, pagesToAttach, renderPages, runOcr, slideImages, unsupportedHint, type Att } from "../attach/extract";
-import { IMAGE_BYTES, IMAGE_MIME, IMAGE_TYPES, shrinkToSend } from "../attach/image";
+import { clipboardFiles, IMAGE_BYTES, IMAGE_MIME, IMAGE_TYPES, shrinkToSend } from "../attach/image";
 import { atPath, baseName, extOf, keys } from "../paths";
 import { buildBlock, isQuote, joinMessage, splitMessage, type SentAttachment } from "../attach/format";
 import { attachmentBlocks, blindPages, composeMessage, ownPictures } from "../attach/outgoing";
@@ -504,7 +504,7 @@ export function Composer({ home }: { home?: boolean }) {
   };
   /** 粘贴事件里带的文件。访达里复制的找回原路径，和拖进来一样处理；截图这类没有路径的直接读内容。处理了返回 true。 */
   const pasteFiles = (e: Pick<ClipboardEvent, "clipboardData" | "preventDefault">): boolean => {
-    const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
+    const files = clipboardFiles(e.clipboardData);
     if (!files.length) return false;
     e.preventDefault();
     const target = fileTarget();
