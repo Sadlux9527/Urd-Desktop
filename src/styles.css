@@ -2150,5 +2150,6 @@ dialog.core-dlg::backdrop { background: var(--scrim, rgb(0 0 0 / .4)); }
 .core-task { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px; border: var(--hairline) solid var(--border-2); border-radius: var(--r-pop); background: var(--card); }
 .core-task-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .core-run { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--fs-s); color: var(--ink-3); }
+.core-run span { overflow-wrap: anywhere; }
 .core-run .is-bad { color: var(--bad); }
 .core-run .p-btn { margin-left: auto; }

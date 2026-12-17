@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useOutbox } from "./cloud/send";
+import { onSchedules } from "./core/auto";
 import { getBlockingCount, toggleInbox, useInbox } from "./inbox";
 import { subscribeSelfCheck } from "./selfcheck";
 import { useC2 } from "./store";
@@ -28,6 +29,7 @@ export function watchTrayBadge(popout: boolean) {
           s.awaitingSessions !== prev.awaitingSessions || s.prefs.active !== prev.prefs.active) schedule();
     }),
     useOutbox.subscribe(schedule),
+    onSchedules(schedule),
     subscribeSelfCheck(schedule),
     useInbox.subscribe((s, prev) => { if (s.dismissed !== prev.dismissed) schedule(); }),
   ];

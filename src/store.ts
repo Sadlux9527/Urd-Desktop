@@ -28,7 +28,7 @@ import {
 import { asDraftImg, draftBucketOf, useDrafts } from "./drafts";
 import { IMAGE_LIMIT } from "./attach/extract";
 import {
-  hasNewOpening, onCreated, onHistoryUsers, onIdle, opensWith, onLanded, onRefused, rememberReturnNote, restoreUnacked,
+  hasNewOpening, isRefusal, onCreated, onHistoryUsers, onIdle, opensWith, onLanded, onRefused, rememberReturnNote, restoreUnacked,
   sendAcked, sendRewind, sendScope, takeBack, useOutbox, watchUnacked, whereOf, type SentFrom, type Unacked, type Waiting,
 } from "./cloud/send";
 import { displayTitle, isPictureTitle, listTitle, titleFromItems } from "./title";
@@ -78,7 +78,7 @@ let splitOlder: HistoryPage | undefined;
 let splitPending: Extract<Item, { k: "user" }>[] = [];
 let splitPendingId = 0;
 let wantNew = false;
-let deskCreationListener: ((session: string) => void) | undefined;
+const deskCreations: { text: string; pictureOnly: boolean; onCreated?: (session: string) => void; onRefused?: (why: string) => void }[] = [];
 let echoText: string | null = null;
 /** 新对话用的助手：created 到时列表里还没有这个对话，「正在启动 …」按发出时选的写 */
 let echoAgent = "claude";
@@ -146,19 +146,24 @@ export const useC2 = create<C2State>((set, get, api) => {
   const whoOf = (session: string | null | undefined) => agentName(get().sessions.find((c) => c.id === session)?.agent || "claude");
   const reconnecting = () => ["offline", "connecting", "error"].includes(get().status);
   /** 发消息都走这里。Cloud 的服务器会回确认，没确认的重连后重发；desk 照旧。 */
-  const chatSend = (msg: any, typed: string, from: SentFrom, onCreated?: (session: string) => void) => {
+  const chatSend = (msg: any, typed: string, from: SentFrom, onCreated?: (session: string) => void, onRefused?: (why: string) => void) => {
     const s = get();
     if (!cloudOn(s)) {
-      if (!msg.session) deskCreationListener = onCreated;
-      return control({ t: "chat_send", ...msg });
+      const entry = { text: msg.text, pictureOnly: !msg.text?.trim() && !!msg.images?.length, onCreated, onRefused };
+      if (!msg.session) deskCreations.push(entry);
+      return control({ t: "chat_send", ...msg }).catch(e => {
+        const index = deskCreations.indexOf(entry);
+        if (index >= 0) deskCreations.splice(index, 1);
+        throw e;
+      });
     }
     const page = msg.session ? peekHistoryHead(msg.session, s.prefs.active) : null;
     const head = page ? page.events.at(-1)?.id ?? 0 : undefined;
     // 其他助手的对话接着发：Claude 的模型和强度只给 Claude，这里换成那个助手自己的（照官方 3e596fc）
     const conv = msg.session ? s.sessions.find((c) => c.id === msg.session) : null;
     if (isOtherAgent(conv)) msg = { ...msg, model: agentPick("model", conv!.agent!), effort: agentPick("effort", conv!.agent!) };
-    return sendAcked({ t: "chat_send", ...msg, place: msg.session ? null : s.newPlace, ask: s.prefs.askFirst }, typed, s.prefs.active, from, {
-      hold: reconnecting(), isActive: () => get().prefs.active === s.prefs.active, head, onCreated,
+    return sendAcked({ t: "chat_send", ...msg, place: msg.session ? null : msg.place ?? s.newPlace, ask: s.prefs.askFirst }, typed, s.prefs.active, from, {
+      hold: reconnecting(), isActive: () => get().prefs.active === s.prefs.active, head, onCreated, onRefused,
     });
   };
   /** 往已有对话里发一句纯文字（分屏、@ 另一个对话、交接摘要）：用开始发送时主区选的模型和强度，不带图、不开计划模式 */
@@ -174,6 +179,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     `${why || "有一条消息没有发出"}${u.msg.images?.length ? "（图片要重新添加）" : ""}，请再发一次：\n${u.typed}`;
   /** 没办成的消息把字和图还给人：还停在原处就放回输入框，不然写成提示。why 空着表示原因已经显示过了。 */
   const giveBack = (u: Waiting, why: string) => {
+    if (u.background) { u.onRefused?.(why); return; }
     const s = get(), session = whereOf(u);
     if (u.account !== s.prefs.active) return; // 另一个账号写的，不放到这边
     clearSendEcho(u);
@@ -217,6 +223,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     for (const line of useOutbox.getState().returnNotes[sendScope(account, timeline.session)] || []) timeline.note(line, "err");
   };
   const sweepExpired = watchUnacked(() => get().prefs.active, (u) => {
+    if (u.background) { u.onRefused?.(u.held ? "未能连接服务器" : "未收到服务器确认，不确定是否送达"); return; }
     clearSendEcho(u);
     const session = whereOf(u), scope = sendScope(u.account, session);
     const draft = draftBucketOf(scope)(useDrafts.getState());
@@ -311,7 +318,7 @@ export const useC2 = create<C2State>((set, get, api) => {
       turnSnapshots.clear(); pendingSessionNotes.clear();
       oldestId = undefined;
       clearOlderHistory(); clearReadingPositions();
-      deskCreationListener = undefined;
+      deskCreations.length = 0;
       sessionList.reset(); resetConnectionQuota(); resetChatExports();
     },
   });
@@ -584,13 +591,20 @@ export const useC2 = create<C2State>((set, get, api) => {
     // echoText 要等回显才清，只在还等着 created（wantNew）时拿来比
     const title = String(v.text ?? "");
     const titleOf = (id: string) => s.sessions.find((c) => c.id === id)?.title;
-    if (isHandedTask(title) && !(wantNew && opensWith(echoText, title)) && !hasNewOpening(s.prefs.active, title, titleOf)) {
+    const exact = deskCreations.findIndex(x => !!title.trim() && x.text === title);
+    const deskIndex = exact >= 0 ? exact : deskCreations.findIndex(x => opensWith(x.text, title) || (x.pictureOnly && isPictureTitle(title)));
+    if (isHandedTask(title) && deskIndex < 0 && !(wantNew && opensWith(echoText, title)) && !hasNewOpening(s.prefs.active, title, titleOf)) {
       control({ t: "chat_list" }).catch(() => {});
       return;
     }
-    const opened = onCreated(s.prefs.active, v.session);
-    if (!opened && wantNew && deskCreationListener) deskCreationListener(v.session);
-    deskCreationListener = undefined;
+    const opened = onCreated(s.prefs.active, v.session, title, titleOf);
+    const index = deskIndex >= 0 ? deskIndex : deskCreations.findIndex(x => !x.onRefused);
+    const desk = !opened && index >= 0 && deskCreations.splice(index, 1)[0];
+    if (desk) desk.onCreated?.(v.session);
+    if (opened?.background || (desk && desk.onRefused)) {
+      control({ t: "chat_list" }).catch(() => {});
+      return;
+    }
     if (wantNew && opened) { echoText = opened.msg.text; echoAgent = opened.msg.agent || "claude"; } // 断线时连着写了几条新对话：对上是哪一条
     if (wantNew || rewinding || !s.current) {
       const sentHere = wantNew;
@@ -695,12 +709,19 @@ export const useC2 = create<C2State>((set, get, api) => {
   /** 不属于哪个对话的出错：其他助手登录、设置页、服务器拒收新对话 */
   const onAccountError = (text: string) => {
     const s = get();
+    const background = onRefused(s.prefs.active, "", text, true);
+    if (background) { giveBack(background, serverText(text)); return; }
+    if (deskCreations.length && isRefusal(text)) {
+      // 拒收不带消息 id 或标题，按发送顺序取最早一条，不能让后台跳过前台认领错误。
+      const desk = deskCreations.shift();
+      if (desk?.onRefused) { desk.onRefused(serverText(text)); return; }
+    }
     if (agentErr(text)) return; // 等其他助手登录或退出时的出错算那一次的
     // C2 Cloud 设置页的出错（登录、记忆、插件、容器）：开着「云端与登录」或「插件」页就显示在页里
     const r = onSettingsError(text, s.accountInfo, s.settingsTab === "cloud" || s.settingsTab === "plugins");
     if (r.clearLink && s.accountInfo) set({ accountInfo: { ...s.accountInfo, login_url: null } });
-    if (!r.handled) set({ error: serverText(text) });
     const back = !r.handled && onRefused(s.prefs.active, "", text);
+    if (!r.handled) set({ error: serverText(text) });
     if (back) giveBack(back, "");
     // 服务器拒绝了保存：不会再有 settings / instructions 回包，把控件放开（原版 app.js:3134）
     if (s.ccSaving || s.instSaving) set({ ccSaving: false, instSaving: false });
@@ -950,6 +971,20 @@ export const useC2 = create<C2State>((set, get, api) => {
       });
     },
     newChat() { resetStream(); clearHistoryRequest(tl); tl = null; latestHistory = null; wantNew = false; echoText = null; rewinding = false; noteIdleSession(null, 0); set({ current: null, items: [], todos: [], context: 0, compactedFrom: null, stats: emptyStats(), hasMore: false, loading: false, historyError: "", rewind: null, panelFile: null, panelTurn: null, newPlace: "computer" }); resetNewAgent(); },
+    async sendBackground(text, folder, onSession, onRefused) {
+      const s = get(), dir = folder || s.folder || null;
+      const snap = dir ? await loadRewind().then(rw => rw.takeSnapshot(dir, {
+        session: null, label: text.slice(0, 60), turnMark: null, kind: "turn",
+        backgroundPrune: true, maxWaitMs: SEND_SNAPSHOT_WAIT_MS,
+      })).catch(() => null) : null;
+      if (get().prefs.active !== s.prefs.active) throw new Error("准备发送时切换了账号");
+      await chatSend({ session: null, text, images: [], folder: dir, place: "computer", plan: false,
+        model: s.model || null, effort: s.effort || null }, text, "other", session => {
+        turnSnapshots.set(session, snap?.id ?? null);
+        if (dir && snap) void loadRewind().then(rw => rw.bindSnapshotById(dir, snap.id, session)).catch(() => {});
+        onSession(session);
+      }, onRefused);
+    },
     async send(typed, images, expectedSession, directRewind, onSession) {
       const s = get();
       const cur = s.current;
@@ -1025,7 +1060,6 @@ export const useC2 = create<C2State>((set, get, api) => {
         if (done.length) set((st) => ({ shell: st.shell.filter((r) => !done.includes(r)) }));
       } catch (e) {
         wantNew = false; echoText = null; rewinding = false; pendingSendSnap = null;
-        if (deskCreationListener === onSession) deskCreationListener = undefined;
         if (snapshotSession) {
           if (previousSnap === undefined) turnSnapshots.delete(snapshotSession);
           else turnSnapshots.set(snapshotSession, previousSnap);
@@ -1271,6 +1305,12 @@ export const useC2 = create<C2State>((set, get, api) => {
 
 // 未读的蓝点重启后还在
 useC2.subscribe((s, was) => { if (s.unreadSessions !== was.unreadSessions) save({ unread: s.unreadSessions }); });
+
+useC2.subscribe((s, was) => {
+  if (was.status === "online" && s.status !== "online") {
+    for (const entry of deskCreations.splice(0)) entry.onRefused?.("连接断开了");
+  }
+});
 
 // 作答、恢复输出、删除对话和切账号都解除等待；主区或分屏打开后由时间线接管。
 useC2.subscribe((s, was) => {

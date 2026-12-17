@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { splitMessage } from "../attach/format";
 import { dismissReturnNote, useOutbox } from "../cloud/send";
+import { onSchedules, schedules } from "../core/auto";
+import { runText } from "../core/schedule";
 import { deriveInboxItems, inboxSource, openInboxChat, toggleInbox, useInbox, type Blocking } from "../inbox";
 import { useInboxCards } from "../inbox-cards";
 import * as native from "../native";
@@ -29,6 +31,18 @@ function BlockingRow({ item }: { item: Blocking }) {
       <WaitingCard session={item.chat.id} />
     </>;
   }
+  if (item.kind === "schedule") return <>
+    <div>定时任务 · {item.name} · {runText[item.run.state]}</div>
+    {item.run.note && <div className="inbox-detail">{item.run.note}</div>}
+    <div className="inbox-actions">
+      {item.session ? <button type="button" className="act" onClick={open}>打开对话</button> :
+        <button type="button" className="act" onClick={() => {
+          useInbox.setState({ open: false });
+          useC2.getState().openSettings("schedules");
+        }}>查看定时任务</button>}
+      <button type="button" className="act" onClick={() => useInbox.setState(s => ({ dismissed: new Set(s.dismissed).add(item.key) }))}>忽略</button>
+    </div>
+  </>;
   if (item.kind === "check") {
     const { report } = item;
     return <>
@@ -64,7 +78,8 @@ export function InboxButton() {
   const { open, dismissed, focus, focusSeq } = useInbox(useShallow(s => ({
     open: s.open, dismissed: s.dismissed, focus: s.focus, focusSeq: s.focusSeq,
   })));
-  const { blocking, unread } = useMemo(() => deriveInboxItems(source, outbox, reports, dismissed), [source, outbox, reports, dismissed]);
+  const tasks = useSyncExternalStore(onSchedules, schedules);
+  const { blocking, unread } = useMemo(() => deriveInboxItems(source, outbox, reports, dismissed, tasks), [source, outbox, reports, dismissed, tasks]);
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => {

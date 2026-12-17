@@ -5,6 +5,7 @@
 // 1 秒还没出现就显示在输入框上方（components/Outbox.tsx），不然输入框清空了、对话里又没有，看着像没发出去。
 import { create } from "zustand";
 import { transport, isCoreMode } from "../bridge";
+import { isPictureTitle } from "../title";
 import { isOnline, newId } from "./files";
 
 const GIVE_UP = 3 * 60_000;
@@ -14,12 +15,14 @@ export type SentFrom = "main" | "split" | "other";
 export interface Unacked {
   msg: any; typed: string; at: number; account: string; from: SentFrom;
   sent?: boolean;
+  background?: boolean;
   after?: number;
   skip?: number;
   /** 「从这里重来」：没有 id 也没有确认，不能自动重发，断了线就还给人 */
   rewind?: { session: string; at: string | null; text: string; atMs: number; fork?: boolean };
 }
 export interface Waiting extends Unacked {
+  onRefused?: (why: string) => void;
   id: string;
   /** 写的时候没连上，还没发出去过 */
   held?: boolean;
@@ -73,7 +76,7 @@ export function dismissReturnNote(scope: string) {
 }
 
 function onSent(u: Waiting) {
-  dismissReturnNote(sendScope(u.account, whereOf(u)));
+  if (!u.background) dismissReturnNote(sendScope(u.account, whereOf(u)));
   watch(u);
 }
 
@@ -89,16 +92,18 @@ interface SendOptions {
   isActive: () => boolean;
   head?: number;
   onCreated?: (session: string) => void;
+  onRefused?: (why: string) => void;
 }
 
 /** hold：正在重连，连不上时留着等连上再发，不报错 */
-export async function sendAcked(msg: any, typed: string, account: string, from: SentFrom, { hold, isActive, onCreated, head }: SendOptions) {
+export async function sendAcked(msg: any, typed: string, account: string, from: SentFrom, { hold, isActive, onCreated, onRefused, head }: SendOptions) {
   const id = newId("m");
   msg = { ...msg, id };
   if (onCreated) creationListeners.set(msg, onCreated);
   const at = Date.now();
   const entry: Unacked = { msg, typed, at, account, from, ...sendCursor(account, msg.session, msg.text, head) };
-  const u: Waiting = { ...entry, id, sending: true };
+  if (onRefused) entry.background = true;
+  const u: Waiting = { ...entry, id, sending: true, onRefused };
   useOutbox.setState({ list: [...all(), u] });
   try {
     const sent = await sendTracked(entry, hold);
@@ -156,16 +161,24 @@ export function opensWith(text: string | null | undefined, title: string) {
   const t = flat(title);
   return !!t && text != null && flat(text).startsWith(t);
 }
+type TitleOf = (session: string) => string | undefined;
+function matchesOpening(u: Waiting, title: string, titleOf: TitleOf) {
+  return opensWith(u.msg.text, title) || (!!u.rewind && opensWith(titleOf(u.rewind.session), title)) ||
+    (isPictureTitle(title) && !u.msg.text?.trim() && !!u.msg.images?.length);
+}
 /** 发件箱里有没有开新对话、以这个标题开头的消息（分辨 created 是不是这边发的）。
  *  重来、分叉第 2 轮起第一条还是原对话的，新分支的标题可能照旧：原对话的标题也算 */
-export function hasNewOpening(account: string, title: string, titleOf: (session: string) => string | undefined) {
-  return all().some((u) => u.account === account && startsNew(u) && !u.held &&
-    (opensWith(u.msg.text, title) || (!!u.rewind && opensWith(titleOf(u.rewind.session), title))));
+export function hasNewOpening(account: string, title: string, titleOf: TitleOf) {
+  return all().some((u) => u.account === account && startsNew(u) && !u.held && matchesOpening(u, title, titleOf));
 }
 /** 新对话建好了。返回它是哪条消息开的 */
-export function onCreated(account: string, session: string): Waiting | undefined {
+export function onCreated(account: string, session: string, title: string, titleOf: TitleOf): Waiting | undefined {
   const mine = all().filter((u) => u.account === account && startsNew(u) && !u.held);
-  const u = mine.find((x) => x.accepted) || mine[0];
+  const matches = mine.filter(x => matchesOpening(x, title, titleOf));
+  const exact = matches.filter(x => x.msg.text === title);
+  // 标题为空或被改写时，后台任务不能靠确认顺序抢走前台对话。
+  const candidates = exact.length ? exact : matches.length ? matches : mine.filter(x => !x.background);
+  const u = candidates.find(x => x.accepted) || candidates[0];
   if (!u) return;
   const cb = creationListeners.get(u.msg);
   creationListeners.delete(u.msg);
@@ -205,10 +218,12 @@ export function onIdle(account: string, session: string) {
 
 // 服务器收下以后又说不办的原话（官方仓 docs/limits-errors.md「对话」）。别的错误是这一轮里出的，消息已经在对话里了。
 const REFUSED = /^(the message is too long|at most \d+ images|images must be|an image is larger|unknown model|\d+ conversations are already working|the model or effort can change|this conversation is working on another|no such conversation|this device has used its|the service is locked|paused:|the server is busy|too many messages are waiting|no Claude Code sign-in|the administrator has paused|[A-Z][\w ()-]*? is not (?:offered on this server|signed in)|this is only available in a conversation with Claude)/;
-/** 服务器不办这条：返回它，把字还给人 */
-export function onRefused(account: string, session: string, text: string): Waiting | undefined {
-  if (!REFUSED.test(text)) return;
+export const isRefusal = (text: string) => REFUSED.test(text);
+/** 服务器不办这条：返回它，把字还给人。后台任务先于设置页认领自己的错误。 */
+export function onRefused(account: string, session: string, text: string, backgroundOnly = false): Waiting | undefined {
+  if (!isRefusal(text)) return;
   const u = all().find((x) => x.account === account && (x.accepted || x.rewind) && (session ? whereOf(x) === session : startsNew(x)));
+  if (backgroundOnly && !u?.background) return;
   return u && drop(u);
 }
 
@@ -227,7 +242,7 @@ function resend(u: Waiting) {
   const cursor = u.held ? sendCursor(account, msg.session, msg.text, u.after) : { after: u.after, skip: u.skip };
   patch(id, { ...cursor, held: false, sending: true });
   // 已经入队过的记录 Rust 还在等确认，不要用重发重新建立已确认的记录。
-  const sent = u.sent === false ? sendTracked({ msg, typed, at, account, from, ...cursor }, true)
+  const sent = u.sent === false ? sendTracked({ msg, typed, at, account, from, background: u.background, ...cursor }, true)
     : transport.invoke("control", { msg }).then(() => true);
   void sent.then((queued) => {
     patch(id, { sending: false, held: queued === false && u.held, sent: queued || u.sent });

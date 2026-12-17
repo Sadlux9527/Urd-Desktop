@@ -6,7 +6,7 @@ import { writeParentPrefs } from "../bridge";
 import { useConn } from "../core/conn";
 import { editSchedules, onSchedules, runSchedule, schedules } from "../core/auto";
 import { backup, backupPrefs, backupWhen, listBackups, restore, useLocalBackup } from "../core/local-backup";
-import { nextRun, type Schedule, type ScheduleRun } from "../core/schedule";
+import { nextRun, runFailed, runHistory, runText, type Schedule, type ScheduleRun } from "../core/schedule";
 import { useC2 } from "../store";
 import { SettingRow as Row } from "./settings/SettingRow";
 import { Segments, Switch, ask } from "./ui";
@@ -62,22 +62,33 @@ function whenText(t: Date, now = new Date()) {
   const d = diff === 0 ? "今天" : diff === 1 ? "明天" : diff === -1 ? "昨天" : `${two(t.getMonth() + 1)}-${two(t.getDate())} 周${WEEK[t.getDay()]}`;
   return `${d} ${two(t.getHours())}:${two(t.getMinutes())}`;
 }
-const RUN_TEXT: Record<ScheduleRun["state"], string> = { sent: "发出了", done: "跑完了", error: "出错", stopped: "被停下", failed: "没发出去" };
 
 /** 卡片底下一行：下次什么时候跑；上次跑的结果，能点开那次的对话 */
 function RunLine({ s }: { s: Schedule }) {
-  const { sessions, open, closeSettings } = useC2(useShallow((st) => ({ sessions: st.sessions, open: st.open, closeSettings: st.closeSettings })));
-  const next = nextRun(s, new Date()), run = s.run;
-  const conv = run?.session ? sessions.find((c) => c.id === run.session) : undefined;
-  const state = run && (run.state === "sent" && conv?.running ? "正在跑" : RUN_TEXT[run.state] + (run.note ? `：${run.note}` : ""));
-  if (!next && !run && !s.last) return null;
-  return (
-    <div className="core-run">
-      {next && <span>下次：{whenText(next)}</span>}
-      {run ? <span className={run.state === "error" || run.state === "failed" ? "is-bad" : undefined}>上次：{whenText(new Date(run.at))} · {state}</span> : s.last && <span>上次运行：{s.last}</span>}
+  const { sessions, open, closeSettings, account } = useC2(useShallow((st) => ({ sessions: st.sessions, open: st.open, closeSettings: st.closeSettings, account: st.prefs.active })));
+  const [expanded, setExpanded] = useState(false);
+  const next = nextRun(s, new Date()), runs = runHistory(s);
+  const row = (run: ScheduleRun, i: number) => {
+    const conv = run.session && (!run.account || run.account === account) ? sessions.find(c => c.id === run.session) : undefined;
+    const state = run.state === "sent" && conv?.running ? "正在跑" : runText[run.state];
+    return <div className="core-run" key={`${run.at}-${i}`}>
+      <span className={runFailed(run) ? "is-bad" : undefined}>{!i && "最近："}{whenText(new Date(run.at))} · {state}
+        {run.note && `：${run.note}`}{run.delayedBy && `（曾延后：${run.delayedBy}）`}</span>
       {conv && <button type="button" className="p-btn" onClick={() => { closeSettings(); open(conv.id); }}>打开对话</button>}
-    </div>
-  );
+    </div>;
+  };
+  return <>
+    {(next || (!runs.length && s.last)) && <div className="core-run">
+      {next && <span>下次：{whenText(next)}</span>}
+      {!runs.length && s.last && <span>上次运行：{s.last}</span>}
+    </div>}
+    {runs.slice(0, expanded ? runs.length : 1).map(row)}
+    {runs.length > 1 && <div className="core-run">
+      <button type="button" className="p-btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "收起" : "展开"}运行历史（{runs.length} 次）
+      </button>
+    </div>}
+  </>;
 }
 
 /** 新建的那张：填好点「保存」才写进设置，保存时就开着 */
@@ -148,7 +159,7 @@ export function SchedulesTab() {
         </fieldset>
       ))}
       {adding && <NewTask folders={folders} onDone={() => setAdding(false)} />}
-      {list.length > 0 && <p className="set-d">当时有对话在运行或你正在输入，会等到空闲再开始（最多等两小时），使用正常额度。</p>}
+      {list.length > 0 && <p className="set-d">任务在后台运行，使用正常额度。离线、有对话在跑、正在重来或搬对话时最多等两小时，超时跳过。保留最近 10 次记录。</p>}
       {!adding && (
         <div className="set-actions">
           <button type="button" className="p-btn" onClick={() => setAdding(true)}>新建定时任务</button>
