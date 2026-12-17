@@ -26,7 +26,11 @@ async function finish(anchor: boolean, paragraphs: number) {
   const answer = long(paragraphs), chars = [...answer];
   for (let i = 0; i < chars.length; i += 12) { await live("delta", chars.slice(i, i + 12).join("")); if (i % 48 === 0) await frame(); }
   const mark = () => [...[...host.querySelectorAll(".m.ai")].at(-1)!.querySelectorAll("p")].find((p) => p.textContent!.startsWith(`第 ${paragraphs - 1} 段`))!;
-  // 等滑动停下来
+  // 等滑动停下来。回答行上还有 transform 过渡在跑（scrollTop、offsetTop 不变，屏幕位置在变），
+  // 慢机器上会拖过 expect.poll 默认的 1 秒：先等有限时长的动画真的结束（等待行的循环动画不算），再确认位置不动
+  // 逐帧看，不等 finished：元素被移走的动画在 WebKit 里 finished 一直不落定
+  const moving = () => document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations !== Infinity);
+  while (moving()) await frame();
   let last = NaN;
   await expect.poll(async () => { const y = mark().getBoundingClientRect().top, still = y === last; last = y; await frame(); await frame(); return still; }, { interval: 100 }).toBe(true);
 

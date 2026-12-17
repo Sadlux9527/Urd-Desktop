@@ -42,14 +42,22 @@ async function png() {
 
 test("连截两张，删除第一张，只有图片也能提交", async () => {
   fake.on.quick_entry_capture = vi.fn().mockResolvedValueOnce("a.png").mockResolvedValueOnce("b.png");
-  fake.on.quick_entry_read = png;
+  fake.on.quick_entry_read = vi.fn(png);
   const deleted = fake.on.quick_entry_delete = vi.fn();
   const submit = fake.on.quick_entry_submit = vi.fn();
   await show(<QuickEntry />);
   await capture().click();
   await expect.element(page.getByRole("img")).toBeVisible();
   await capture().click();
-  await expect.poll(() => remove().all().length).toBe(2);
+  // 12-17 发版机上停在 1 张过：带出是没点到（截图只调了 1 次）、还在做缩略图、还是出错了
+  try {
+    await expect.poll(() => remove().all().length).toBe(2);
+  } catch (e) {
+    const calls = (name: string) => vi.mocked(fake.on[name]).mock.calls.length;
+    const state = `截图调用 ${calls("quick_entry_capture")} 次、读图 ${calls("quick_entry_read")} 次、删除 ${JSON.stringify(deleted.mock.calls)}；`
+      + `截图按钮${capture().element().hasAttribute("disabled") ? "不可点（还在处理）" : "可点"}；提示：${page.getByRole("alert").query()?.textContent ?? "无"}`;
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n${state}` });
+  }
   await remove().first().click();
   await expect.poll(() => deleted.mock.calls).toEqual([[{ path: "a.png" }]]);
   await expect.element(page.getByRole("textbox")).toHaveFocus();
