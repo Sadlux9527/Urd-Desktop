@@ -26,36 +26,50 @@ fn usage(a: &Value) -> R {
     Ok(json!({ "freeBytes": free, "sizeBytes": size }))
 }
 
-/// 大于 minBytes 的普通文件；不跟符号链接，跳过 .git 目录。
+/// 大于 minBytes 的普通文件；不跟符号链接，跳过 .git 目录和 skip 里的路径（git 列出的被忽略项，文件夹带 /）。
 /// repos：里面有 .git（目录或文件）的子目录，带 /，和 git ls-files 列嵌套仓库的写法一样。
 /// git 列的未跟踪清单超过输出上限时，快照靠这里认出嵌套仓库。
+/// smallBytes：不大于 minBytes、也不在里面的仓库里的文件总大小，就是首次快照要存进去的量。
 fn large(a: &Value) -> R {
     let root = dir_arg(a, "path")?;
     let min = a["minBytes"].as_u64().ok_or("缺少 minBytes")?;
+    let skip: std::collections::HashSet<String> = list_arg(a, "skip").into_iter().collect();
     let rel_of = |p: &Path| -> Option<String> {
         let rel = p.strip_prefix(&root).ok()?.to_string_lossy().into_owned();
         Some(if cfg!(windows) { rel.replace('\\', "/") } else { rel })
     };
-    let (mut files, mut repos) = (Vec::new(), Vec::new());
-    for e in WalkDir::new(&root).min_depth(1).into_iter()
-        .filter_entry(|e| !(e.file_type().is_dir() && e.file_name() == ".git"))
-        .flatten()
-    {
+    let (mut files, mut repos, mut small) = (Vec::new(), Vec::new(), 0u64);
+    // 里面的仓库照旧往下扫（大文件、更里面的仓库照报），只是不算进 smallBytes：记下最外层那个仓库的深度
+    let mut in_repo: Option<usize> = None;
+    let mut it = WalkDir::new(&root).min_depth(1).into_iter();
+    while let Some(e) = it.next() {
+        let Ok(e) = e else { continue };
+        if in_repo.is_some_and(|d| e.depth() <= d) {
+            in_repo = None;
+        }
+        let Some(rel) = rel_of(e.path()) else { continue };
         if e.file_type().is_dir() {
+            if e.file_name() == ".git" || skip.contains(&format!("{rel}/")) {
+                it.skip_current_dir();
+                continue;
+            }
             if std::fs::symlink_metadata(e.path().join(".git")).is_ok() {
-                repos.extend(rel_of(e.path()).map(|r| format!("{r}/")));
+                repos.push(format!("{rel}/"));
+                in_repo.get_or_insert(e.depth());
             }
             continue;
         }
-        if !e.file_type().is_file() || e.file_name() == ".git" {
+        if !e.file_type().is_file() || e.file_name() == ".git" || skip.contains(&rel) {
             continue;
         }
         let Some(size) = e.metadata().ok().map(|m| m.len()) else { continue };
         if size > min {
-            files.extend(rel_of(e.path()).map(|r| json!({ "path": r, "size": size })));
+            files.push(json!({ "path": rel, "size": size }));
+        } else if in_repo.is_none() {
+            small += size;
         }
     }
-    Ok(json!({ "files": files, "repos": repos }))
+    Ok(json!({ "files": files, "repos": repos, "smallBytes": small }))
 }
 
 /// 清单里的文件删掉以后，把空下来的上级目录一层层删掉，到 path 为止（path 本身不删）。
@@ -198,9 +212,28 @@ mod tests {
         let r = handle("fs.large", &json!({ "path": d, "minBytes": 1000 })).unwrap();
         assert_eq!(r["files"], json!([{ "path": "a/big.bin", "size": 5000 }]));
         assert_eq!(r["repos"], json!(["a/"]));
+        // 里面仓库的小文件不算
+        assert_eq!(r["smallBytes"], 0);
         let u = handle("fs.usage", &json!({ "path": d, "sizeOf": d })).unwrap();
         assert!(u["freeBytes"].as_u64().unwrap() > 0);
         assert_eq!(u["sizeBytes"], 14001);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn large_counts_small_bytes_and_skips_ignored() {
+        let d = tmp("small");
+        fs::create_dir_all(d.join("docs/sub")).unwrap();
+        fs::create_dir_all(d.join("src")).unwrap();
+        fs::write(d.join("src/a.ts"), vec![0u8; 300]).unwrap();
+        fs::write(d.join("src/b.log"), vec![0u8; 400]).unwrap();
+        fs::write(d.join("docs/sub/x.pdf"), vec![0u8; 900]).unwrap();
+        fs::write(d.join("docs/big.pdf"), vec![0u8; 5000]).unwrap();
+        let all = handle("fs.large", &json!({ "path": d, "minBytes": 1000 })).unwrap();
+        assert_eq!(all["smallBytes"], 1600);
+        let r = handle("fs.large", &json!({ "path": d, "minBytes": 1000, "skip": ["docs/", "src/b.log"] })).unwrap();
+        assert_eq!(r["smallBytes"], 300);
+        assert_eq!(r["files"], json!([]));
         fs::remove_dir_all(d).unwrap();
     }
 

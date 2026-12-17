@@ -43,20 +43,15 @@ export function gitEnv(repoDir: string, workTree: string, indexFile?: string): R
     GIT_COMMITTER_NAME: "C2 Snapshot",
     GIT_COMMITTER_EMAIL: "snapshot@c2.local",
     // 快照按字节存取。Windows 上的 Git 默认开 autocrlf，会在恢复时把 LF 换成 CRLF；长路径也要自己打开
-    // 同时关闭后台 auto-gc 与耗时的大文件 delta/zlib 重压，防止 gc 超时留下 GB 级 tmp_pack_*
-    GIT_CONFIG_COUNT: "6",
+    // gc 只由淘汰逻辑在项目锁里跑，不让 Git 自己在后台起 auto-gc。
+    // 打包参数保持默认：core.bigFileThreshold 调小会让 git add 把大文件直接写进 pack，git prune 就删不掉了（见 docs 决策 0057）
+    GIT_CONFIG_COUNT: "3",
     GIT_CONFIG_KEY_0: "core.autocrlf",
     GIT_CONFIG_VALUE_0: "false",
     GIT_CONFIG_KEY_1: "core.longpaths",
     GIT_CONFIG_VALUE_1: "true",
     GIT_CONFIG_KEY_2: "gc.auto",
     GIT_CONFIG_VALUE_2: "0",
-    GIT_CONFIG_KEY_3: "pack.compression",
-    GIT_CONFIG_VALUE_3: "0",
-    GIT_CONFIG_KEY_4: "pack.window",
-    GIT_CONFIG_VALUE_4: "0",
-    GIT_CONFIG_KEY_5: "core.bigFileThreshold",
-    GIT_CONFIG_VALUE_5: "1m",
   };
 }
 
@@ -211,8 +206,8 @@ function escapeGitExclude(rel: string): string {
  * 找出工作区里超过 maxFileBytes 且未被 .gitignore 忽略的普通文件。
  * 首次建索引时全目录快扫一次；已有索引时用 diff-files / ls-files 找候选 + 上次大文件清单逐个 stat。
  */
-/** fs.large 的结果：超限大文件，和里面有 .git 的子目录（带 /） */
-type TreeScan = { files: SkippedLargeFile[]; repos?: string[] };
+/** fs.large 的结果：超限大文件，里面有 .git 的子目录（带 /），和会存进去的小文件总大小 */
+type TreeScan = { files: SkippedLargeFile[]; repos?: string[]; smallBytes?: number };
 
 async function findLargeNonIgnored(
   workTree: string,
@@ -225,37 +220,41 @@ async function findLargeNonIgnored(
   otherRes: native.ProcResult,
   scanTree: () => Promise<TreeScan>,
   checkDeadline?: () => void,
-): Promise<SkippedLargeFile[]> {
-  if (!hasIndex) {
-    const { files: list } = await scanTree();
-    return list.filter((x) => !isIgnored(x.path));
-  }
+): Promise<{ large: SkippedLargeFile[]; addBytes: number }> {
+  // addBytes：这次 git add 大约要新写进仓库多少字节。整棵树扫时是全部要存的小文件，增量时是改过和新增的
+  const fromScan = async () => {
+    const { files, smallBytes } = await scanTree();
+    return { large: files.filter((x) => !isIgnored(x.path)), addBytes: smallBytes ?? 0 };
+  };
+  if (!hasIndex) return fromScan();
 
   // 增量：比较索引与工作区，加上未跟踪文件（otherRes）；不让 unborn HEAD 把所有索引项变成候选
   const diffRes = await native.runGit(["diff-files", "--name-only", "-z"], { cwd: workTree, env, maxOutput: 4 * 1024 * 1024 });
   if (diffRes.code !== 0) requireCompleteGitCandidates(diffRes, "读取增量大文件候选失败");
-  if (needsFullCandidateScan(diffRes, otherRes)) {
-    const { files } = await scanTree();
-    return files.filter((file) => !isIgnored(file.path));
-  }
+  if (needsFullCandidateScan(diffRes, otherRes)) return fromScan();
   const diffOutput = diffRes.stdout;
   const otherOutput = otherRes.stdout;
   const toCheck = collectGitCandidates(diffOutput, otherOutput, prevLarge)
     .filter((rel) => rel && !isIgnored(rel) && !rel.startsWith(".git/"));
   const large: SkippedLargeFile[] = [];
+  let addBytes = 0;
   for (let i = 0; i < toCheck.length; i += 32) {
     checkDeadline?.();
     const chunk = toCheck.slice(i, i + 32);
     const stats = await Promise.all(chunk.map((rel) => native.stat(`${workTree}/${rel}`).catch(() => null)));
     for (let j = 0; j < chunk.length; j++) {
       const st = stats[j];
-      if (st?.exists && st.type === "file" && !st.isLink && typeof st.size === "number" && st.size > maxFileBytes) {
-        large.push({ path: chunk[j], size: st.size });
+      if (st?.exists && st.type === "file" && !st.isLink && typeof st.size === "number") {
+        if (st.size > maxFileBytes) large.push({ path: chunk[j], size: st.size });
+        else addBytes += st.size;
       }
     }
   }
-  return large;
+  return { large, addBytes };
 }
+
+const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
+const IGNORE_HINT = "可以在工作区根目录的 .gitignore 里排除放资料的文件夹（比如一行写「资料/」），工作区不是 Git 仓库也管用";
 
 /** 写入快照仓库专用的 info/exclude（只影响快照仓库，不碰真实项目的 .gitignore / .git/info/exclude）。 */
 async function writeSnapExclude(pid: string, large: SkippedLargeFile[], extraIgnored: string[] = []): Promise<void> {
@@ -364,6 +363,8 @@ export async function captureWorktree(
   maxFileBytes: number,
   indexPath?: string,
   checkDeadline?: () => void,
+  /** 给了就在 git add 之前估一下这次要新存多少，超了直接报错，什么都不写 */
+  maxCaptureBytes?: number,
 ): Promise<{
   tree: string;
   fileCount: number;
@@ -412,7 +413,7 @@ export async function captureWorktree(
   const ignoredList = [...ignoredSet];
   // 整棵树扫一遍（大文件 + 嵌套仓库）：用得着才扫，只扫一次
   let scanned: Promise<TreeScan> | null = null;
-  const scanTree = () => (scanned ??= native.call<TreeScan>("fs.large", { path: workTree, minBytes: maxFileBytes }));
+  const scanTree = () => (scanned ??= native.call<TreeScan>("fs.large", { path: workTree, minBytes: maxFileBytes, skip: ignoredList }));
   const isIgnored = ignoredMatcher(ignoredSet);
   // 项目里面的另一个 Git 仓库，ls-files 只列出文件夹名（带 /）。Git 存不了里面的文件，还没有提交的会让 git add 整个失败，所以不收。
   // 未跟踪清单超过输出上限被截断时，后面的仓库会漏掉：改用整棵树扫出来的
@@ -421,8 +422,11 @@ export async function captureWorktree(
     : otherRes.stdout.split("\0").filter((p) => p.endsWith("/") && !ignoredSet.has(p));
 
   checkDeadline?.();
-  const skippedLarge = await findLargeNonIgnored(workTree, repoDir, env, hasIndex, prevLarge, isIgnored, maxFileBytes, otherRes, scanTree, checkDeadline);
+  const { large: skippedLarge, addBytes } = await findLargeNonIgnored(workTree, repoDir, env, hasIndex, prevLarge, isIgnored, maxFileBytes, otherRes, scanTree, checkDeadline);
   checkDeadline?.();
+  if (maxCaptureBytes !== undefined && addBytes > maxCaptureBytes) {
+    throw new Error(`这次要存的文件有 ${fmtBytes(addBytes)}，超过快照一次 ${fmtBytes(maxCaptureBytes)} 的上限。${IGNORE_HINT}`);
+  }
   await writeSnapExclude(pid, skippedLarge, [...realLocalOnlyIgnored, ...skippedRepos]);
 
   // 如果之前已跟踪的小文件后来变大超过上限，或后来被加入 .git/info/exclude，仅从快照 index 移除（不动工作区文件）
@@ -437,6 +441,9 @@ export async function captureWorktree(
   checkDeadline?.();
   const addRes = await native.runGit(["add", "-A", "."], { cwd: workTree, env, timeoutMs: 120_000 });
   checkDeadline?.();
+  if (addRes.timedOut) {
+    throw new Error(`存文件超时（120 秒没存完），工作区里要存的文件太多。${IGNORE_HINT}`);
+  }
   if (addRes.code !== 0) {
     throw new Error(`写入快照索引失败：${addRes.stderr.trim() || `exit ${addRes.code}`}`);
   }

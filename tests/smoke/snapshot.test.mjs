@@ -39,16 +39,20 @@ const ops = {
   "fs.write": ({ path, text }) => { mkdirSync(dirname(inData(path)), { recursive: true }); writeFileSync(inData(path), text); return { path, length: text.length }; },
   "fs.remove": ({ path }) => rmSync(inData(path), { recursive: true }),
   "fs.usage": (a) => (usageOverride ? usageOverride(a) : { freeBytes: 1e12, sizeBytes: 0 }),
-  // 和 tree.rs 一样：整棵树里大于 minBytes 的普通文件，跳过 .git，分隔符一律用 /；repos 是里面有 .git 的子目录
-  "fs.large": ({ path, minBytes }) => {
+  // 和 tree.rs 一样：整棵树里大于 minBytes 的普通文件，跳过 .git 和 skip 里的路径，分隔符一律用 /；repos 是里面有 .git 的子目录；
+  // smallBytes 是不大于 minBytes、也不在里面的仓库里的文件总大小
+  "fs.large": ({ path, minBytes, skip = [] }) => {
+    const skipped = (rel) => skip.some((s) => (s.endsWith("/") ? rel.startsWith(s) : rel === s));
     const all = readdirSync(path, { recursive: true, withFileTypes: true })
       .map((e) => ({ e, rel: relative(path, join(e.parentPath, e.name)).split(sep).join("/") }))
-      .filter(({ rel }) => !rel.split("/").slice(0, -1).includes(".git"));
+      .filter(({ rel }) => !rel.split("/").slice(0, -1).includes(".git") && !skipped(rel));
+    const repos = all.filter(({ rel }) => rel.endsWith("/.git") || rel === ".git").map(({ rel }) => rel.slice(0, -4)).filter(Boolean);
+    const sized = all.filter(({ e, rel }) => e.isFile() && !rel.split("/").includes(".git"))
+      .map(({ e, rel }) => ({ path: rel, size: statSync(join(e.parentPath, e.name)).size }));
     return {
-      files: all.filter(({ e, rel }) => e.isFile() && !rel.split("/").includes(".git"))
-        .map(({ e, rel }) => ({ path: rel, size: statSync(join(e.parentPath, e.name)).size }))
-        .filter((f) => f.size > minBytes),
-      repos: all.filter(({ rel }) => rel.endsWith("/.git") || rel === ".git").map(({ rel }) => rel.slice(0, -4)).filter(Boolean),
+      files: sized.filter((f) => f.size > minBytes),
+      repos,
+      smallBytes: sized.filter((f) => f.size <= minBytes && !repos.some((r) => f.path.startsWith(r))).reduce((sum, f) => sum + f.size, 0),
     };
   },
   "fs.pruneDirs": () => null,
@@ -63,7 +67,7 @@ const ops = {
   },
 };
 globalThis.window = { webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } } };
-const { restoreToSnapshot, takeSnapshot, pruneSnapshots, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
+const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, formatSnapshotSkipSummary } = await import("../../src/rewind.ts");
 
 let n = 0;
 function project(files) {
@@ -312,10 +316,6 @@ test("git gc 超时会立刻删掉遗留的 tmp_pack_* 并进入冷却期，不�
     assert.deepEqual(readdirSync(packDir), []);
     assert.equal(lastGcEnv.GIT_CONFIG_KEY_2, "gc.auto");
     assert.equal(lastGcEnv.GIT_CONFIG_VALUE_2, "0");
-    assert.equal(lastGcEnv.GIT_CONFIG_KEY_3, "pack.compression");
-    assert.equal(lastGcEnv.GIT_CONFIG_VALUE_3, "0");
-    assert.equal(lastGcEnv.GIT_CONFIG_KEY_4, "pack.window");
-    assert.equal(lastGcEnv.GIT_CONFIG_VALUE_4, "0");
 
     const metaAfterFail = JSON.parse(readFileSync(metaPath, "utf8"));
     assert.ok(typeof metaAfterFail.gcBackoffUntilMs === "number" && metaAfterFail.gcBackoffUntilMs > Date.now());
@@ -340,4 +340,89 @@ test("git gc 超时会立刻删掉遗留的 tmp_pack_* 并进入冷却期，不�
   const metaAfterOk = JSON.parse(readFileSync(metaPath, "utf8"));
   assert.equal(metaAfterOk.gcBackoffUntilMs, undefined);
   assert.equal(metaAfterOk.snapsSinceGc, 0);
+});
+
+const snapRepoOf = (dir) => {
+  const name = readdirSync(join(dataDir, "snapshots")).find((f) => f.startsWith(`${dir.split(sep).pop()}-`) && f.endsWith(".git"));
+  return join(dataDir, "snapshots", name);
+};
+const hashOf = (file) => execFileSync("git", ["hash-object", file]).toString().trim();
+const repoHas = (repo, oid) => spawnSync("git", ["--git-dir", repo, "cat-file", "-e", oid]).status === 0;
+
+test("淘汰掉的快照里超过 1 MB 的文件，不等全量 gc 也会从快照仓库里删掉", async () => {
+  const dir = project({ "a.txt": "a" });
+  const big = (seed) => Buffer.alloc(1536 * 1024, seed);
+  writeFileSync(join(dir, "big.bin"), big(1));
+  const oldBlob = hashOf(join(dir, "big.bin"));
+  const first = await takeSnapshot(dir, { skipPrune: true });
+  for (let i = 2; i <= 5; i++) {
+    writeFileSync(join(dir, "big.bin"), big(i));
+    await takeSnapshot(dir, { skipPrune: true });
+  }
+  const r = await pruneSnapshots(dir, { maxSnapshots: 3 });
+  assert.ok(r.removedIds.includes(first.id));
+  assert.equal(r.ranGc, false);
+  assert.equal(repoHas(snapRepoOf(dir), oldBlob), false);
+});
+
+test("一次要存的文件超过上限：不拍快照、不写进仓库，提示用 .gitignore 排除；被忽略的和里面的仓库不算", async () => {
+  const dir = project({ "a.txt": "a" });
+  mkdirSync(join(dir, "资料"));
+  writeFileSync(join(dir, "资料", "1.pdf"), Buffer.alloc(4000, 1));
+  writeFileSync(join(dir, "资料", "2.pdf"), Buffer.alloc(4000, 2));
+  await assert.rejects(takeSnapshot(dir, { maxCaptureBytes: 6000 }), /\.gitignore/);
+  assert.deepEqual(await listSnapshots(dir), []);
+  assert.equal(repoHas(snapRepoOf(dir), hashOf(join(dir, "资料", "1.pdf"))), false);
+
+  writeFileSync(join(dir, ".gitignore"), "资料/\n");
+  mkdirSync(join(dir, "sub"));
+  git(join(dir, "sub"), "init", "-q");
+  writeFileSync(join(dir, "sub", "x.bin"), Buffer.alloc(8000, 3));
+  assert.equal((await takeSnapshot(dir, { maxCaptureBytes: 6000 })).fileCount, 2);
+
+  // 后来一次放进来很多：照样拦
+  writeFileSync(join(dir, "b.bin"), Buffer.alloc(7000, 4));
+  await assert.rejects(takeSnapshot(dir, { maxCaptureBytes: 6000 }), /\.gitignore/);
+  // 恢复前的备份不拦
+  assert.equal((await takeSnapshot(dir, { maxCaptureBytes: 6000, kind: "pre-restore" })).fileCount, 3);
+});
+
+test("存文件超时：说清是工作区太大，提示用 .gitignore 排除", async () => {
+  const dir = project({ "a.txt": "a" });
+  procHook = ({ args }) => (args[0] === "add" ? { code: -1, signal: 9, stdout: "", stderr: "", truncated: false, timedOut: true, ms: 120_000 } : null);
+  try {
+    await assert.rejects(takeSnapshot(dir), /超时[\s\S]*\.gitignore/);
+  } finally {
+    procHook = null;
+  }
+});
+
+test("仓库超限但离上次 gc 不到 5 张：不跑全量 gc，也不接着删快照", async () => {
+  const dir = project({ "a.txt": "v0" });
+  for (let i = 1; i <= 6; i++) {
+    writeFileSync(join(dir, "a.txt"), `v${i}`);
+    await takeSnapshot(dir, { skipPrune: true });
+  }
+  await pruneSnapshots(dir, { forceGc: true });
+  writeFileSync(join(dir, "a.txt"), "v7");
+  const last = await takeSnapshot(dir, { skipPrune: true });
+  const metaPath = join(dataDir, "snapshots", `${last.projectId}.meta.json`);
+
+  const gitOps = [];
+  usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
+  procHook = ({ args }) => { gitOps.push(args[0]); return null; };
+  try {
+    const early = await pruneSnapshots(dir, { maxRepoBytes: 1024 });
+    assert.ok(!gitOps.includes("gc"), `不该跑全量 gc，实际：${gitOps.join(",")}`);
+    assert.equal(early.removedIds.length, 1);
+
+    const meta = JSON.parse(readFileSync(metaPath, "utf8"));
+    meta.snapsSinceGc = 5;
+    writeFileSync(metaPath, JSON.stringify(meta));
+    const due = await pruneSnapshots(dir, { maxRepoBytes: 1024 });
+    assert.equal(due.ranGc, true);
+  } finally {
+    usageOverride = null;
+    procHook = null;
+  }
 });

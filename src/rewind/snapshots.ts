@@ -1,6 +1,7 @@
 import * as native from "../native";
 import {
   DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SNAPSHOTS, DEFAULT_MAX_REPO_BYTES, DEFAULT_MIN_FREE_BYTES, DEFAULT_GC_BACKOFF_MS,
+  DEFAULT_MAX_CAPTURE_BYTES, GC_MIN_SNAPS_BETWEEN,
   type SnapshotRecord, type SnapshotOptions,
 } from "./types";
 import {
@@ -128,10 +129,12 @@ async function pruneUnlocked(
     // 先删最旧快照直到低于上限或只剩受保护的
     while (repoBytes > maxRepoBytes && meta.snapshots.length > 3) {
       if (!await dropOldest()) break;
-      // 每删一批先用轻量的 git prune 清理松散对象（不生成 tmp_pack_*），若仍超限且存在旧 .pack 文件再尝试全量 gc
+      // 每删一批先用轻量的 git prune 清理松散对象（不生成 tmp_pack_*）。还超限且有 pack 时，删掉的快照可能还在 pack 里占着地方：
+      // 离上次 gc 够远就跑全量 gc 量准，不够远（或在冷却）就先停手，免得按虚高的体积一路删到只剩 3 张
       if (removedIds.length % 5 === 1 || meta.snapshots.length <= 4) {
         await runLoosePrune();
-        if (repoBytes > maxRepoBytes && !gcCoolingDown && !gcFailed && await hasPackFiles(pid)) {
+        if (repoBytes > maxRepoBytes && await hasPackFiles(pid)) {
+          if (gcCoolingDown || gcFailed || meta.snapsSinceGc < GC_MIN_SNAPS_BETWEEN) break;
           await tryFullGc();
         }
       }
@@ -193,11 +196,13 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
     const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
     const meta = await readMeta(ctx.dataDir, ctx.projectId, ctx.real);
     checkDeadline?.();
-    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, maxFileBytes, undefined, checkDeadline);
+    const kind = opts.kind ?? "turn";
+    // 只拦每轮自动快照；恢复前的备份不拦，不然工作区变大以后就回不去了
+    const maxCaptureBytes = kind === "turn" ? opts.maxCaptureBytes ?? DEFAULT_MAX_CAPTURE_BYTES : undefined;
+    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, maxFileBytes, undefined, checkDeadline, maxCaptureBytes);
     checkDeadline?.();
     const atMs = opts.atMs ?? Date.now();
     const id = `snap-${atMs}-${Math.random().toString(36).slice(2, 7)}`;
-    const kind = opts.kind ?? "turn";
     const commit = await createSnapshotRef(ctx.real, repoDir, id, cap.tree, `c2 ${kind} ${opts.session || "new"}`);
     const ms = Math.round(performance.now() - t0);
 

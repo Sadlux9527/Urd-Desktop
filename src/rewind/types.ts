@@ -3,6 +3,10 @@ export const DEFAULT_MAX_SNAPSHOTS = 60;
 export const DEFAULT_MAX_REPO_BYTES = 512 * 1024 * 1024; // 快照仓库总上限 512 MB
 export const DEFAULT_MIN_FREE_BYTES = 100 * 1024 * 1024; // 剩余磁盘低于 100 MB 时拒绝操作
 export const DEFAULT_GC_BACKOFF_MS = 6 * 60 * 60 * 1000; // git gc 失败/超时后冷却 6 小时，避免大仓库反复撞墙堆积 tmp_pack_*
+// 每轮自动快照一次最多新存 2 GB：Git 默认打包约 40 MB/s，再大 120 秒内 add 和 gc 都跑不完（决策 0057）
+export const DEFAULT_MAX_CAPTURE_BYTES = 2 * 1024 * 1024 * 1024;
+// 淘汰时仓库还超限、里面有 pack：离上次 gc 至少这么多张快照才再跑全量 gc，不然每轮都重写整个仓库
+export const GC_MIN_SNAPS_BETWEEN = 5;
 
 export interface SkippedLargeFile {
   path: string;
@@ -106,6 +110,8 @@ export interface SnapshotOptions {
   kind?: "turn" | "pre-restore";
   label?: string;
   maxFileBytes?: number;
+  /** 这次一共要新存进去多少字节以内（不算超过 maxFileBytes 跳过的）。只管 kind 为 turn 的快照，默认 DEFAULT_MAX_CAPTURE_BYTES */
+  maxCaptureBytes?: number;
   minFreeBytes?: number;
   maxSnapshots?: number;
   maxRepoBytes?: number;
