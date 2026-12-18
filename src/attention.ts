@@ -123,9 +123,9 @@ let unlocked = false;
 function openAudio(): AudioContext | null {
   try {
     if (!audioCtx) {
-      const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-      if (!Ctor) return null;
-      audioCtx = new Ctor();
+      const ctor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!ctor) return null;
+      audioCtx = new ctor();
     }
     if (audioCtx.state === "suspended") void audioCtx.resume();
     return audioCtx;

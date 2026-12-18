@@ -13,7 +13,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs}\" && eslint --max-warnings 0 .",
-    "lint:fix": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs}\" && eslint --prune-suppressions .",
+    "lint:fix": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs}\" && eslint --max-warnings 0 --prune-suppressions .",
     "test": "pnpm typecheck && node --experimental-strip-types --test tests/smoke/core-events.test.mjs tests/smoke/core-conn.test.mjs tests/smoke/git-candidate-integrity.test.mjs tests/smoke/snapshot.test.mjs tests/smoke/popout-cloud.test.mjs tests/smoke/cloud-port-scan.test.mjs tests/smoke/popout-requests.test.mjs tests/smoke/timeline-deps.test.mjs && vitest run",
     "verify": "node scripts/verify.mjs",
     "bench": "node scripts/bench.mjs",

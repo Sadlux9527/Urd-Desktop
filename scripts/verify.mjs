@@ -13,7 +13,7 @@ const steps = [
   [
     "Rust clippy",
     "cargo",
-    ["clippy", "--locked", "--lib", "--all-targets", "--", "-D", "warnings"],
+    ["clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
     { cwd: join(root, "src-tauri") },
   ],
   ["类型检查和前端测试", "pnpm", ["test"]],

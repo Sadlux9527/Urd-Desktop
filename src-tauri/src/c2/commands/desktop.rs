@@ -143,11 +143,10 @@ pub(crate) fn open_in_editor(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod child_tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn spawned_desktop_helper_is_reaped_without_blocking_caller() {
         let (tx, rx) = std::sync::mpsc::channel();
