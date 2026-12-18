@@ -173,15 +173,17 @@ export function PlusMenu({
           >
             插入命令 / 技能
           </PopItem>
-          <PopItem
-            desc="引用当前项目文件夹中的文件"
-            onClick={() => {
-              setOpen(false);
-              onInsert("@");
-            }}
-          >
-            引用项目文件 @
-          </PopItem>
+          {hasFolder && (
+            <PopItem
+              desc="引用当前项目文件夹中的文件"
+              onClick={() => {
+                setOpen(false);
+                onInsert("@");
+              }}
+            >
+              引用项目文件 @
+            </PopItem>
+          )}
           {hasSnippets && (
             <PopItem
               desc="插入 C2 里保存的常用提示片段"
@@ -239,20 +241,30 @@ export function PlusMenu({
   );
 }
 
+function folderLabel(folder: string, none: boolean) {
+  if (folder) return baseName(folder);
+  return none ? "不选文件夹" : "选择工作区";
+}
+
 /**
  * 工作区菜单（照 DSH 的 WorkspacePicker）：当前项右边打勾，完整路径放在悬停提示里，超过 8 项可搜索；
  * 「添加工作区…」直接弹系统的选文件夹框，选完就加进来并选中。一个工作区都没有时，点按钮直接弹框。
+ * 「不选文件夹」照官方 0.1.60：新对话只聊天，不受搜索过滤，有工作区时才出现。
  */
 export function FolderPicker({
   folder,
   folders,
+  noFolder,
   onSelect,
+  onNoFolder,
   onWorktree,
   onAddFolder,
 }: {
   folder: string;
   folders: string[];
+  noFolder: boolean;
   onSelect: (f: string) => void;
+  onNoFolder: () => void;
   onWorktree: () => void;
   onAddFolder: () => void;
 }) {
@@ -268,6 +280,7 @@ export function FolderPicker({
     setOpen(false);
     setQuery("");
   };
+  const label = folderLabel(folder, noFolder && folders.length > 0);
 
   return (
     <>
@@ -277,7 +290,7 @@ export function FolderPicker({
         className={"chip folder" + (open ? " open" : "")}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={folder || "选择工作区"}
+        title={folder || label}
         onClick={() => {
           if (open) close();
           else if (folder || folders.length) setOpen(true);
@@ -285,7 +298,7 @@ export function FolderPicker({
         }}
       >
         <FolderIcon />
-        <span className="chip-trunc">{folder ? baseName(folder) : "选择工作区"}</span>
+        <span className="chip-trunc">{label}</span>
       </button>
       <Popover open={open} onClose={close} anchor={btn} side="above-left" className="ws-pop" label="工作区">
         {folders.length > 8 && (
@@ -316,7 +329,21 @@ export function FolderPicker({
               </PopItem>
             ))}
           </div>
-          {folders.length > 0 && <div className="pop-sep" role="separator" />}
+          {folders.length > 0 && (
+            <>
+              <div className="pop-sep" role="separator" />
+              <PopItem
+                tick={!folder && noFolder}
+                title="新对话只聊天，不读写电脑上的项目"
+                onClick={() => {
+                  onNoFolder();
+                  close();
+                }}
+              >
+                不选文件夹
+              </PopItem>
+            </>
+          )}
           <PopItem
             onClick={() => {
               close();

@@ -208,6 +208,8 @@ export interface C2State {
   model: string;
   effort: string;
   folder: string;
+  /** 新对话明确选了「不选文件夹」（官方 0.1.60）：存盘，再选任何文件夹就清掉；`folder` 这时为空 */
+  noFolder: boolean;
   planBy: Record<string, boolean>;
   /** 下一个新对话在哪跑。每次都从本机开始，选云端只管那一个，不存盘（官方 0.1.49 起） */
   newPlace: "cloud" | "computer";
@@ -376,7 +378,8 @@ export interface C2State {
   importMcp(): Promise<string>;
   addMcpServer(cfg: McpServerCfg, replace?: string): Promise<{ ok: boolean; message: string }>;
   removeMcpServer(name: string): Promise<{ ok: boolean; message: string }>;
-  setPick(p: Partial<Pick<C2State, "model" | "effort" | "folder">>): void;
+  /** 设了 `folder` 就一起定 `noFolder`：只有 `{ folder: "", noFolder: true }` 置上，其余都清掉 */
+  setPick(p: Partial<Pick<C2State, "model" | "effort" | "folder" | "noFolder">>): void;
   togglePlan(): void;
   rename(id: string, title: string): void;
   archive(id: string, archived: boolean): void;

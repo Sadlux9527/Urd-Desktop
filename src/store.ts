@@ -1197,10 +1197,7 @@ export const useC2 = create<C2State>((set, get, api) => {
   const carryOver = (session: string, summary: string) => {
     const s = get(),
       from = s.sessions.find((c) => c.id === session);
-    if (from?.on_computer && from.folder) {
-      set({ folder: from.folder });
-      save({ folder: from.folder });
-    }
+    if (from?.on_computer) s.setPick(from.folder ? { folder: from.folder } : { folder: "", noFolder: true });
     s.newChat();
     const other = isOtherAgent(from) && canPick(from!.agent!) ? from!.agent! : "";
     if (other) pickNewAgent(other);
@@ -1277,6 +1274,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     model: "",
     effort: "",
     folder: "",
+    noFolder: saved.noFolder === true,
     newPlace: "computer",
     filter: "",
     flash: null,
@@ -1807,10 +1805,9 @@ export const useC2 = create<C2State>((set, get, api) => {
       const payload = digest
         ? `（这是一次临时旁路提问 /btw，背景来自对话「${origTitle}」，请简洁直接回答，不要改动项目文件。）\n\n<conversation-context>\n${digest}\n</conversation-context>\n\n问题：${q}`
         : `（临时旁路提问 /btw，请简洁直接回答，不要改动项目文件。）\n\n${q}`;
-      if (origFolder) {
-        set({ folder: origFolder });
-        save({ folder: origFolder });
-      }
+      // 本机对话没有文件夹就照样不带，不借新对话选着的那个
+      if (origFolder) st.setPick({ folder: origFolder });
+      else if (st.sessions.find((c) => c.id === origSession)?.on_computer) st.setPick({ folder: "", noFolder: true });
       st.newChat();
       set({ btwOpen: false, btwReturnSession: origSession });
       await get().send(payload, []);

@@ -324,6 +324,7 @@ export function Composer({ home }: { home?: boolean }) {
         model: s.model,
         effort: s.effort,
         folder: s.folder,
+        noFolder: s.noFolder,
         prefs: s.prefs,
         planBy: s.planBy,
         conn: s.conn,
@@ -1502,7 +1503,9 @@ export function Composer({ home }: { home?: boolean }) {
             <FolderPicker
               folder={s.folder}
               folders={s.prefs.folders}
+              noFolder={s.noFolder}
               onSelect={(f) => setPick({ folder: f })}
+              onNoFolder={() => setPick({ folder: "", noFolder: true })}
               onWorktree={() => createWorktree(s.folder)}
               onAddFolder={pickWorkspace}
             />
@@ -1862,7 +1865,9 @@ export function Composer({ home }: { home?: boolean }) {
               <FolderPicker
                 folder={s.folder}
                 folders={s.prefs.folders}
+                noFolder={s.noFolder}
                 onSelect={(f) => setPick({ folder: f })}
+                onNoFolder={() => setPick({ folder: "", noFolder: true })}
                 onWorktree={() => createWorktree(s.folder)}
                 onAddFolder={pickWorkspace}
               />

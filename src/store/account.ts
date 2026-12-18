@@ -132,8 +132,10 @@ export function bindAccount(set: SetC2, get: GetC2, hooks: AccountHooks) {
           member: s.member || (isEmbedded ? name : ""),
           model: saved.model ?? prefs.model,
           effort: saved.effort ?? prefs.effort,
-          // 上次选的文件夹已经从列表里移除了就不再选回来
-          folder: s.folder || listed(saved.folder) || listed(prefs.lastFolder) || prefs.folders[0] || "",
+          // 上次选的文件夹已经从列表里移除了就不再选回来；明确选了「不选文件夹」就不填
+          folder: s.noFolder
+            ? ""
+            : s.folder || listed(saved.folder) || listed(prefs.lastFolder) || prefs.folders[0] || "",
         }));
         // 若刚才已有服务器会话列表到了但 prefs.active 还没回来，这里顺手落一份缓存
         hooks.cacheAfterLogin(prefs.active);

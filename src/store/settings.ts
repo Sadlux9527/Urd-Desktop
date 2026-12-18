@@ -218,8 +218,9 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
       }
     },
     setPick(p) {
-      set(p);
-      save(p);
+      const pick = "folder" in p ? { ...p, noFolder: !p.folder && !!p.noFolder } : p;
+      set(pick);
+      save(pick);
     },
   };
 }
