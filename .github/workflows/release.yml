@@ -167,6 +167,8 @@ jobs:
   # 两个系统同时改 latest.json，可能互相盖掉一边；少了哪边，那边的人就收不到更新
   verify:
     needs: build
+    # 跳过测试时上游有 skipped 的作业，默认条件会把这里也跳过
+    if: "!cancelled() && needs.build.result == 'success'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
