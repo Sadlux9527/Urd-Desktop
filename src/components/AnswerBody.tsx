@@ -15,6 +15,15 @@ const StableMdBlock = memo(function StableMdBlock({ raw }: { raw: string }) {
   return <div className="prose-blk" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
+/** 计划卡片、子任务日志这类自己画 Markdown 的地方：内容变了才重填里面的本机图片，不用整列去扫 */
+export const ProseHtml = memo(function ProseHtml({ className, html }: { className: string; html: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    hydrateLocalImages(ref.current);
+  }, [html]);
+  return <div className={className} ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
 /** 整段代码超过上色上限时，定下来的段也跟着不上色，和写完以后整段画出来的一样 */
 const paintCode = (code: string, lang: string, plain: boolean) => (plain ? esc(code) : highlight(code, lang));
 
@@ -79,6 +88,9 @@ export const AnswerBody = memo(function AnswerBody({
   reveal?: boolean;
 }) {
   const tailRef = useRef<HTMLDivElement>(null);
+  // 分屏、点名其他助手的回复不传 prose，本机图片照样自己填
+  const ownProse = useRef<HTMLDivElement>(null);
+  const body = prose ?? ownProse;
   const parts = useMemo(() => (streaming ? mdStreamParts(text) : null), [streaming, text]);
   const streamParts = parts && "tail" in parts ? parts : null;
   const code = streamParts?.code;
@@ -90,19 +102,20 @@ export const AnswerBody = memo(function AnswerBody({
   const tailHtml = useMemo(() => (streamParts && !streamParts.code ? md(streamParts.tail, true) : ""), [streamParts]);
   // innerHTML 刚换完、还没画：新长出来的字排进逐字淡入（分块模式下只扫描末尾活跃块，省去整段遍历和对齐）
   useLayoutEffect(() => {
-    if (!prose) return; // 分屏由外层统一加载本机图片
     if (streamParts) {
-      revealScan(prose.current, false);
-      revealScan(tailRef.current, streaming && !!reveal);
+      if (prose) {
+        revealScan(prose.current, false);
+        revealScan(tailRef.current, streaming && !!reveal);
+      }
       hydrateLocalImages(tailRef.current);
     } else {
-      revealScan(prose.current, streaming && !!reveal);
-      hydrateLocalImages(prose.current);
+      if (prose) revealScan(prose.current, streaming && !!reveal);
+      hydrateLocalImages(body.current);
     }
-  }, [streamParts, fullHtml, tailHtml, streaming, reveal, prose]);
+  }, [streamParts, fullHtml, tailHtml, streaming, reveal, prose, body]);
 
   return streamParts ? (
-    <div key="split" className="prose" ref={prose}>
+    <div key="split" className="prose" ref={body}>
       {streamParts.stable.map((raw, i) => (
         <StableMdBlock key={i} raw={raw} />
       ))}
@@ -124,6 +137,6 @@ export const AnswerBody = memo(function AnswerBody({
       )}
     </div>
   ) : (
-    <div key="full" className="prose" ref={prose} dangerouslySetInnerHTML={{ __html: fullHtml }} />
+    <div key="full" className="prose" ref={body} dangerouslySetInnerHTML={{ __html: fullHtml }} />
   );
 });

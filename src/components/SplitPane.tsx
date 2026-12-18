@@ -14,7 +14,7 @@ import { Steps } from "./Steps";
 import { Sweep } from "./Motion";
 import { CardView } from "./Cards";
 import { PopItem, Popover, menuKeys } from "./ui";
-import { hydrateLocalImages } from "../localpath";
+import { recheckLocalImages } from "../localpath";
 import { useLocalLinks } from "./LocalLinks";
 import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
@@ -146,8 +146,9 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
   }, [s.id]);
   useGrowFallback(ta, text);
   const local = useLocalLinks();
-  useLayoutEffect(() => {
-    hydrateLocalImages(box.current);
+  // 各行自己填本机图片；来了新内容时只把已经填过的再对一遍磁盘
+  useEffect(() => {
+    recheckLocalImages();
   }, [s.items]);
 
   if (!s.id) return null;

@@ -391,18 +391,32 @@ function paint(el: HTMLElement, st: ImgState) {
   el.append(card);
 }
 
+/** 填过的占位块。内容没变的旧行不会再被填一次，靠这里跟上磁盘：图后来才写出来、被覆盖、被删，或项目文件夹后到 */
+const placed = new Set<HTMLElement>();
+
+function fill(el: HTMLElement) {
+  const key = absPath(el.dataset.path || "");
+  const hit = imgCache.get(key);
+  if (hit) paint(el, hit);
+  if (hit && Date.now() - hit.checkedAt < RECHECK_MS) return;
+  ensure(key).then((st) => {
+    if (el.isConnected) paint(el, st);
+  });
+}
+
 /** 给容器里的本机图片占位块填内容。innerHTML 每次重写后调用；已缓存的同步填，没缓存的读完再填。 */
 export function hydrateLocalImages(root: HTMLElement | null) {
   if (!root) return;
-  const els = root.querySelectorAll<HTMLElement>(".local-img");
-  if (!els.length) return;
-  for (const el of els) {
-    const key = absPath(el.dataset.path || "");
-    const hit = imgCache.get(key);
-    if (hit) paint(el, hit);
-    if (hit && Date.now() - hit.checkedAt < RECHECK_MS) continue;
-    ensure(key).then((st) => {
-      if (el.isConnected) paint(el, st);
-    });
+  for (const el of root.querySelectorAll<HTMLElement>(".local-img")) {
+    placed.add(el);
+    fill(el);
+  }
+}
+
+/** 对话来了新内容时调：把还挂着的占位块按复查间隔再对一遍磁盘。只走填过的这些，不扫整列 */
+export function recheckLocalImages() {
+  for (const el of placed) {
+    if (el.isConnected) fill(el);
+    else placed.delete(el);
   }
 }

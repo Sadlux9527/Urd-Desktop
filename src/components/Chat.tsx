@@ -29,12 +29,12 @@ import { convCloud, folderOf, MOVE_TO_MODEL, overtimeMargin, useC2 } from "../st
 import { useUiPrefs } from "../ui-prefs";
 import type { Item } from "../timeline";
 import { codeWrap } from "../markdown";
+import { recheckLocalImages } from "../localpath";
 import { Steps } from "./Steps";
 import { Arrive, SwapText, useArrive } from "./Motion";
 import { CardView } from "./Cards";
 import { ask, choose, pageZoom, tell } from "./ui";
 import { AnswerBody } from "./AnswerBody";
-import { hydrateLocalImages } from "../localpath";
 import { useLocalLinks } from "./LocalLinks";
 import { motionMs, motionReduced } from "../motion";
 import { easeValueAt } from "../easing";
@@ -841,9 +841,9 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
       if (saved) positions.set(scope, saved);
     };
   }, [current, scope]);
-  // 步骤日志、计划卡片里的本机图片（回答正文由 AiMsg 自己填）
-  useLayoutEffect(() => {
-    hydrateLocalImages(col.current);
+  // 各行自己填本机图片（回答正文、计划卡片、子任务日志）；来了新内容时只把已经填过的再对一遍磁盘，不扫整列
+  useEffect(() => {
+    recheckLocalImages();
   }, [items]);
   const slide = useStreamSlide(col);
   const prevSession = useRef(current);

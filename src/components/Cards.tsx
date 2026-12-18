@@ -3,6 +3,7 @@ import { memo, useState } from "react";
 import { said, type Item } from "../timeline";
 import { useC2 } from "../store";
 import { md } from "../markdown";
+import { ProseHtml } from "./AnswerBody";
 import { CheckIcon, PlanIcon } from "./icons";
 import { useArrive } from "./Motion";
 import { DiffView } from "./Cloud";
@@ -217,7 +218,7 @@ function Plan({ data, disabled, send }: { data: any; disabled: boolean; send: (a
         <PlanIcon size={15} className="qhead-ic" />
         <h2 className="qt">Claude 的计划</h2>
       </div>
-      <div className="prose plan" dangerouslySetInnerHTML={{ __html: md(data.plan || "") }} />
+      <ProseHtml className="prose plan" html={md(data.plan || "")} />
       {!disabled && fb === null && (
         <div className="qfoot qrow">
           <button type="button" className="primary" onClick={() => send({ approve: true })}>

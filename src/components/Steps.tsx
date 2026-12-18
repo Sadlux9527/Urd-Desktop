@@ -19,6 +19,7 @@ import { toolKind, toolLine } from "../step-display";
 import { useC2 } from "../store";
 import { useUiPrefs, type ThinkMode } from "../ui-prefs";
 import { md } from "../markdown";
+import { ProseHtml } from "./AnswerBody";
 import {
   cloudDownloadable,
   cloudKind,
@@ -550,11 +551,7 @@ const DeskRow = memo(function DeskRow({
         <div className="agent-body">
           <pre className="args">{s.prompt}</pre>
           {s.log.map((l, i) => (
-            <div
-              key={i}
-              className={"prose " + (l.done ? "aresult" : "astep")}
-              dangerouslySetInnerHTML={{ __html: md(l.text) }}
-            />
+            <ProseHtml key={i} className={"prose " + (l.done ? "aresult" : "astep")} html={md(l.text)} />
           ))}
         </div>
       )}
