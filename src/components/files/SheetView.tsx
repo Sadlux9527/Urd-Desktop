@@ -113,7 +113,7 @@ function Grid({ off, ws, full, label }: { off: Office; ws: Sheet; full: string; 
     const ro = new ResizeObserver(look);
     ro.observe(box.current!);
     return () => ro.disconnect();
-  }, [cols, chunks]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cols, chunks]); // 依赖故意没列全
 
   const cell = sel ? ws[sel] : undefined;
   const head = 14 + String(r.e.r + 1).length * 7;

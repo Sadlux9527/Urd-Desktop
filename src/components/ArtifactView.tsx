@@ -191,7 +191,7 @@ export function ArtifactsTab() {
       activeRef.current = { artId: "", token: "" };
     };
     // meta.versions 变了（加了一版）也要重做，所以依赖 updated
-  }, [meta?.id, n, meta?.updated, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meta?.id, n, meta?.updated, rev]); // 依赖故意没列全
 
   // 宿主消息
   useEffect(

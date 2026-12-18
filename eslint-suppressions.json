@@ -1,0 +1,1323 @@
+{
+  "scripts/faults.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "scripts/mascot.mjs": {
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/App.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/activity.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/artifacts/frame-runtime.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/artifacts/host.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/artifacts/install.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/artifacts/kind.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/artifacts/sheet-runtime.js": {
+    "complexity": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/artifacts/store.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/attach/extract.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/attach/format.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 6
+    }
+  },
+  "src/attach/office.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/attention.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/bridge-pair.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/bridge.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/caret.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/chat-find.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/chat-scroll.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/cli.ts": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/cloud/agents.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/cloud/backup.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/cloud/billing.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/cloud/files.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "src/cloud/handoff.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/cloud/panel.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/cloud/ports.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/cloud/resets.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/cloud/send.ts": {
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/cloud/steps.ts": {
+    "no-nested-ternary": {
+      "count": 8
+    }
+  },
+  "src/cloud/term.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/components/AgentLogin.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/AppUpdate.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/ArtifactView.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/Attach.tsx": {
+    "complexity": {
+      "count": 5
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/Cards.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/ChangesTab.tsx": {
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/Chat.tsx": {
+    "complexity": {
+      "count": 9
+    },
+    "max-lines-per-function": {
+      "count": 6
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/ChatFind.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/Cloud.tsx": {
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/CloudBilling.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/CloudPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 11
+    }
+  },
+  "src/components/CloudSettings.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/CloudTerminal.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/Composer.tsx": {
+    "complexity": {
+      "count": 7
+    },
+    "max-lines-per-function": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 25
+    }
+  },
+  "src/components/ComposerControls.tsx": {
+    "max-lines-per-function": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/ConnBar.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/CoreAuto.tsx": {
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/CoreConn.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/CoreDialogs.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/DevFlowModals.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/FileEditor.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/FileView.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/Header.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/components/Home.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/components/Inbox.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/Mascot.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/McpForm.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/Panel.tsx": {
+    "complexity": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 5
+    },
+    "no-nested-ternary": {
+      "count": 12
+    }
+  },
+  "src/components/Preview.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 7
+    }
+  },
+  "src/components/ProjectPage.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 5
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/components/QuickEntry.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/ReviewDiff.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/RewindRestore.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/SearchPalette.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/SelectionBar.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/Settings.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/Sidebar.tsx": {
+    "complexity": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 10
+    }
+  },
+  "src/components/SidebarFooter.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/SidebarRail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/SplitPane.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/StandaloneArtifact.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/Steps.tsx": {
+    "complexity": {
+      "count": 6
+    },
+    "no-nested-ternary": {
+      "count": 10
+    }
+  },
+  "src/components/Terminal.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/TurnDeliveryCard.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/Update.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/files/PdfView.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/files/SheetView.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/files/load.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/settings/AccountTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/components/settings/AppearanceTab.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/components/settings/ClaudeTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/components/settings/GeneralTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/settings/McpTab.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 9
+    }
+  },
+  "src/components/settings/McpToolTester.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/settings/QuickEntryRow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/components/settings/SnapshotsTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "src/components/settings/SnippetsTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/components/ui.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 8
+    }
+  },
+  "src/core/auto.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/core/conn-state.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/core/conn.ts": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "src/core/official.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/core/transport.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ctx-stats.ts": {
+    "no-nested-ternary": {
+      "count": 7
+    }
+  },
+  "src/devflow.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/devserver.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-depth": {
+      "count": 7
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/diff-view.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/drafts.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/effort.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/export.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "max-depth": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/fuzzy.ts": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/goal.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/highlight.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/inbox.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/kernel-prefs.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/localpath.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/markdown.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/mcpb.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/motion.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/open-intent.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/pick.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/popout-requests.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/popout.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/preview-bus.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/project/store.ts": {
+    "complexity": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/quote.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/reveal.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/review-comments.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/review-draft.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/rewind/health.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/rewind/repository.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "max-depth": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 3
+    }
+  },
+  "src/rewind/restore.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/rewind/snapshots.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "src/rewind/summary.ts": {
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/scripts/mcpb-runner.mjs": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/scripts/preview-bridge.js": {
+    "complexity": {
+      "count": 5
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/scripts/preview-server.mjs": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/scripts/vite-wrapper.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/selfcheck.ts": {
+    "complexity": {
+      "count": 4
+    },
+    "max-depth": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/send-flight.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/sidebar/drag.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/sidebar/tree.ts": {
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/step-display.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 8
+    }
+  },
+  "src/store.ts": {
+    "complexity": {
+      "count": 15
+    },
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 6
+    }
+  },
+  "src/store/account.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/activity.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/store/connection.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/exports.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/panel.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/service-events.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/store/session-list.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/settings.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/stream-batch.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/updates.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/store/workspace.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/terminal.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/theme.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/timeline.ts": {
+    "complexity": {
+      "count": 6
+    },
+    "max-depth": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/ui-prefs.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/wait-loader.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 6
+    }
+  },
+  "src/worktree.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/bench/bench.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/bench/mac-cases.mjs": {
+    "complexity": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "tests/bench/mac-system.mjs": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/shots/shots.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/smoke/core-e2e.ts": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "tests/smoke/harness.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/soak/soak.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/ui/chat-width-setting.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/ui/cross-review.test.tsx": {
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "tests/ui/fork.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/ui/paste.test.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/ui/quota-pace.test.tsx": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "tests/ui/rerun-files.test.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "tests/ui/scan.test.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/ui/schedules.test.tsx": {
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "tests/ui/split-history-send.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/ui/stream-md.test.tsx": {
+    "max-depth": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/ui/turn-delivery-card.test.tsx": {
+    "no-nested-ternary": {
+      "count": 5
+    }
+  },
+  "tests/unit/expiry.test.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "tests/unit/fake-tauri.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/unit/inbox.test.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "tests/unit/quota-pace.test.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "tests/unit/stream-batch.test.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/unit/timeline.test.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  }
+}

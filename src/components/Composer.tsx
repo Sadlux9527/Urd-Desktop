@@ -532,7 +532,7 @@ export function Composer({ home }: { home?: boolean }) {
     put([sp.rest, sp.tail].filter(Boolean).join("\n\n"));
     ta.current?.focus();
     return rr.lookup(s.where, s.rewind);
-  }, [s.rewind?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.rewind?.seq]); // 依赖故意没列全
   // 放进来的字的说明：字清掉（发出）或换了对话就没了
   const [tip, setTip] = useState<{ scope: string; text: string } | null>(null);
   useEffect(() => {
@@ -572,7 +572,7 @@ export function Composer({ home }: { home?: boolean }) {
       put(text.slice(0, pos) + ins + text.slice(end), pos + ins.length);
     }
     el?.focus();
-  }, [s.draftInsert?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.draftInsert?.seq]); // 依赖故意没列全
   // 内嵌在 C2.app 里时，Tauri 默认原生拖放会拦截 HTML5 onDrop，改为听 tauri://drag-drop + read_attachment
   useEffect(() => {
     if (!isEmbedded) return;
@@ -594,7 +594,7 @@ export function Composer({ home }: { home?: boolean }) {
       offLeave();
       offDrop();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // 依赖故意没列全
 
   useEffect(() => {
     const leaveWindow = (e: DragEvent) => {
@@ -633,7 +633,7 @@ export function Composer({ home }: { home?: boolean }) {
           updateAtt(id, draftScope),
         );
     }
-  }, [atts, draftScope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [atts, draftScope]); // 依赖故意没列全
   const removeAtt = (id: string) => {
     dropData(id);
     setAtts((arr) => arr.filter((x) => x.id !== id));
@@ -855,7 +855,7 @@ export function Composer({ home }: { home?: boolean }) {
       document.removeEventListener("beforepaste", before);
       document.removeEventListener("paste", paste);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // 依赖故意没列全
 
   const remember = (t: string) => {
     if (!t) return;
@@ -1334,7 +1334,7 @@ export function Composer({ home }: { home?: boolean }) {
       return;
     }
     void go();
-  }, [upState, reading, ocring, held, draftScope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [upState, reading, ocring, held, draftScope]); // 依赖故意没列全
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;

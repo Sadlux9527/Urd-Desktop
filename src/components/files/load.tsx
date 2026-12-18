@@ -28,7 +28,7 @@ export function useLoaded<T>(load: () => Promise<T>, deps: unknown[]): { value?:
     return () => {
       dead = true;
     };
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, deps); // 依赖故意没列全
   return got;
 }
 

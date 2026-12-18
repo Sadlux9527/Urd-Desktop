@@ -92,7 +92,7 @@ export default function PdfView({ path, rel, size, rev }: ViewProps) {
       ro.disconnect();
       clearTimeout(t);
     };
-  }, [!!got.doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!got.doc]); // 依赖故意没列全
 
   const count = got.doc?.numPages ?? 0;
   const onScroll = () => {
@@ -112,7 +112,7 @@ export default function PdfView({ path, rel, size, rev }: ViewProps) {
   useEffect(() => {
     const raf = requestAnimationFrame(onScroll);
     return () => cancelAnimationFrame(raf);
-  }, [got.doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [got.doc]); // 依赖故意没列全
   if (got.err) return <NoView rel={rel} size={size} why={got.err} />;
   if (!got.doc) return <div className="p-empty">读取中…</div>;
   return (

@@ -35,7 +35,7 @@ export function useCloudRecords(on: boolean): CloudRecord[] {
     // 自己用 ! 跑的命令按时间插进去
     const mine = bangs.filter((b) => b.conv === conv);
     return mine.length ? [...recs, ...mine].sort((a, b) => a.at - b.at) : recs;
-  }, [sig, conv, undone, bangs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, conv, undone, bangs]); // 依赖故意没列全
 }
 
 // ---- 改动 ----

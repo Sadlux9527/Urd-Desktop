@@ -169,7 +169,7 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; 
     return () => {
       live = false;
     };
-  }, [rev, n, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rev, n, ...deps]); // 依赖故意没列全
   return { data, err, reload: () => setN((x) => x + 1) };
 }
 

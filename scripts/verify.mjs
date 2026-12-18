@@ -8,6 +8,14 @@ const out = join(root, "tmp/verify"),
   bin = exe();
 const macOnly = !mac && "假官方程序和凭据隔离目前只有 macOS 版";
 const steps = [
+  ["格式和 lint", "pnpm", ["lint"]],
+  ["Rust 格式", "cargo", ["fmt", "--check"], { cwd: join(root, "src-tauri") }],
+  [
+    "Rust clippy",
+    "cargo",
+    ["clippy", "--locked", "--lib", "--all-targets", "--", "-D", "warnings"],
+    { cwd: join(root, "src-tauri") },
+  ],
   ["类型检查和前端测试", "pnpm", ["test"]],
   ["Rust 测试", "cargo", ["test", "--locked", "--lib"], { cwd: join(root, "src-tauri") }],
   ["构建 coretest", ...build],

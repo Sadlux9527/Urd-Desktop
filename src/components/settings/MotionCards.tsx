@@ -16,7 +16,7 @@ function usePreviewStep(everyMs: number, steps: number, hold?: () => boolean) {
       setStep((s) => (s + 1 >= steps ? 0 : s + 1));
     }, everyMs);
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 下一行的依赖故意没列全
   }, [everyMs, steps]);
   return step;
 }

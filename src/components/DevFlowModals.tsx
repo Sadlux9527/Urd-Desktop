@@ -129,7 +129,7 @@ export function CrossSessionModal() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode]); // 依赖故意没列全
 
   if (!mode) return null;
 

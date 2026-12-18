@@ -69,7 +69,7 @@ export function CloudTerminalTab() {
   const mine = s.list.find((t) => conv && t.session === conv && t.status !== "exited");
   useEffect(() => {
     if (mine && s.active !== mine.key) select(mine.key);
-  }, [mine?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mine?.key]); // 依赖故意没列全
 
   const cur = s.list.find((t) => t.key === s.active) || s.list[s.list.length - 1];
   const start = () => {
