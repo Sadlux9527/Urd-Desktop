@@ -2,6 +2,7 @@
 // 每日备份、定时任务。只在主窗口跑一份；弹出窗口和预览里没有。
 import { control, readParentPrefs, transport, writeParentPrefs } from "../bridge";
 import { listLocal, reconcile } from "../cloud/convs";
+import { keepRecent } from "../cloud/local";
 import { isOnline } from "../cloud/files";
 import { draftBucketOf, useDrafts } from "../drafts";
 import { getAttentionPrefs, reportAttention } from "../attention";
@@ -25,8 +26,10 @@ export async function moveTick() {
   const s = st(), p = readParentPrefs() || {}, minutes = Number(s.usage?.move_min) || 0;
   if (!minutes || p.autoMove === false || !isOnline() || s.convMove || !cloudOn(s) || !s.prefs.me) return;
   const before = Date.now() / 1000 - minutes * 60, pinned: string[] = p.pinned || [];
+  // 最近用过的几个（按侧栏的全部对话算，本机的也算一个）留在云端：隔几小时、几天回来接着聊的不用整份来回搬
+  const recent = new Set([...s.sessions].sort((a, b) => b.updated_at - a.updated_at).slice(0, keepRecent()).map((c) => c.id));
   // 其他助手的对话只能在云端（cloud/agents.ts），服务器不让搬
-  const next = s.sessions.filter((c) => !c.local && !c.project_id && !c.running && !isOtherAgent(c) && c.updated_at < before && !pinned.includes(c.id) && !failed.has(c.id)
+  const next = s.sessions.filter((c) => !recent.has(c.id) && !c.local && !c.project_id && !c.running && !isOtherAgent(c) && c.updated_at < before && !pinned.includes(c.id) && !failed.has(c.id)
     && !((c.id === s.current || c.id === s.splitSession) && (typing() || s.handoff))).sort((a, b) => a.updated_at - b.updated_at)[0];
   if (!next) return;
   // 确认已送到服务器时，下一份列表还在途中。磁盘上已经有完整包就留给对账。

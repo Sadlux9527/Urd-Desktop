@@ -284,6 +284,8 @@ test('自动移动：写到一半被杀、落盘后丢确认，重开后都能�
   const pack = Buffer.from(`C2CONV1\n${JSON.stringify({ id, title: '旧对话', updated_at: 1000, created_at: 900, events: 1 })}\n[900,"user","你好"]\n${'x'.repeat(900_000)}\n`);
   const all = () => (existsSync(dir) ? readdirSync(dir) : []);
   const row = { id, title: '旧对话', created_at: 900, updated_at: 1000, running: false };
+  // 只有一个对话，在「最近 20 个」里；这里看搬运本身，留在云端的个数设成 0
+  await js('await app.writeParentPrefs({ keepRecent: 0 })');
   C.sessions = [row]; C.usage = { move_min: 5 };
   let stall = true, lost = true, stored = [];
   C.on.conv_move = (m) => C.event('conv_ready', { session: m.session, digest: sha(pack), size: pack.length }, m.session);

@@ -10,6 +10,7 @@ import { Sidebar } from "../../src/components/Sidebar";
 import { SplitPane } from "../../src/components/SplitPane";
 import { CloudTerminalTab } from "../../src/components/CloudTerminal";
 import { moveTick } from "../../src/core/auto";
+import { writeParentPrefs } from "../../src/bridge";
 import { useC2 } from "../../src/store";
 import { mark, seal, stats, text, user } from "../unit/events";
 
@@ -118,6 +119,8 @@ test("斜杠命令：ChatGPT 的对话里不列 /compact、/goal，直接打 /go
 
 test("自动移到这台电脑：跳过 ChatGPT 的对话", async () => {
   fake.on.conv_list = () => [];
+  // 只有两个对话，都在「最近 20 个」里；这里只看跳不跳过 ChatGPT，留在云端的个数设成 0
+  await writeParentPrefs({ keepRecent: 0 });
   useC2.setState((s) => ({ prefs: { ...s.prefs, me: "m1" } }));
   await push("c2ly-usage", { me: "m1", cloud: true, move_min: 1 });
   // ChatGPT 的那个更旧，按理该先搬

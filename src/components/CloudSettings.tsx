@@ -6,7 +6,7 @@ import { useC2 } from "../store";
 import { isCoreMode, openLink, transport } from "../bridge";
 import { agentName, agentsOn, fetchAgents, signIn, signOut, useAgents } from "../cloud/agents";
 import { sz } from "../cloud/steps";
-import { autoMoveOn, setAutoMove } from "../cloud/local";
+import { KEEP_MAX, autoMoveOn, keepRecent, setAutoMove, setKeepRecent } from "../cloud/local";
 import {
   changePlugin, deleteMemory, getCloud, getMemory, getPlugins, logout, memProject, saveMemory,
   startLogin, submitCode, submitToken, useCloudSet, type MemFile, type Plugin,
@@ -207,16 +207,28 @@ function LocalSec() {
     return { n, size, moveMin: Number((s.usage as any)?.move_min) || 0 };
   }));
   const [autoMove, setAutoMoveState] = useState(autoMoveOn);
+  const [keep, setKeep] = useState(keepRecent);
   const change = async (v: boolean) => {
     if (await setAutoMove(v)) setAutoMoveState(v);
   };
+  // 留在云端的个数只有内置核心认（core/auto.ts），官方窗口搬对话时不看它
+  const kept = isCoreMode ? `最近 ${keep} 个对话和置顶的` : "置顶的对话";
   return (
     <section data-cloud="local">
       <h3>保存在这台电脑上的对话</h3>
       <p className="set-d">完成的对话可以移到这台电脑上保存，这里存好后服务器才删；在里面发消息会自动送回云端，换电脑前先送回云端。</p>
       {autoMove !== null && (
-        <Row title="自动移到这台电脑" desc={moveMin ? `对话闲置 ${moveMin} 分钟后自动移走（时间由管理员设置）。置顶的对话不会被移走。` : "管理员没有开启自动移动；仍可在对话的菜单里手动移走。"}>
+        <Row title="自动移到这台电脑" desc={moveMin ? `对话闲置 ${moveMin} 分钟后自动移走（时间由管理员设置）。${kept}不会被移走。` : "管理员没有开启自动移动；仍可在对话的菜单里手动移走。"}>
           <Switch on={autoMove && moveMin > 0} disabled={!moveMin} onChange={(v) => void change(v)} label="自动移到这台电脑" />
+        </Row>
+      )}
+      {isCoreMode && autoMove !== null && (
+        <Row title="留在云端的对话" desc={`最近用过的几个对话一直留在云端，打开就能接着聊。0 到 ${KEEP_MAX}，越多占服务器越多。`}>
+          <input type="number" className="set-input core-num" aria-label="留在云端的对话" min={0} max={KEEP_MAX} key={keep} defaultValue={keep}
+            disabled={!moveMin} onBlur={(e) => {
+              const box = e.currentTarget;
+              void setKeepRecent(box.value).then(() => { const k = keepRecent(); box.value = String(k); setKeep(k); });
+            }} />
         </Row>
       )}
       <Row title="这台电脑上现有">
