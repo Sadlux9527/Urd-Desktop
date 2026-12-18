@@ -3,6 +3,8 @@ import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { writeParentPrefs } from "../../src/bridge";
 import { CloudTab } from "../../src/components/CloudSettings";
+import { Composer } from "../../src/components/Composer";
+import { Sidebar } from "../../src/components/Sidebar";
 import { moveTick, startAuto } from "../../src/core/auto";
 import { useC2 } from "../../src/store";
 
@@ -72,4 +74,60 @@ test("设置里把留在云端的个数改成 5：第 6 个起闲置的会移走
   void moveTick();
   await expect.poll(moved).toEqual(["r0"]);
   await refuse("r0");
+});
+
+test("开着的对话、分屏里的对话不自动移走，没打字也不移", async () => {
+  await ready();
+  await writeParentPrefs({ keepRecent: 0 });
+  await list(conv("open", "open", { updated_at: 1 }), conv("side", "side", { updated_at: 2 }), conv("idle", "idle", { updated_at: 3 }));
+  useC2.getState().open("open");
+  useC2.getState().openSplit("side");
+  void moveTick();
+  await expect.poll(moved).toEqual(["idle"]);
+  await refuse("idle");
+  useC2.getState().closeSplit();
+});
+
+test("自动移走在后台做：侧栏不转圈；手动移才转", async () => {
+  await ready();
+  await writeParentPrefs({ keepRecent: 0 });
+  await list(conv("quiet", "闲置的对话", { updated_at: 3 }));
+  await show(<Sidebar width={268} onResize={() => {}} />);
+  await expect.element(page.getByText("闲置的对话")).toBeVisible();
+  const ring = page.getByLabelText("正在搬运");
+
+  void moveTick();
+  await expect.poll(moved).toEqual(["quiet"]);
+  expect(useC2.getState().convMove?.id).toBe("quiet");
+  await expect.element(ring).not.toBeInTheDocument();
+  await refuse("quiet");
+
+  void useC2.getState().moveConvHere("quiet");
+  await expect.poll(moved).toEqual(["quiet", "quiet"]);
+  await expect.element(ring).toBeVisible();
+  await refuse("quiet");
+});
+
+test("在本机的对话里开始打字：不等点发送，先在后台送回云端；只打开看不送", async () => {
+  let held = [{ id: "old", head: { title: "旧对话", updated_at: 1 }, size: 1000 }];
+  const before = { ...fake.on };
+  Object.assign(fake.on, {
+    conv_list: () => held, conv_events: () => [[1, "user", "你好"]], conv_digest: () => ({ digest: "d", size: 1000 }),
+    conv_read: () => btoa("x".repeat(1000)), conv_remove: () => { held = []; return null; },
+  });
+  try {
+    await push("c2ly-usage", { me: "m1", cloud: true, move_min: 1 });
+    await useC2.getState().reloadLocal();
+    await vi.waitFor(() => expect(useC2.getState().sessions.some((c) => c.id === "old" && c.local)).toBe(true));
+    useC2.getState().open("old");
+    await show(<Composer />);
+    await expect.element(page.getByRole("combobox")).toBeVisible();
+    expect(useC2.getState().convMove).toBeNull();
+
+    await userEvent.fill(page.getByRole("combobox"), "接着说");
+    await vi.waitFor(() => expect(got("conv_put").length).toBe(1));
+    expect(got("chat_send")).toEqual([]);
+    await chat({ t: "event", session: "old", kind: "conv_back", text: JSON.stringify({ session: "old" }) });
+    await vi.waitFor(() => expect(useC2.getState().sessions.find((c) => c.id === "old")?.local).toBeFalsy());
+  } finally { fake.on = before; }
 });

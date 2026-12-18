@@ -18,7 +18,7 @@ import { hydrateLocalImages } from "../localpath";
 import { useLocalLinks } from "./LocalLinks";
 import { splitMessage } from "../attach/format";
 import { SentAttachments } from "./Attach";
-import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags } from "./Cloud";
+import { FileCard, GuestCard, LocalNote, NoteRow, ResumeNote, UploadTags, useSendBackEarly } from "./Cloud";
 import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
 import { SelectionBar } from "./SelectionBar";
@@ -48,6 +48,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
   const text = useDrafts((st) => draftBucketOf(draftScope)(st).text);
   const lost = useDrafts((st) => draftBucketOf(draftScope)(st).lost);
   const setText = (u: string | ((prev: string) => string)) => useDrafts.getState().setText(draftScope, u);
+  useSendBackEarly(s.id, !!text.trim());
 
   const [pickOpen, setPickOpen] = useState(false);
   const [sending, setSending] = useState(false);

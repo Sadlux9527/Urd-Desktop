@@ -16,6 +16,7 @@ import { crawl, customCommands, expandCustom, matchFiles } from "../cli";
 import { CheckIcon, CloseIcon, EnterIcon, FileIcon, TargetIcon } from "./icons";
 import { Mascot, useAttentionPrefs } from "./Mascot";
 import { useCorePrompt } from "./CoreConn";
+import { useSendBackEarly } from "./Cloud";
 import { Outbox } from "./Outbox";
 import { ask, choose, tell } from "./ui";
 import { armFlight, disarmFlight } from "../send-flight";
@@ -230,6 +231,7 @@ export function Composer({ home }: { home?: boolean }) {
   const projBlocks = pc.cards.map((c) => ({ text: c.raw }));
   const hasCards = hasAtt || pc.cards.length > 0;
   const hasContent = !!text.trim() || imgs.length > 0 || hasCards || ups.length > 0;
+  useSendBackEarly(s.current, hasContent);
   const [drop, setDrop] = useState(false);
   const fileDragDepth = useRef(0);
   const [sending, setSending] = useState(false);

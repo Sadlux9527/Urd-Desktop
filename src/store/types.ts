@@ -109,8 +109,8 @@ export interface C2State {
   /** 让原对话写交接摘要，再带着它开新对话；不给就是当前对话。摘要已经写好的直接带走。pick：开好后打开助手按钮让用户换助手 */
   startHandoff(session?: string, opts?: { pick?: boolean }): Promise<void>;
   // 能力 D：旁路提问 /btw、跨会话引用与发消息
-  /** 正在搬的对话：back 送回云端，here 移到这台电脑（一次一个）。done / size 是搬了多少字节，刚开始还不知道 */
-  convMove: { id: string; to: "back" | "here"; done?: number; size?: number } | null;
+  /** 正在搬的对话：back 送回云端，here 移到这台电脑（一次一个）。done / size 是搬了多少字节，刚开始还不知道；auto 是到时间自己移的，侧栏不显示 */
+  convMove: { id: string; to: "back" | "here"; done?: number; size?: number; auto?: boolean } | null;
   /** auto：到时间自己移的，没移成也不在对话里说 */
   moveConvHere(id: string, auto?: boolean): Promise<boolean>; reloadLocal(): Promise<void>; sendConvBack(id: string): Promise<boolean>;
   btwOpen: boolean;

@@ -169,6 +169,17 @@ export function LocalNote({ id }: { id: string | null }) {
   );
 }
 
+/** 在本机的对话里开始打字（输入框有了东西）：先在后台送回云端，点发送时多半已经传完。
+ *  发送前本来就要送回（store 的 ensureOnServer，同一趟不会传两遍），这里只是提早。
+ *  只打开看不送：送回去它还是个旧对话，离开以后又会被整份移回本机。没连上时不试，连上了再看。 */
+export function useSendBackEarly(id: string | null | undefined, typing: boolean) {
+  const local = useC2((s) => !!id && !!s.sessions.find((c) => c.id === id)?.local);
+  const online = useC2((s) => s.status === "online" && cloudOn(s));
+  useEffect(() => {
+    if (id && local && typing && online) void useC2.getState().sendConvBack(id);
+  }, [id, local, typing, online]);
+}
+
 /** 侧栏和顶栏菜单里的一项：送回云端 / 移到这台电脑。不是 Cloud、共享项目里的、正在运行的、其他助手的（只能在云端）没有。 */
 export function MoveItem({ c, onDone }: { c: Session; onDone: () => void }) {
   const on = useC2(cloudOn), busy = useC2((s) => !!s.convMove);

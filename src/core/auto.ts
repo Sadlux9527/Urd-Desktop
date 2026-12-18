@@ -4,7 +4,6 @@ import { control, readParentPrefs, transport, writeParentPrefs } from "../bridge
 import { listLocal, reconcile } from "../cloud/convs";
 import { keepRecent } from "../cloud/local";
 import { isOnline } from "../cloud/files";
-import { draftBucketOf, useDrafts } from "../drafts";
 import { getAttentionPrefs, reportAttention } from "../attention";
 import { cloudOn, useC2 } from "../store";
 import { backup } from "./local-backup";
@@ -13,11 +12,6 @@ import { dayKey, pushScheduleRun, runHistory, scheduleDue, scheduleMissedToday, 
 import { isOtherAgent } from "../cloud/agents";
 
 const st = () => useC2.getState();
-/** 当前对话的输入框里有没写完的东西（分桶见 Composer.tsx 的 draftScope） */
-const typing = () => {
-  const s = st(), d = draftBucketOf(`${s.prefs.active || ""}::${s.current || "__new__"}`)(useDrafts.getState());
-  return !!(d.text.trim() || d.imgs.length || d.atts.length);
-};
 
 // ---- 移到这台电脑 ----
 /** 没移成的，这次连着的时候不再试；重新上线再来 */
@@ -29,8 +23,9 @@ export async function moveTick() {
   // 最近用过的几个（按侧栏的全部对话算，本机的也算一个）留在云端：隔几小时、几天回来接着聊的不用整份来回搬
   const recent = new Set([...s.sessions].sort((a, b) => b.updated_at - a.updated_at).slice(0, keepRecent()).map((c) => c.id));
   // 其他助手的对话只能在云端（cloud/agents.ts），服务器不让搬
-  const next = s.sessions.filter((c) => !recent.has(c.id) && !c.local && !c.project_id && !c.running && !isOtherAgent(c) && c.updated_at < before && !pinned.includes(c.id) && !failed.has(c.id)
-    && !((c.id === s.current || c.id === s.splitSession) && (typing() || s.handoff))).sort((a, b) => a.updated_at - b.updated_at)[0];
+  // 开着的、分屏里的也不移：人还在看，移走了再发消息就要整份传回来
+  const next = s.sessions.filter((c) => !recent.has(c.id) && c.id !== s.current && c.id !== s.splitSession && !c.local && !c.project_id && !c.running && !isOtherAgent(c)
+    && c.updated_at < before && !pinned.includes(c.id) && !failed.has(c.id)).sort((a, b) => a.updated_at - b.updated_at)[0];
   if (!next) return;
   // 确认已送到服务器时，下一份列表还在途中。磁盘上已经有完整包就留给对账。
   const local = await listLocal(s.prefs.me);

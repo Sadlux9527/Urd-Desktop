@@ -78,7 +78,7 @@ export function Sidebar({
     unreadSessions: s.unreadSessions,
     awaitingSessions: s.awaitingSessions,
     consents: s.consents.length,
-    moving: s.convMove?.id,
+    moving: s.convMove?.auto ? undefined : s.convMove?.id, // 自己移的在后台做，不转圈
   })));
   const cloud = useC2(cloudOn);
   const curFolder = useC2(folderOf);

@@ -179,12 +179,12 @@ export function createSessionList(set: SetC2, get: GetC2, subscribe: StoreApi<C2
       const busy = get().convMove;
       if (busy) { if (!auto) get().localNote("正在搬另一个对话，等它搬完再移。", "warn"); return false; }
       if (!me || !isOnline()) { if (!auto) get().localNote("没有连上服务器，先等连接恢复。", "warn"); return false; }
-      set({ convMove: { id, to: "here" } });
+      set({ convMove: { id, to: "here", auto } });
       try {
-        await moveHere(me, id, loadLocal, (done, size) => set({ convMove: { id, to: "here", done, size } }));
+        await moveHere(me, id, loadLocal, (done, size) => set({ convMove: { id, to: "here", done, size, auto } }));
         if (version !== accountVersion) return false;
-        // 开着的话会从本机重新加载一遍，提示排在加载完之后
-        queueNote(id, "这个对话已移到这台电脑，服务器上已清除。");
+        // 开着的话会从本机重新加载一遍，提示排在加载完之后。自己移的不说：打开时末尾本来就写着「保存在这台电脑上」
+        if (!auto) queueNote(id, "这个对话已移到这台电脑，服务器上已清除。");
         setLists(onServer(get().sessions).filter((c) => c.id !== id));
         return true;
       } catch (e: any) {
