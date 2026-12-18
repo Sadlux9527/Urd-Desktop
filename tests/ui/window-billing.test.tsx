@@ -7,15 +7,18 @@ const READY = "billing-window-ready";
 
 async function openBillingWindow(query = "") {
   const popup: { win?: BillingWindow | null } = {};
+  let on!: (e: MessageEvent) => void;
   // 新窗口要加载整个应用，慢机器上超过 expect.poll 的一秒；它准备好了会发消息，等这条消息
   const ready = new Promise<void>((resolve) => {
-    const on = (e: MessageEvent) => {
+    on = (e) => {
       if (e.data !== READY || e.source !== popup.win) return;
       window.removeEventListener("message", on);
       resolve();
     };
     window.addEventListener("message", on);
   });
+  // 点不开、窗口没开、等不到准备好，哪条路结束都把监听撤掉
+  onTestFinished(() => window.removeEventListener("message", on));
   const button = document.body.appendChild(document.createElement("button"));
   button.textContent = "打开测试窗口";
   button.onclick = () => {

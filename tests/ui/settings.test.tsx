@@ -82,12 +82,28 @@ test("Esc 关掉设置", async () => {
   await expect.poll(() => useC2.getState().settingsTab).toBe(null);
 });
 
+let restoreStorage: (() => void) | undefined;
+
+/** 要 localStorage.clear() 的用例：结束时把整份存储放回去，别的用例还靠它。
+ *  放回去要在 afterEach 重新套主题之前；onTestFinished 在 afterEach 之后才跑，用例留下的对话缓存会让主题被当成老用户 */
+function keepStorage() {
+  const saved = Object.entries(localStorage);
+  restoreStorage = () => {
+    localStorage.clear();
+    for (const [key, value] of saved) localStorage.setItem(key, value);
+  };
+}
+
 afterEach(() => {
+  restoreStorage?.();
+  restoreStorage = undefined;
+  useC2.setState({ settingsTab: null });
   localStorage.removeItem("c2-refresh-theme");
   applyTheme(loadTheme(), false, false);
 });
 
 test("新装默认配色是 Urd、原默认改名 Claude，正文默认无衬线且衬线仍可选", async () => {
+  keepStorage();
   // 新装：这台电脑上还没有任何东西
   localStorage.clear();
   applyTheme(loadTheme(), false, false);
@@ -129,6 +145,7 @@ test("存过主题设置、但那时还没有配色和正文字体这两项的�
 });
 
 test("老版本用过、从没动过主题设置的，更新后照原来的 Claude 配色和衬线，并且存下来", () => {
+  keepStorage();
   localStorage.clear();
   // 老版本平时会留下的东西（对话列表缓存），但没有主题记录
   localStorage.setItem("c2-refresh-sessions-v1", "{}");

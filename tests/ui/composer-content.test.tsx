@@ -1,13 +1,20 @@
-import { fake, got, push, show } from "./mount";
+import { chat, fake, got, push, show } from "./mount";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { useOutbox } from "../../src/cloud/send";
 import { Composer } from "../../src/components/Composer";
 import { addSource, writeNotes } from "../../src/project/store";
 import { useC2 } from "../../src/store";
 import { put, useDisk } from "./disk";
 
-afterEach(() => {
+/** 服务器确认、建好对话，发件箱才放下这条；不然它留到后面的用例，重连时被重发。用例中途失败也要放下 */
+afterEach(async () => {
   delete fake.on.native;
+  for (const [i, u] of useOutbox.getState().list.entries()) {
+    await chat({ t: "event", session: "", kind: "accepted", text: u.id });
+    await chat({ t: "event", session: `landed-${i}`, kind: "created", text: u.msg.text ?? "" });
+  }
+  await expect.poll(() => useOutbox.getState().list).toEqual([]);
 });
 
 test("the visible project context card can be sent on its own", async () => {

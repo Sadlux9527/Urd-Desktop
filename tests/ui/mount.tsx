@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, expect, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { useC2 } from "../../src/store";
 import type { ChatEvent } from "../../src/timeline";
 import { DialogHost } from "../../src/components/ui";
@@ -76,6 +77,11 @@ beforeAll(async () => {
       document.fonts.load(`16px ${css.getPropertyValue(v)}`, "Aa"),
     ),
   );
+  // 同一个浏览器页面跑过的上一个文件会把鼠标留在原地；停在侧栏某行上就算悬停，那行尾巴的状态被按钮换掉。先挨到右下角
+  const corner = document.body.appendChild(document.createElement("div"));
+  corner.style.cssText = "position:fixed;right:0;bottom:0;width:4px;height:4px";
+  await userEvent.hover(page.elementLocator(corner));
+  corner.remove();
 });
 export function hide() {
   root?.unmount();
