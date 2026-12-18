@@ -100,14 +100,21 @@ test("做完不弹通知，未读只在「子任务」行上数，窄轨不算",
     await chat({ t: "event", session: s, kind: "status", text: "running" });
     await chat({ t: "event", session: s, kind: "status", text: "idle" });
   };
-  await finish("m2");
-  await expect.poll(() => titles).toEqual(["Claude 已完成"]);
-  // 后台通知 200ms 合并一次，同一档后到的盖掉先到的：子任务紧跟主会话做完，要是弹了，这一条就成了「ChatGPT 已完成」
-  await finish("m1");
-  await finish("t1");
-  await finish("t2");
-  await expect.poll(() => titles.length).toBe(2);
-  expect(titles.at(-1)).toBe("Claude 已完成");
+  // 同一批里同档通知后到的覆盖先到的。让子任务和 m1 一起结算，误发就会变成「ChatGPT 已完成」。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await finish("m2");
+    vi.runOnlyPendingTimers();
+    expect(titles).toEqual(["Claude 已完成"]);
+
+    await finish("m1");
+    await finish("t1");
+    await finish("t2");
+    vi.runOnlyPendingTimers();
+    expect(titles).toEqual(["Claude 已完成", "Claude 已完成"]);
+  } finally {
+    vi.useRealTimers();
+  }
   await expect.element(fold()).toHaveTextContent("子任务（10）2");
   await expect.element(page.getByLabelText("2 个未读")).toBeVisible();
   await expect.element(page.getByTitle("2 个对话有新回复")).toBeInTheDocument();
