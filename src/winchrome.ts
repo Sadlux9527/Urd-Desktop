@@ -15,7 +15,8 @@ function apply(lights: Rect, fullscreen: boolean) {
 }
 
 // 这些地方按下是正常点击 / 选字，不拖窗口
-const INTERACTIVE = "button, a, input, textarea, select, label, summary, [role=button], [role=menuitem], [role=tab], [contenteditable], [draggable=true], .no-drag";
+const INTERACTIVE =
+  "button, a, input, textarea, select, label, summary, [role=button], [role=menuitem], [role=tab], [contenteditable], [draggable=true], .no-drag";
 const DRAG_ZONES = ".top, .brand, .side-top";
 
 function onMouseDown(ev: MouseEvent) {
@@ -23,7 +24,11 @@ function onMouseDown(ev: MouseEvent) {
   const t = ev.target as Element | null;
   if (!t?.closest?.(DRAG_ZONES) || t.closest(INTERACTIVE)) return;
   // 顶栏里的标题文字也算空白（只显示，不可编辑）
-  if (ev.detail === 2) { ev.preventDefault(); void call("win.zoom", {}, 3000).catch(() => {}); return; }
+  if (ev.detail === 2) {
+    ev.preventDefault();
+    void call("win.zoom", {}, 3000).catch(() => {});
+    return;
+  }
   if (ev.detail > 2) return;
   void call("win.drag", {}, 3000).catch(() => {});
 }
@@ -32,7 +37,11 @@ export async function initWinChrome(): Promise<void> {
   const h = await hello();
   if (!h || h.win !== 0 || !(await has("win.chrome"))) return;
   try {
-    const r = await call<{ lights: Rect; fullscreen: boolean }>("win.chrome", { hide: true, lightsY: LIGHTS_CY, title: "Urd Desktop", appName: "Urd Desktop" }, 5000);
+    const r = await call<{ lights: Rect; fullscreen: boolean }>(
+      "win.chrome",
+      { hide: true, lightsY: LIGHTS_CY, title: "Urd Desktop", appName: "Urd Desktop" },
+      5000,
+    );
     apply(r.lights, r.fullscreen);
   } catch (e) {
     console.warn("[winchrome]", e);

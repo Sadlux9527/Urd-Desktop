@@ -35,7 +35,8 @@ static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?s)-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----.*?",
         r"(?:-----END (?:[A-Z0-9-]+ )*PRIVATE KEY-----|\z)",
-    )).unwrap()
+    ))
+    .unwrap()
 });
 static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z0-9.!#$%&'*+=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?-u:\b)").unwrap()
@@ -46,7 +47,8 @@ static HOME: LazyLock<Regex> = LazyLock::new(|| {
         r"(?im)([a-z]:(?:/|\\{1,2})users(?:/|\\{1,2}))",
         r#"[^\s/\\"'<>:;,()\[\]]+(?:(?: +[^\s/\\"'<>:;,()\[\]]+)+([/\\]))?"#,
         r#"|((?:^|[\s"'(\[<=,;]|file://)/(?:Users|home)/)[^\s/\\"'<>:;,()\[\]]+"#,
-    )).unwrap()
+    ))
+    .unwrap()
 });
 static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -58,13 +60,15 @@ static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
         r#"(\\"(?:\\\\\\[^\r\n]|\\\\|[^"\\\r\n])*(?:\\")?"#,
         r#"|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#,
         r"|[^\s:,;&}\])][^\s,;&}\])]*)",
-    )).unwrap()
+    ))
+    .unwrap()
 });
 static URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\b((?:https?|wss?)://)([^/\s?#"'<>)\]]+)([^\s"'<>)\]]*)"#).unwrap()
 });
 /// 登录码、激活码、卡密：四个一组用 - 连起来
-static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[A-Z0-9]{4}(?:-[A-Z0-9]{4})+\b").unwrap());
+static CODE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b[A-Z0-9]{4}(?:-[A-Z0-9]{4})+\b").unwrap());
 /// token、c2ly1. 长码这类：32 个字符以上不带 / 和 . 的一串
 static LONG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_\-+=]{32,}").unwrap());
 
@@ -80,7 +84,9 @@ pub fn scrub(s: &str) -> String {
         // 开发版和 Windows 正式版的页面栈帧需要文件名与行列号。
         let host = authority.split(':').next().unwrap_or_default();
         let path = match host.to_ascii_lowercase().as_str() {
-            "localhost" | "127.0.0.1" | "tauri.localhost" => tail.split(['?', '#']).next().unwrap_or_default(),
+            "localhost" | "127.0.0.1" | "tauri.localhost" => {
+                tail.split(['?', '#']).next().unwrap_or_default()
+            }
             _ => hidden,
         };
         format!("{scheme}{authority}{path}")
@@ -88,7 +94,10 @@ pub fn scrub(s: &str) -> String {
     let s = CREDENTIAL.replace_all(&s, |c: &regex::Captures| {
         // 键盘事件里的常见按键名保留；key= 和其他不确定的短值照常遮掉。
         if c[1].trim_end() == "key:"
-            && matches!(&c[2], "\"Enter\"" | "\"Escape\"" | "\"Tab\"" | "\"Backspace\"")
+            && matches!(
+                &c[2],
+                "\"Enter\"" | "\"Escape\"" | "\"Tab\"" | "\"Backspace\""
+            )
         {
             c[0].to_string()
         } else {
@@ -131,10 +140,16 @@ fn panic_text(info: &std::panic::PanicHookInfo) -> String {
         .map(|s| s.to_string())
         .or_else(|| info.payload().downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "（没有说明）".into());
-    let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+    let at = info
+        .location()
+        .map(|l| format!("{}:{}", l.file(), l.line()))
+        .unwrap_or_default();
     let thread = std::thread::current().name().unwrap_or("?").to_string();
     let bt = std::backtrace::Backtrace::force_capture();
-    scrub(&format!("{}线程：{thread}\n位置：{at}\n原因：{msg}\n\n调用栈：\n{bt}\n", head("出错")))
+    scrub(&format!(
+        "{}线程：{thread}\n位置：{at}\n原因：{msg}\n\n调用栈：\n{bt}\n",
+        head("出错")
+    ))
 }
 
 /// 装 panic 钩子：先写报告和日志，再交给原来的钩子（照常打印、照常退出）
@@ -161,7 +176,9 @@ pub fn startup_failed(err: &str) {
         f
     });
     eprintln!("{text}");
-    let where_ = file.map(|f| format!("\n\n记录在：{}", f.display())).unwrap_or_default();
+    let where_ = file
+        .map(|f| format!("\n\n记录在：{}", f.display()))
+        .unwrap_or_default();
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Urd 启动失败")
@@ -230,7 +247,13 @@ mod tests {
         );
         assert!(s.contains("https://c2ly.com/…"), "{s}");
         assert!(s.contains("wss://a.test:8443/…"), "{s}");
-        for gone in ["SECRET", "/s/abcd", "ABCD-EFGH", "K7QM-3XPA", "eyJ1Ijoid3Nz"] {
+        for gone in [
+            "SECRET",
+            "/s/abcd",
+            "ABCD-EFGH",
+            "K7QM-3XPA",
+            "eyJ1Ijoid3Nz",
+        ] {
             assert!(!s.contains(gone), "{gone} 还在：{s}");
         }
         assert!(s.contains("src/components/Chat.tsx:12"), "{s}");
@@ -268,7 +291,9 @@ mod tests {
 
     #[test]
     fn scrub_hides_short_authorization_values() {
-        let s = scrub("Bearer ab.cd+/=, Authorization: bEaReR xy.z; authorization=Basic dGVzdA== failed");
+        let s = scrub(
+            "Bearer ab.cd+/=, Authorization: bEaReR xy.z; authorization=Basic dGVzdA== failed",
+        );
         for gone in ["ab.cd", "xy.z", "dGVzdA"] {
             assert!(!s.contains(gone), "{s}");
         }
@@ -281,7 +306,9 @@ mod tests {
         let s = scrub(&format!(
             r#"TOKEN=short&access_token=a.b+c== key=abc "api_key": "xyz" password='two words' passwd:123 secret="a\"TAIL99" {details}"#
         ));
-        for gone in ["short", "a.b+c", "abc", "xyz", "two", "words", "123", "TAIL99"] {
+        for gone in [
+            "short", "a.b+c", "abc", "xyz", "two", "words", "123", "TAIL99",
+        ] {
             assert!(!s.contains(gone), "{s}");
         }
         assert!(s.ends_with(details), "{s}");
@@ -351,8 +378,17 @@ mod tests {
     #[test]
     fn scrub_hides_compound_credentials_not_ordinary_words() {
         for field in [
-            "refresh_token", "client_secret", "auth_token", "db_password", "signing_key",
-            "accessToken", "refreshToken", "authToken", "apiKey", "clientSecret", "privateKey",
+            "refresh_token",
+            "client_secret",
+            "auth_token",
+            "db_password",
+            "signing_key",
+            "accessToken",
+            "refreshToken",
+            "authToken",
+            "apiKey",
+            "clientSecret",
+            "privateKey",
         ] {
             assert_eq!(
                 scrub(&format!(r#""{field}":"abc123" monkey=yes turkey=no"#)),
@@ -376,7 +412,9 @@ mod tests {
     #[test]
     #[ignore = "只在 panic_writes_a_report_that_is_picked_up_once 起的子进程里跑"]
     fn panic_in_own_process() {
-        let Some(d) = std::env::var_os(CHILD_DIR) else { return };
+        let Some(d) = std::env::var_os(CHILD_DIR) else {
+            return;
+        };
         set_dir(PathBuf::from(d));
         install_panic_hook();
         panic!("测试用的 panic https://x.test/p?k=SECRET");
@@ -386,11 +424,19 @@ mod tests {
     fn panic_writes_a_report_that_is_picked_up_once() {
         let d = tempfile::tempdir().unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "crash::tests::panic_in_own_process", "--include-ignored"])
+            .args([
+                "--exact",
+                "crash::tests::panic_in_own_process",
+                "--include-ignored",
+            ])
             .env(CHILD_DIR, d.path())
             .output()
             .unwrap();
-        assert!(!out.status.success(), "子进程该 panic：{}", String::from_utf8_lossy(&out.stdout));
+        assert!(
+            !out.status.success(),
+            "子进程该 panic：{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
         let text = std::fs::read_to_string(d.path().join(PENDING)).unwrap();
         assert!(text.contains("测试用的 panic https://x.test/…"), "{text}");
         assert!(!text.contains("SECRET"));

@@ -8,11 +8,20 @@ use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 fn dir_arg(a: &Value, k: &str) -> Result<PathBuf, String> {
-    s(a, k).filter(|p| !p.is_empty()).map(|p| expand(p, &home())).ok_or_else(|| format!("缺少 {k}"))
+    s(a, k)
+        .filter(|p| !p.is_empty())
+        .map(|p| expand(p, &home()))
+        .ok_or_else(|| format!("缺少 {k}"))
 }
 
 fn list_arg(a: &Value, k: &str) -> Vec<String> {
-    a[k].as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+    a[k].as_array()
+        .map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// path 所在磁盘的余量；给了 sizeOf 再算那个目录里文件的总大小。
@@ -23,18 +32,28 @@ fn usage(a: &Value) -> R {
     if let Some(d) = s(a, "sizeOf").filter(|p| !p.is_empty()) {
         let root = expand(d, &home());
         let pack = root.join("objects/pack");
-        for e in WalkDir::new(&root).follow_root_links(false).into_iter().flatten() {
-            if !e.file_type().is_file() { continue; }
+        for e in WalkDir::new(&root)
+            .follow_root_links(false)
+            .into_iter()
+            .flatten()
+        {
+            if !e.file_type().is_file() {
+                continue;
+            }
             let Ok(meta) = e.metadata() else { continue };
             size += meta.len();
-            if e.file_name().as_encoded_bytes().starts_with(b"tmp_") && e.path().parent() == Some(pack.as_path()) {
+            if e.file_name().as_encoded_bytes().starts_with(b"tmp_")
+                && e.path().parent() == Some(pack.as_path())
+            {
                 temp_bytes += meta.len();
                 temp_count += 1;
             }
         }
     }
     let mut result = json!({ "freeBytes": free, "sizeBytes": size, "tempPackBytes": temp_bytes, "tempPackCount": temp_count });
-    if let Ok(total) = fs4::total_space(path) { result["totalBytes"] = json!(total); }
+    if let Ok(total) = fs4::total_space(path) {
+        result["totalBytes"] = json!(total);
+    }
     Ok(result)
 }
 
@@ -48,7 +67,11 @@ fn large(a: &Value) -> R {
     let skip: std::collections::HashSet<String> = list_arg(a, "skip").into_iter().collect();
     let rel_of = |p: &Path| -> Option<String> {
         let rel = p.strip_prefix(&root).ok()?.to_string_lossy().into_owned();
-        Some(if cfg!(windows) { rel.replace('\\', "/") } else { rel })
+        Some(if cfg!(windows) {
+            rel.replace('\\', "/")
+        } else {
+            rel
+        })
     };
     let (mut files, mut repos, mut small) = (Vec::new(), Vec::new(), 0u64);
     // 里面的仓库照旧往下扫（大文件、更里面的仓库照报），只是不算进 smallBytes：记下最外层那个仓库的深度
@@ -59,7 +82,9 @@ fn large(a: &Value) -> R {
         if in_repo.is_some_and(|d| e.depth() <= d) {
             in_repo = None;
         }
-        let Some(rel) = rel_of(e.path()) else { continue };
+        let Some(rel) = rel_of(e.path()) else {
+            continue;
+        };
         if e.file_type().is_dir() {
             if e.file_name() == ".git" || skip.contains(&format!("{rel}/")) {
                 it.skip_current_dir();
@@ -74,7 +99,9 @@ fn large(a: &Value) -> R {
         if !e.file_type().is_file() || e.file_name() == ".git" || skip.contains(&rel) {
             continue;
         }
-        let Some(size) = e.metadata().ok().map(|m| m.len()) else { continue };
+        let Some(size) = e.metadata().ok().map(|m| m.len()) else {
+            continue;
+        };
         if size > min {
             files.push(json!({ "path": rel, "size": size }));
         } else if in_repo.is_none() {
@@ -115,7 +142,11 @@ fn symlink(target: &Path, dst: &Path, _is_dir: bool) -> io::Result<()> {
 }
 #[cfg(windows)]
 fn symlink(target: &Path, dst: &Path, is_dir: bool) -> io::Result<()> {
-    if is_dir { std::os::windows::fs::symlink_dir(target, dst) } else { std::os::windows::fs::symlink_file(target, dst) }
+    if is_dir {
+        std::os::windows::fs::symlink_dir(target, dst)
+    } else {
+        std::os::windows::fs::symlink_file(target, dst)
+    }
 }
 
 /// 建好 rel 的上级目录；中间有符号链接或不是目录的就不写，免得写到 worktree 外面去。
@@ -148,10 +179,13 @@ fn copy_one(src_root: &Path, dst_root: &Path, rel: &str) -> Result<Copied, Strin
     };
     if m.file_type().is_symlink() {
         let target = std::fs::read_link(&src).map_err(|e| e.to_string())?;
-        let inside = !target.is_absolute() && match std::fs::canonicalize(&src) {
-            Ok(real) => real.starts_with(std::fs::canonicalize(src_root).map_err(|e| e.to_string())?),
-            Err(_) => return Ok(Copied::Link("符号链接指向的文件不存在".into())),
-        };
+        let inside = !target.is_absolute()
+            && match std::fs::canonicalize(&src) {
+                Ok(real) => {
+                    real.starts_with(std::fs::canonicalize(src_root).map_err(|e| e.to_string())?)
+                }
+                Err(_) => return Ok(Copied::Link("符号链接指向的文件不存在".into())),
+            };
         if !inside {
             return Ok(Copied::Link("符号链接指向源项目之外".into()));
         }
@@ -161,7 +195,11 @@ fn copy_one(src_root: &Path, dst_root: &Path, rel: &str) -> Result<Copied, Strin
         return Err("不是普通文件".into());
     }
     let mut from = std::fs::File::open(&src).map_err(|e| e.to_string())?;
-    let mut to = match std::fs::OpenOptions::new().write(true).create_new(true).open(&dst) {
+    let mut to = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dst)
+    {
         Ok(f) => f,
         Err(e) => return done(Err(e)),
     };
@@ -189,7 +227,9 @@ fn copy(a: &Value) -> R {
             Err(why) => failed.push(json!({ "path": rel, "reason": why })),
         }
     }
-    Ok(json!({ "copied": copied, "skippedExisting": exists, "skippedSymlink": links, "failed": failed }))
+    Ok(
+        json!({ "copied": copied, "skippedExisting": exists, "skippedSymlink": links, "failed": failed }),
+    )
 }
 
 pub fn handle(op: &str, a: &Value) -> R {
@@ -237,7 +277,10 @@ mod tests {
         let d = tmp("links");
         fs::write(d.join("file"), b"x").unwrap();
         std::os::unix::fs::symlink(d.join("file"), d.join("link")).unwrap();
-        assert_eq!(usage(&json!({ "path": d, "sizeOf": d })).unwrap()["sizeBytes"], 1);
+        assert_eq!(
+            usage(&json!({ "path": d, "sizeOf": d })).unwrap()["sizeBytes"],
+            1
+        );
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -270,7 +313,11 @@ mod tests {
         fs::write(d.join("docs/big.pdf"), vec![0u8; 5000]).unwrap();
         let all = handle("fs.large", &json!({ "path": d, "minBytes": 1000 })).unwrap();
         assert_eq!(all["smallBytes"], 1600);
-        let r = handle("fs.large", &json!({ "path": d, "minBytes": 1000, "skip": ["docs/", "src/b.log"] })).unwrap();
+        let r = handle(
+            "fs.large",
+            &json!({ "path": d, "minBytes": 1000, "skip": ["docs/", "src/b.log"] }),
+        )
+        .unwrap();
         assert_eq!(r["smallBytes"], 300);
         assert_eq!(r["files"], json!([]));
         fs::remove_dir_all(d).unwrap();
@@ -282,9 +329,18 @@ mod tests {
         fs::create_dir_all(d.join("x/y/z")).unwrap();
         fs::create_dir_all(d.join("keep/empty")).unwrap();
         fs::write(d.join("keep/f"), b"1").unwrap();
-        let r = handle("fs.pruneDirs", &json!({ "path": d, "files": ["x/y/z/gone", "keep/empty/gone", "top"] })).unwrap();
+        let r = handle(
+            "fs.pruneDirs",
+            &json!({ "path": d, "files": ["x/y/z/gone", "keep/empty/gone", "top"] }),
+        )
+        .unwrap();
         assert_eq!(r["removed"], 4);
-        assert!(d.is_dir() && !d.join("x").exists() && d.join("keep/f").exists() && !d.join("keep/empty").exists());
+        assert!(
+            d.is_dir()
+                && !d.join("x").exists()
+                && d.join("keep/f").exists()
+                && !d.join("keep/empty").exists()
+        );
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -295,14 +351,24 @@ mod tests {
         fs::write(src.join(".env"), b"new").unwrap();
         fs::write(src.join("cfg/a.json"), b"{}").unwrap();
         fs::write(dst.join(".env"), b"old").unwrap();
-        let r = handle("fs.copyFiles", &json!({ "from": src, "to": dst, "files": [".env", "cfg/a.json", "none"] })).unwrap();
+        let r = handle(
+            "fs.copyFiles",
+            &json!({ "from": src, "to": dst, "files": [".env", "cfg/a.json", "none"] }),
+        )
+        .unwrap();
         assert_eq!(r["copied"], json!(["cfg/a.json"]));
         assert_eq!(r["skippedExisting"], json!([".env"]));
         assert_eq!(r["failed"][0]["path"], "none");
         assert_eq!(fs::read(dst.join(".env")).unwrap(), b"old");
         assert_eq!(
-            fs::metadata(src.join("cfg/a.json")).unwrap().modified().unwrap(),
-            fs::metadata(dst.join("cfg/a.json")).unwrap().modified().unwrap()
+            fs::metadata(src.join("cfg/a.json"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            fs::metadata(dst.join("cfg/a.json"))
+                .unwrap()
+                .modified()
+                .unwrap()
         );
         fs::remove_dir_all(src).unwrap();
         fs::remove_dir_all(dst).unwrap();
@@ -320,11 +386,26 @@ mod tests {
         fs::create_dir_all(src.join("d")).unwrap();
         fs::write(src.join("d/f"), b"1").unwrap();
         symlink("/tmp", dst.join("d")).unwrap();
-        let r = handle("fs.copyFiles", &json!({ "from": src, "to": dst, "files": ["run.sh", "in", "out", "d/c2tree-none"] })).unwrap();
+        let r = handle(
+            "fs.copyFiles",
+            &json!({ "from": src, "to": dst, "files": ["run.sh", "in", "out", "d/c2tree-none"] }),
+        )
+        .unwrap();
         assert_eq!(r["copied"], json!(["run.sh", "in"]));
         assert_eq!(r["skippedSymlink"][0]["path"], "out");
-        assert_eq!(fs::metadata(dst.join("run.sh")).unwrap().permissions().mode() & 0o777, 0o750);
-        let r = handle("fs.copyFiles", &json!({ "from": src, "to": dst, "files": ["d/f"] })).unwrap();
+        assert_eq!(
+            fs::metadata(dst.join("run.sh"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o750
+        );
+        let r = handle(
+            "fs.copyFiles",
+            &json!({ "from": src, "to": dst, "files": ["d/f"] }),
+        )
+        .unwrap();
         // /tmp/f 碰巧存在时会算已存在；不管哪种都不能写到链接外面去
         assert_eq!(r["copied"], json!([]));
         fs::remove_dir_all(src).unwrap();

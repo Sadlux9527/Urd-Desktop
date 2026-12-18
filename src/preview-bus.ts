@@ -9,14 +9,24 @@ import { ensureScript } from "./scripts";
 import { activeTab, previewSnapshot, tabLabel, type PvTab } from "./preview";
 import { devServerSnapshot } from "./devserver";
 import {
-  actPreview, getPreviewConsole, isBridgeReady, pingPreviewTab, queryPreviewElementRect, queryPreviewText, snapshotPreviewTab,
+  actPreview,
+  getPreviewConsole,
+  isBridgeReady,
+  pingPreviewTab,
+  queryPreviewElementRect,
+  queryPreviewText,
+  snapshotPreviewTab,
 } from "./pick";
 import { baseName } from "./paths";
 import { folderOf, useC2 } from "./store";
 import { askPopoutPreview, popoutWinId } from "./popout";
 
-interface BusInstance { port: number; token: string; pid: number; startedAt: number }
-
+interface BusInstance {
+  port: number;
+  token: string;
+  pid: number;
+  startedAt: number;
+}
 
 function tabSummary(t: PvTab) {
   const srvs = devServerSnapshot();
@@ -44,7 +54,9 @@ function resolveTab(tabId?: string): { tab: PvTab | null; err?: string } {
   const curFolder = folderOf(useC2.getState());
   if (curFolder) {
     const curTab = activeTab(curFolder);
-    return curTab ? { tab: curTab } : { tab: null, err: "当前项目还没有打开预览标签，请先打开预览或在调用时指定 tabId" };
+    return curTab
+      ? { tab: curTab }
+      : { tab: null, err: "当前项目还没有打开预览标签，请先打开预览或在调用时指定 tabId" };
   }
   for (const folder of Object.keys(st.active)) {
     const id = st.active[folder];
@@ -72,15 +84,21 @@ export async function handleLocalPreviewQuery(op: string, args: Record<string, u
       const p = await pingPreviewTab(tab.id, 400);
       ready = p.ok;
     }
-    const entries = getPreviewConsole(tab.id).slice(-limit).map((e) => ({
-      ...e,
-      isoTime: new Date(e.time).toISOString(),
-    }));
+    const entries = getPreviewConsole(tab.id)
+      .slice(-limit)
+      .map((e) => ({
+        ...e,
+        isoTime: new Date(e.time).toISOString(),
+      }));
     return {
       tab: { ...summary, bridgeReady: ready },
       count: entries.length,
       entries,
-      ...(ready ? {} : { note: "该页面未注入预览桥接脚本（非经 C2 包装配置启动的 Vite 项目），无法收集控制台报错与失败请求；仍可查看地址、标题，或用 preview_snapshot 截图。" }),
+      ...(ready
+        ? {}
+        : {
+            note: "该页面未注入预览桥接脚本（非经 C2 包装配置启动的 Vite 项目），无法收集控制台报错与失败请求；仍可查看地址、标题，或用 preview_snapshot 截图。",
+          }),
     };
   }
 
@@ -98,7 +116,14 @@ export async function handleLocalPreviewQuery(op: string, args: Record<string, u
         note: "该页面未注入预览桥接脚本（非经 C2 包装配置启动的 Vite 项目），无法读取页面文字，可改用 preview_snapshot 查看截图。",
       };
     }
-    return { tab: { ...summary, bridgeReady: true }, url: r.url, title: r.title, headings: r.headings, text: r.text, truncated: r.truncated };
+    return {
+      tab: { ...summary, bridgeReady: true },
+      url: r.url,
+      title: r.title,
+      headings: r.headings,
+      text: r.text,
+      truncated: r.truncated,
+    };
   }
 
   if (op === "preview_snapshot") {
@@ -119,11 +144,19 @@ export async function handleLocalPreviewQuery(op: string, args: Record<string, u
     }
     const snap = await snapshotPreviewTab(tab.id, { innerRect, pad: innerRect ? 8 : 0, maxWidth });
     if ("error" in snap) return { error: snap.error, tab: summary };
-    return { tab: summary, width: snap.width, height: snap.height, png: snap.png, ...(selector && innerRect ? { selector } : {}), ...(note ? { note } : {}) };
+    return {
+      tab: summary,
+      width: snap.width,
+      height: snap.height,
+      png: snap.png,
+      ...(selector && innerRect ? { selector } : {}),
+      ...(note ? { note } : {}),
+    };
   }
 
   if (op === "preview_click" || op === "preview_fill" || op === "preview_eval") {
-    const noBridge = "该页面未注入预览桥接脚本（非经 C2 包装配置启动的 Vite 项目，或开发服务器是在桥接升级前启动的，重启一下就行），没法在页面里操作。";
+    const noBridge =
+      "该页面未注入预览桥接脚本（非经 C2 包装配置启动的 Vite 项目，或开发服务器是在桥接升级前启动的，重启一下就行），没法在页面里操作。";
     const selector = typeof args.selector === "string" ? args.selector.trim().slice(0, 1000) : "";
     if (!isBridgeReady(tab.id)) return { error: noBridge, tab: summary };
     let r: Record<string, unknown> | null;
@@ -132,12 +165,17 @@ export async function handleLocalPreviewQuery(op: string, args: Record<string, u
       if (!code.trim()) return { error: "缺少 code", tab: summary };
       const timeoutMs = Math.min(Math.max(Number(args.timeoutMs) || 10_000, 200), 60_000);
       r = await actPreview(tab.id, { c2pv: "act-eval", code, maxChars: Number(args.maxChars) || undefined }, timeoutMs);
-      if (!r) return { error: isBridgeReady(tab.id) ? `执行超时（${timeoutMs} ms）或页面在执行中跳走了` : noBridge, tab: summary };
+      if (!r)
+        return {
+          error: isBridgeReady(tab.id) ? `执行超时（${timeoutMs} ms）或页面在执行中跳走了` : noBridge,
+          tab: summary,
+        };
     } else {
       if (!selector) return { error: "缺少 selector", tab: summary };
-      r = op === "preview_click"
-        ? await actPreview(tab.id, { c2pv: "act-click", selector })
-        : await actPreview(tab.id, { c2pv: "act-fill", selector, value: args.value ?? "", submit: !!args.submit });
+      r =
+        op === "preview_click"
+          ? await actPreview(tab.id, { c2pv: "act-click", selector })
+          : await actPreview(tab.id, { c2pv: "act-fill", selector, value: args.value ?? "", submit: !!args.submit });
       if (!r) return { error: isBridgeReady(tab.id) ? "页面没响应（可能正在跳转）" : noBridge, tab: summary };
     }
     if (r.ok === false) return { error: String(r.error || "操作失败"), tab: summary };
@@ -187,8 +225,14 @@ async function readBusInstances(): Promise<BusInstance[]> {
     if (sig === lastBusSig && cachedList.length) return cachedList;
     const raw = await native.readText(path, 64 * 1024);
     const j = JSON.parse(raw);
-    const list: unknown[] = Array.isArray(j?.instances) ? j.instances : (j && typeof j.port === "number" ? [j] : []);
-    cachedList = list.filter((x): x is BusInstance => !!x && typeof (x as BusInstance).port === "number" && typeof (x as BusInstance).token === "string" && (x as BusInstance).port > 0);
+    const list: unknown[] = Array.isArray(j?.instances) ? j.instances : j && typeof j.port === "number" ? [j] : [];
+    cachedList = list.filter(
+      (x): x is BusInstance =>
+        !!x &&
+        typeof (x as BusInstance).port === "number" &&
+        typeof (x as BusInstance).token === "string" &&
+        (x as BusInstance).port > 0,
+    );
     lastBusSig = sig;
     return cachedList;
   } catch {
@@ -219,7 +263,14 @@ async function tick() {
 }
 
 function connect(cfg: BusInstance, key: string) {
-  if (ws) { try { ws.close(); } catch { /* */ } ws = null; }
+  if (ws) {
+    try {
+      ws.close();
+    } catch {
+      /* */
+    }
+    ws = null;
+  }
   curKey = key;
   let opened = false;
   let sock: WebSocket;
@@ -236,7 +287,11 @@ function connect(cfg: BusInstance, key: string) {
   };
   sock.onmessage = async (ev) => {
     let req: { id?: string; op?: string; args?: Record<string, unknown> };
-    try { req = JSON.parse(String(ev.data)); } catch { return; }
+    try {
+      req = JSON.parse(String(ev.data));
+    } catch {
+      return;
+    }
     if (!req?.id || !req.op) return;
     try {
       const result = await handlePreviewBusQuery(req.op, req.args || {});
@@ -249,11 +304,18 @@ function connect(cfg: BusInstance, key: string) {
   };
   sock.onclose = () => {
     if (!opened) failedUntil.set(key, Date.now() + 15_000);
-    if (ws === sock) { ws = null; curKey = ""; }
+    if (ws === sock) {
+      ws = null;
+      curKey = "";
+    }
   };
   sock.onerror = () => {
     if (!opened) failedUntil.set(key, Date.now() + 15_000);
-    try { sock.close(); } catch { /* */ }
+    try {
+      sock.close();
+    } catch {
+      /* */
+    }
   };
 }
 
@@ -266,8 +328,18 @@ export function startPreviewBus(): void {
 
 export function stopPreviewBus(): void {
   started = false;
-  if (pollTimer) { clearTimeout(pollTimer); pollTimer = 0; }
-  if (ws) { try { ws.close(); } catch { /* */ } ws = null; }
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = 0;
+  }
+  if (ws) {
+    try {
+      ws.close();
+    } catch {
+      /* */
+    }
+    ws = null;
+  }
   curKey = "";
 }
 

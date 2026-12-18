@@ -3,7 +3,13 @@
 import type { ChatEvent } from "../timeline";
 
 /** 一页历史。before 空着是首页；导出、摘要要的页也是这个格式，先交 exports.ts 认领 */
-export type HistoryReply = { t: "history"; session: string; before?: number | null; events?: ChatEvent[]; more?: boolean };
+export type HistoryReply = {
+  t: "history";
+  session: string;
+  before?: number | null;
+  events?: ChatEvent[];
+  more?: boolean;
+};
 
 /** 实时事件。kind 不止下面几种；text 按 kind 是字符串，或 JSON 文本 */
 export type LiveEvent = { t: "event"; kind: string; session?: string; text?: any };

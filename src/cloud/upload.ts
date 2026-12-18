@@ -13,11 +13,15 @@ export interface Upload {
   id: string;
   /** 属于哪个输入框（账号 + 对话），面板上传是 "panel" */
   scope: string;
-  path?: string; file?: File;
-  name: string; size: number; sent: number;
+  path?: string;
+  file?: File;
+  name: string;
+  size: number;
+  sent: number;
   state: "waiting" | "sending" | "done" | "error";
   /** 传完后在容器里的路径 */
-  remote?: string; error?: string;
+  remote?: string;
+  error?: string;
   /** 从文件面板传的：只放进容器，不写进下一条消息 */
   panel?: boolean;
 }
@@ -33,7 +37,9 @@ const inFlight = new Map<string, AbortController>();
 let chain: Promise<void> = Promise.resolve();
 let onError: (name: string, error: string) => void = () => {};
 /** store 告诉这里出错时怎么提示（避免 cloud/ 反过来依赖 store）。 */
-export function setUploadNote(f: (name: string, error: string) => void) { onError = f; }
+export function setUploadNote(f: (name: string, error: string) => void) {
+  onError = f;
+}
 
 /** 没有原生通道（不是读不了）：退回原版的命令 */
 export const noNative = (e: unknown) => e instanceof native.NativeError && /不可用/.test(e.message);
@@ -74,13 +80,29 @@ async function run(id: string) {
       const last = offset + bytes.length >= up0.size;
       const msg: any = { t: "file_put", id, seq, data: native.bytesToB64(bytes), sum: await sha256hex(bytes), last };
       if (!live()) return;
-      if (seq === 0) { msg.name = up0.name; msg.size = up0.size; }
-      const a = await cloudAsk(msg, ["file_part", "file_done"], (x, kind) => kind === "file_done" || x.seq === seq, ctrl.signal);
+      if (seq === 0) {
+        msg.name = up0.name;
+        msg.size = up0.size;
+      }
+      const a = await cloudAsk(
+        msg,
+        ["file_part", "file_done"],
+        (x, kind) => kind === "file_done" || x.seq === seq,
+        ctrl.signal,
+      );
       if (!live()) return;
       offset += bytes.length;
       if (a.kind === "file_done") {
         if (up0.panel) useUploads.setState((s) => ({ list: s.list.filter((u) => u.id !== id), landed: s.landed + 1 }));
-        else useUploads.setState((s) => ({ landed: s.landed + 1, list: s.list.map((u) => (u.id === id ? { ...u, state: "done", sent: offset, remote: String(a.path || ""), name: String(a.name || u.name) } : u)) }));
+        else
+          useUploads.setState((s) => ({
+            landed: s.landed + 1,
+            list: s.list.map((u) =>
+              u.id === id
+                ? { ...u, state: "done", sent: offset, remote: String(a.path || ""), name: String(a.name || u.name) }
+                : u,
+            ),
+          }));
         return;
       }
       if (last || !bytes.length) throw new Error("文件大小和开始时说的不一样（传的时候被改过？）");
@@ -97,13 +119,24 @@ async function run(id: string) {
 }
 
 /** 加一个要传的文件：本机路径或拖进来的 File。返回 upload id；读不到文件信息时提示并返回 null。 */
-export async function addUpload(scope: string, src: { path?: string; file?: File }, panel = false): Promise<string | null> {
+export async function addUpload(
+  scope: string,
+  src: { path?: string; file?: File },
+  panel = false,
+): Promise<string | null> {
   const account = accountWorkSignal();
-  let name = "", size = 0;
+  let name = "",
+    size = 0;
   try {
-    if (src.file) { name = src.file.name; size = src.file.size; }
-    else if (src.path) {
-      name = src.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || src.path;
+    if (src.file) {
+      name = src.file.name;
+      size = src.file.size;
+    } else if (src.path) {
+      name =
+        src.path
+          .replace(/[\\/]+$/, "")
+          .split(/[\\/]/)
+          .pop() || src.path;
       try {
         const st = await native.stat(src.path);
         if (st.type === "dir") throw new Error(`${name}：文件夹不能直接上传，请选里面的文件。`);
@@ -111,7 +144,8 @@ export async function addUpload(scope: string, src: { path?: string; file?: File
       } catch (e) {
         if (!noNative(e)) throw e;
         const info = await transport.invoke<{ name: string; size: number }>("file_stat", { path: src.path });
-        name = info.name || name; size = info.size;
+        name = info.name || name;
+        size = info.size;
       }
     } else return null;
   } catch (e) {
@@ -121,7 +155,9 @@ export async function addUpload(scope: string, src: { path?: string; file?: File
   }
   if (account.aborted) return null;
   const id = newId("f");
-  useUploads.setState((s) => ({ list: [...s.list, { id, scope, path: src.path, file: src.file, name, size, sent: 0, state: "waiting", panel }] }));
+  useUploads.setState((s) => ({
+    list: [...s.list, { id, scope, path: src.path, file: src.file, name, size, sent: 0, state: "waiting", panel }],
+  }));
   chain = chain.then(() => run(id));
   return id;
 }

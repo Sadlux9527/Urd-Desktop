@@ -493,7 +493,10 @@ mod archive_tests {
     #[test]
     fn adopts_a_former_accounts_packages_without_overwriting() {
         let dir = tempfile::tempdir().unwrap();
-        let (old, new) = (dir.path().join("m-aaaaaaaaaaaa"), dir.path().join("m-bbbbbbbbbbbb"));
+        let (old, new) = (
+            dir.path().join("m-aaaaaaaaaaaa"),
+            dir.path().join("m-bbbbbbbbbbbb"),
+        );
         std::fs::create_dir_all(&old).unwrap();
         std::fs::create_dir_all(&new).unwrap();
         let pack = |id: &str, text: &str| {
@@ -507,17 +510,36 @@ mod archive_tests {
         for id in [a, b, taken] {
             std::fs::write(old.join(format!("{id}.c2conv")), pack(id, "old server")).unwrap();
         }
-        std::fs::write(new.join(format!("{taken}.c2conv")), pack(taken, "already here")).unwrap();
-        std::fs::write(old.join("00000000-0000-0000-0000-00000000000d.part"), "half").unwrap();
+        std::fs::write(
+            new.join(format!("{taken}.c2conv")),
+            pack(taken, "already here"),
+        )
+        .unwrap();
+        std::fs::write(
+            old.join("00000000-0000-0000-0000-00000000000d.part"),
+            "half",
+        )
+        .unwrap();
 
         assert_eq!(adopt_archives(&old, &new).unwrap(), 2);
-        let mut ids: Vec<_> = list_archives(&new).iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
+        let mut ids: Vec<_> = list_archives(&new)
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_string())
+            .collect();
         ids.sort();
         assert_eq!(ids, [a, b, taken]);
-        assert_eq!(read_archive(&new.join(format!("{a}.c2conv"))).unwrap()[0][2], "old server");
-        assert_eq!(read_archive(&new.join(format!("{taken}.c2conv"))).unwrap()[0][2], "already here");
+        assert_eq!(
+            read_archive(&new.join(format!("{a}.c2conv"))).unwrap()[0][2],
+            "old server"
+        );
+        assert_eq!(
+            read_archive(&new.join(format!("{taken}.c2conv"))).unwrap()[0][2],
+            "already here"
+        );
         assert_eq!(list_archives(&old).len(), 1); // 同名的那份还在旧文件夹
-        assert!(old.join("00000000-0000-0000-0000-00000000000d.part").exists());
+        assert!(old
+            .join("00000000-0000-0000-0000-00000000000d.part")
+            .exists());
 
         // 再来一次什么也不搬；旧文件夹搬空了就删掉
         assert_eq!(adopt_archives(&old, &new).unwrap(), 0);
@@ -530,10 +552,16 @@ mod archive_tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fresh.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(
+                fresh.metadata().unwrap().permissions().mode() & 0o777,
+                0o700
+            );
         }
         // 没有旧文件夹：不算错
-        assert_eq!(adopt_archives(&dir.path().join("m-eeeeeeeeeeee"), &new).unwrap(), 0);
+        assert_eq!(
+            adopt_archives(&dir.path().join("m-eeeeeeeeeeee"), &new).unwrap(),
+            0
+        );
     }
     #[test]
     fn only_a_different_account_id_counts_as_former() {
@@ -580,9 +608,23 @@ mod archive_tests {
         let middle = read_archive_page(&path, Some(latest.first_id)).unwrap();
         let older = read_archive_page(&path, Some(middle.first_id)).unwrap();
         let first = read_archive_page(&path, Some(older.first_id)).unwrap();
-        assert_eq!([latest.first_id, middle.first_id, older.first_id, first.first_id], [802, 402, 2, 1]);
-        assert_eq!([latest.more, middle.more, older.more, first.more], [true, true, true, false]);
-        assert_eq!([first.events, older.events, middle.events, latest.events].concat(), expected);
+        assert_eq!(
+            [
+                latest.first_id,
+                middle.first_id,
+                older.first_id,
+                first.first_id
+            ],
+            [802, 402, 2, 1]
+        );
+        assert_eq!(
+            [latest.more, middle.more, older.more, first.more],
+            [true, true, true, false]
+        );
+        assert_eq!(
+            [first.events, older.events, middle.events, latest.events].concat(),
+            expected
+        );
         assert_eq!(read_archive(&path).unwrap(), expected);
 
         // The edges of the cursor: nothing is before the first event; past the end is the latest page.
@@ -591,7 +633,10 @@ mod archive_tests {
             assert!(none.events.is_empty() && !none.more);
         }
         for before in [Some(count + 1), Some(count + 500)] {
-            assert_eq!(read_archive_page(&path, before).unwrap().events, expected[801..]);
+            assert_eq!(
+                read_archive_page(&path, before).unwrap().events,
+                expected[801..]
+            );
         }
     }
 
@@ -606,7 +651,10 @@ mod archive_tests {
         // The head promises 500 events, the file holds 3: both the skipped part and the page notice.
         let short = dir.path().join("short.c2conv");
         std::fs::write(&short, "C2CONV1\n{\"events\":500}\n[1,\"user\",\"a\"]\n[2,\"user\",\"b\"]\n[3,\"user\",\"c\"]\n").unwrap();
-        assert_eq!(read_archive_page(&short, None).err().unwrap(), SHORT_ARCHIVE);
+        assert_eq!(
+            read_archive_page(&short, None).err().unwrap(),
+            SHORT_ARCHIVE
+        );
         assert_eq!(read_archive_page(&short, Some(4)).unwrap().events.len(), 3);
     }
 }

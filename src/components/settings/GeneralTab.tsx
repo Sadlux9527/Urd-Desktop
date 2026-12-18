@@ -15,10 +15,16 @@ import { SettingRow } from "./SettingRow";
 import { QuickEntryRow } from "./QuickEntryRow";
 
 const EDITORS: [string, string][] = [
-  ["vscode", "VS Code"], ["cursor", "Cursor"], ["zed", "Zed"], ["windsurf", "Windsurf"], ["idea", "IntelliJ IDEA"], ["system", "默认应用"],
+  ["vscode", "VS Code"],
+  ["cursor", "Cursor"],
+  ["zed", "Zed"],
+  ["windsurf", "Windsurf"],
+  ["idea", "IntelliJ IDEA"],
+  ["system", "默认应用"],
 ];
 
-const DESKTOP_DESC = "本机对话里，Claude 可以看屏幕（也能读出窗口里的按钮和文字，密码框除外）、点鼠标、打字、按快捷键、切换应用和读写剪贴板。每一步都会先问你（可选 10 分钟内都允许）。它不会操作系统密码和权限弹窗、钥匙串、密码管理器、系统设置和 Urd 自己的窗口。";
+const DESKTOP_DESC =
+  "本机对话里，Claude 可以看屏幕（也能读出窗口里的按钮和文字，密码框除外）、点鼠标、打字、按快捷键、切换应用和读写剪贴板。每一步都会先问你（可选 10 分钟内都允许）。它不会操作系统密码和权限弹窗、钥匙串、密码管理器、系统设置和 Urd 自己的窗口。";
 const DESKTOP_MAC = "第一次使用时 macOS 会请你在「隐私与安全性」的「辅助功能」和「屏幕与系统录音」里允许 Urd。";
 const DESKTOP_WIN = "以管理员身份运行的程序（如任务管理器）和 Windows 的安全提示，Windows 不让它操作，需要你自己来。";
 
@@ -38,10 +44,16 @@ function CliRow() {
   useEffect(() => {
     let active = true;
     void invoke<CliStatus | null>("cli_status").then(
-      (value) => { if (active) setStatus(value); },
-      () => { if (active) setError("无法读取安装状态"); },
+      (value) => {
+        if (active) setStatus(value);
+      },
+      () => {
+        if (active) setError("无法读取安装状态");
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function change(install: boolean) {
@@ -60,14 +72,18 @@ function CliRow() {
   return (
     <SettingRow title="终端命令 urd" desc={error || status?.note || "在终端运行 urd .，用当前文件夹开新对话"}>
       <div className="set-actions">
-        <span className="set-d set-status" role="status" title={status?.path}>{label}</span>
+        <span className="set-d set-status" role="status" title={status?.path}>
+          {label}
+        </span>
         {status?.supported && (!status.installed || status.stale) && (
           <button type="button" className="p-btn" disabled={busy} onClick={() => void change(true)}>
             {status.stale ? "更新" : "安装"}
           </button>
         )}
         {status?.installed && (
-          <button type="button" className="p-btn" disabled={busy} onClick={() => void change(false)}>卸载</button>
+          <button type="button" className="p-btn" disabled={busy} onClick={() => void change(false)}>
+            卸载
+          </button>
         )}
       </div>
     </SettingRow>
@@ -78,11 +94,13 @@ function CliRow() {
 export function GeneralTab() {
   const { prefs, adminNet } = useC2(useShallow((s) => ({ prefs: s.prefs, adminNet: s.adminNet })));
   const { setConsentMode, setLocalPref } = useC2.getState();
-  const { thinkMode, turnNavPosition, keepAwake } = useUiPrefs(useShallow((u) => ({
-    keepAwake: u.keepAwake,
-    thinkMode: u.thinkMode,
-    turnNavPosition: u.turnNavPosition,
-  })));
+  const { thinkMode, turnNavPosition, keepAwake } = useUiPrefs(
+    useShallow((u) => ({
+      keepAwake: u.keepAwake,
+      thinkMode: u.thinkMode,
+      turnNavPosition: u.turnNavPosition,
+    })),
+  );
   const { setThinkMode, setTurnNavPosition, setKeepAwake } = useUiPrefs.getState();
   const attn = useAttentionPrefs();
 
@@ -103,17 +121,32 @@ export function GeneralTab() {
         />
       </SettingRow>
       <SettingRow title="写文件仅限项目文件夹" desc="Claude 改不了项目文件夹外面的文件">
-        <Switch on={prefs.writesInFolder} onChange={(v) => setLocalPref("writesInFolder", v)} label="写文件仅限项目文件夹" />
+        <Switch
+          on={prefs.writesInFolder}
+          onChange={(v) => setLocalPref("writesInFolder", v)}
+          label="写文件仅限项目文件夹"
+        />
       </SettingRow>
       <SettingRow title="不等确认，直接拒绝" desc="该问你的直接拒绝，Claude 跳过它接着做。适合人不在的时候">
         <Switch on={prefs.denyAsk} onChange={(v) => setLocalPref("denyAsk", v)} label="不等确认，直接拒绝" />
       </SettingRow>
       <SettingRow title="允许本机工具访问网络" desc={adminNet ? "命令和网页工具可以联网" : "管理员关掉了本机联网"}>
-        <Switch on={adminNet && prefs.net} disabled={!adminNet} onChange={(v) => setLocalPref("net", v)} label="允许联网" />
+        <Switch
+          on={adminNet && prefs.net}
+          disabled={!adminNet}
+          onChange={(v) => setLocalPref("net", v)}
+          label="允许联网"
+        />
       </SettingRow>
-      {hasDesktop() && <SettingRow title="让 Claude 使用鼠标和键盘" desc={DESKTOP_DESC + (isMac() ? DESKTOP_MAC : DESKTOP_WIN)}>
-        <Switch on={prefs.desktop} onChange={(v) => void setLocalPref("desktop", v)} label="让 Claude 使用鼠标和键盘" />
-      </SettingRow>}
+      {hasDesktop() && (
+        <SettingRow title="让 Claude 使用鼠标和键盘" desc={DESKTOP_DESC + (isMac() ? DESKTOP_MAC : DESKTOP_WIN)}>
+          <Switch
+            on={prefs.desktop}
+            onChange={(v) => void setLocalPref("desktop", v)}
+            label="让 Claude 使用鼠标和键盘"
+          />
+        </SettingRow>
+      )}
       <SettingRow title="运行项目 Hooks" desc="运行项目 .claude/settings.json 里写的钩子脚本">
         <Switch on={prefs.hooks} onChange={(v) => setLocalPref("hooks", v)} label="运行 Hooks" />
       </SettingRow>
@@ -147,7 +180,11 @@ export function GeneralTab() {
       </SettingRow>
       <SettingRow title="默认外部编辑器" desc="从右侧面板打开代码文件时用">
         <select className="set-sel" value={prefs.editor} onChange={(e) => setLocalPref("editor", e.target.value)}>
-          {EDITORS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+          {EDITORS.map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
         </select>
       </SettingRow>
       <VscodeExtRow />
@@ -157,25 +194,45 @@ export function GeneralTab() {
       </SettingRow>
       {isShell && <QuickEntryRow />}
       {isShell && (
-        <SettingRow title="运行本机任务时阻止休眠" desc="本机对话、命令或自检运行时，电脑不会因空闲休眠。屏幕可以熄灭，合盖仍会睡。">
+        <SettingRow
+          title="运行本机任务时阻止休眠"
+          desc="本机对话、命令或自检运行时，电脑不会因空闲休眠。屏幕可以熄灭，合盖仍会睡。"
+        >
           <Switch on={keepAwake} onChange={setKeepAwake} label="运行本机任务时阻止休眠" />
         </SettingRow>
       )}
       <h3>通知和提示音</h3>
       <SettingRow title="后台系统通知" desc="窗口在后台时，用系统通知提醒">
         <div className="set-actions">
-          <button type="button" className="p-btn" onClick={() => sendTestNotification()}>发一条测试</button>
-          <Switch on={attn.notifyEnabled} onChange={(v) => saveAttentionPrefs({ notifyEnabled: v })} label="后台系统通知" />
+          <button type="button" className="p-btn" onClick={() => sendTestNotification()}>
+            发一条测试
+          </button>
+          <Switch
+            on={attn.notifyEnabled}
+            onChange={(v) => saveAttentionPrefs({ notifyEnabled: v })}
+            label="后台系统通知"
+          />
         </div>
       </SettingRow>
       <SettingRow title="完成时提醒" desc="Claude 做完的时候">
         <Switch on={attn.notifyDone} onChange={(v) => saveAttentionPrefs({ notifyDone: v })} label="完成时提醒" />
       </SettingRow>
       <SettingRow title="需要处理或出错时提醒" desc="要你批准、要你回答或者出错的时候">
-        <Switch on={attn.notifyAttention} onChange={(v) => saveAttentionPrefs({ notifyAttention: v })} label="需要处理时提醒" />
+        <Switch
+          on={attn.notifyAttention}
+          onChange={(v) => saveAttentionPrefs({ notifyAttention: v })}
+          label="需要处理时提醒"
+        />
       </SettingRow>
-      <SettingRow title="额度快用完时提醒" desc="5 小时或每周额度用到 80%、95% 时各提醒一次，Claude 和登录了的其他助手都算">
-        <Switch on={attn.notifyQuota} onChange={(v) => saveAttentionPrefs({ notifyQuota: v })} label="额度快用完时提醒" />
+      <SettingRow
+        title="额度快用完时提醒"
+        desc="5 小时或每周额度用到 80%、95% 时各提醒一次，Claude 和登录了的其他助手都算"
+      >
+        <Switch
+          on={attn.notifyQuota}
+          onChange={(v) => saveAttentionPrefs({ notifyQuota: v })}
+          label="额度快用完时提醒"
+        />
       </SettingRow>
       <SettingRow title="提示音音量" desc="点一下试听">
         <div className="set-actions">
@@ -195,7 +252,12 @@ export function GeneralTab() {
             ]}
           />
           {attn.soundLevel !== "off" && (
-            <button type="button" className="p-btn" onClick={() => playCue("attention", attn.soundLevel, true)} title="试听需要处理时的提醒音">
+            <button
+              type="button"
+              className="p-btn"
+              onClick={() => playCue("attention", attn.soundLevel, true)}
+              title="试听需要处理时的提醒音"
+            >
               试听提醒音
             </button>
           )}
@@ -218,19 +280,35 @@ export function GeneralTab() {
       </SettingRow>
       {attn.mascotPos !== "hidden" && (
         <SettingRow title="天鹅头顶像素气泡" desc="鼠标停上去、做完或等你操作时冒出来">
-          <Switch on={attn.mascotBubble} onChange={(v) => saveAttentionPrefs({ mascotBubble: v })} label="头顶像素气泡" />
+          <Switch
+            on={attn.mascotBubble}
+            onChange={(v) => saveAttentionPrefs({ mascotBubble: v })}
+            label="头顶像素气泡"
+          />
         </SettingRow>
       )}
       {attn.mascotPos !== "hidden" && attn.mascotBubble && (
         <div className="set-sub">
           <SettingRow title="气泡显示 5 小时额度">
-            <Switch on={attn.mascotFiveHour} onChange={(v) => saveAttentionPrefs({ mascotFiveHour: v })} label="气泡显示 5 小时额度" />
+            <Switch
+              on={attn.mascotFiveHour}
+              onChange={(v) => saveAttentionPrefs({ mascotFiveHour: v })}
+              label="气泡显示 5 小时额度"
+            />
           </SettingRow>
           <SettingRow title="气泡显示本周额度">
-            <Switch on={attn.mascotWeek} onChange={(v) => saveAttentionPrefs({ mascotWeek: v })} label="气泡显示本周额度" />
+            <Switch
+              on={attn.mascotWeek}
+              onChange={(v) => saveAttentionPrefs({ mascotWeek: v })}
+              label="气泡显示本周额度"
+            />
           </SettingRow>
           <SettingRow title="气泡显示本对话花费" desc="还没花钱时显示回合数">
-            <Switch on={attn.mascotSession} onChange={(v) => saveAttentionPrefs({ mascotSession: v })} label="气泡显示本对话花费" />
+            <Switch
+              on={attn.mascotSession}
+              onChange={(v) => saveAttentionPrefs({ mascotSession: v })}
+              label="气泡显示本对话花费"
+            />
           </SettingRow>
         </div>
       )}

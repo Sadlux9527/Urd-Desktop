@@ -6,19 +6,26 @@ import App from "../../src/App";
 import { useAppUpdate } from "../../src/app-update";
 import { useC2 } from "../../src/store";
 
-const actions: string[] = [], alive: boolean[] = [];
+const actions: string[] = [],
+  alive: boolean[] = [];
 const prompt = page.getByRole("dialog", { name: "退出 Urd？" });
 const button = (name: string) => prompt.getByRole("button", { name, exact: true });
 const request = (kind = "close") => emit("urd-exit-requested", kind);
-let state: ReturnType<typeof useC2.getState>, busy: ReturnType<typeof useAppUpdate.getState>["busy"], handlers: typeof fake.on;
+let state: ReturnType<typeof useC2.getState>,
+  busy: ReturnType<typeof useAppUpdate.getState>["busy"],
+  handlers: typeof fake.on;
 
 beforeEach(() => {
   state = useC2.getState();
   busy = useAppUpdate.getState().busy;
   handlers = { ...fake.on };
   actions.length = alive.length = 0;
-  fake.on.finish_main_exit = ({ action }) => { actions.push(action); };
-  fake.on.main_exit_guard_ready = ({ asking }) => { alive.push(asking); };
+  fake.on.finish_main_exit = ({ action }) => {
+    actions.push(action);
+  };
+  fake.on.main_exit_guard_ready = ({ asking }) => {
+    alive.push(asking);
+  };
 });
 afterEach(async () => {
   if (button("取消").query() && !prompt.query()?.closest("[data-leaving]")) await userEvent.click(button("取消"));
@@ -30,7 +37,10 @@ afterEach(async () => {
 
 test("关窗口时提醒本机对话和命令；可以取消、藏起来或退出", async () => {
   useC2.setState({
-    sessions: [conv("local", "本机", { running: true, on_computer: true }), conv("cloud", "云端", { running: true })] as typeof state.sessions,
+    sessions: [
+      conv("local", "本机", { running: true, on_computer: true }),
+      conv("cloud", "云端", { running: true }),
+    ] as typeof state.sessions,
     shell: [
       { id: 1, command: "local", folder: "/work", running: true, code: null, out: "" },
       { id: 2, command: "cloud", folder: "", cloud: true, running: true, code: null, out: "" },
@@ -59,7 +69,10 @@ test("关窗口时提醒本机对话和命令；可以取消、藏起来或退�
 });
 
 test.each([false, true])("没有会被打断的任务时直接关窗口（云端运行：%s）", async (cloud) => {
-  useC2.setState({ sessions: cloud ? [conv("cloud", "云端", { running: true })] as typeof state.sessions : [], shell: [] });
+  useC2.setState({
+    sessions: cloud ? ([conv("cloud", "云端", { running: true })] as typeof state.sessions) : [],
+    shell: [],
+  });
   await show(<App />, false);
   await request();
   await expect.poll(() => actions).toEqual(["close"]);

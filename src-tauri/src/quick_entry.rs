@@ -1,7 +1,15 @@
-use crate::{c2::core_prefs, open_intent::{OpenIntent, OpenIntents}};
-use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
+use crate::{
+    c2::core_prefs,
+    open_intent::{OpenIntent, OpenIntents},
+};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_global_shortcut::{Code, Error as ShortcutError, GlobalShortcutExt, Modifiers, Shortcut};
+use tauri_plugin_global_shortcut::{
+    Code, Error as ShortcutError, GlobalShortcutExt, Modifiers, Shortcut,
+};
 
 const LABEL: &str = "quick-entry";
 const WIDTH: f64 = 620.0;
@@ -17,15 +25,21 @@ pub struct ShortcutStatus {
 fn registration_error(error: ShortcutError) -> String {
     // 插件把 global-hotkey 的错误转换成了 Display 字符串。
     match error {
-        ShortcutError::GlobalHotkey(s) if s.contains("Unknown scancode") || s.contains("Unknown VKCode") =>
-            "暂不支持这个按键，请换一个组合",
-        ShortcutError::GlobalHotkey(s) if s == "Failed to watch media key event" =>
-            "无法监听媒体键，请换一个组合",
-        ShortcutError::GlobalHotkey(s) if s.starts_with("HotKey already registered:") =>
-            "快捷键已被占用，请换一个组合",
+        ShortcutError::GlobalHotkey(s)
+            if s.contains("Unknown scancode") || s.contains("Unknown VKCode") =>
+        {
+            "暂不支持这个按键，请换一个组合"
+        }
+        ShortcutError::GlobalHotkey(s) if s == "Failed to watch media key event" => {
+            "无法监听媒体键，请换一个组合"
+        }
+        ShortcutError::GlobalHotkey(s) if s.starts_with("HotKey already registered:") => {
+            "快捷键已被占用，请换一个组合"
+        }
         ShortcutError::GlobalHotkey(_) => "快捷键无法注册，可能已被占用",
         _ => "快捷键注册失败，请重试",
-    }.into()
+    }
+    .into()
 }
 
 fn validate(raw: &str) -> Result<Shortcut, String> {
@@ -36,14 +50,17 @@ fn validate(raw: &str) -> Result<Shortcut, String> {
     }
     let reserved = match key.key {
         Code::Space => [Modifiers::SUPER, Modifiers::CONTROL, Modifiers::ALT].contains(&mods),
-        Code::KeyQ => mods == Modifiers::SUPER
-            || (cfg!(target_os = "macos") && mods == Modifiers::CONTROL | Modifiers::SUPER),
+        Code::KeyQ => {
+            mods == Modifiers::SUPER
+                || (cfg!(target_os = "macos") && mods == Modifiers::CONTROL | Modifiers::SUPER)
+        }
         Code::KeyW | Code::KeyH | Code::KeyM => mods == Modifiers::SUPER,
         Code::Tab => mods == Modifiers::SUPER || mods == Modifiers::ALT,
         Code::F4 => mods == Modifiers::ALT,
         Code::Delete => mods == Modifiers::CONTROL | Modifiers::ALT,
-        Code::KeyC | Code::KeyV | Code::KeyX | Code::KeyZ | Code::KeyA =>
-            mods == Modifiers::CONTROL || (cfg!(target_os = "macos") && mods == Modifiers::SUPER),
+        Code::KeyC | Code::KeyV | Code::KeyX | Code::KeyZ | Code::KeyA => {
+            mods == Modifiers::CONTROL || (cfg!(target_os = "macos") && mods == Modifiers::SUPER)
+        }
         #[cfg(windows)]
         Code::KeyL | Code::KeyD => mods == Modifiers::SUPER,
         #[cfg(target_os = "macos")]
@@ -57,7 +74,11 @@ fn validate(raw: &str) -> Result<Shortcut, String> {
 }
 
 fn saved(app: &AppHandle) -> Result<Option<String>, String> {
-    Ok(core_prefs(app.clone(), app.state(), None)?["quickEntryShortcut"].as_str().map(str::to_owned))
+    Ok(
+        core_prefs(app.clone(), app.state(), None)?["quickEntryShortcut"]
+            .as_str()
+            .map(str::to_owned),
+    )
 }
 
 pub fn restore(app: &AppHandle) -> Result<(), String> {
@@ -65,7 +86,9 @@ pub fn restore(app: &AppHandle) -> Result<(), String> {
     let result = saved(app).and_then(|shortcut| {
         status.shortcut = shortcut;
         if let Some(raw) = &status.shortcut {
-            app.global_shortcut().register(validate(raw)?).map_err(registration_error)?;
+            app.global_shortcut()
+                .register(validate(raw)?)
+                .map_err(registration_error)?;
             status.active = true;
         }
         Ok(())
@@ -85,7 +108,12 @@ pub fn quick_entry_set_shortcut(app: AppHandle, shortcut: Option<String>) -> Res
     let manager = app.global_shortcut();
     let state = app.state::<Mutex<ShortcutStatus>>();
     let mut status = state.lock().unwrap();
-    let old = status.shortcut.as_deref().filter(|_| status.active).map(validate).transpose()?;
+    let old = status
+        .shortcut
+        .as_deref()
+        .filter(|_| status.active)
+        .map(validate)
+        .transpose()?;
     let new = shortcut.as_deref().map(validate).transpose()?;
     // 先试新键，冲突时旧键仍可用。
     if new != old {
@@ -93,14 +121,20 @@ pub fn quick_entry_set_shortcut(app: AppHandle, shortcut: Option<String>) -> Res
             manager.register(key).map_err(registration_error)?;
         }
     }
-    let patch = [("quickEntryShortcut".into(), serde_json::json!(shortcut))].into_iter().collect();
+    let patch = [("quickEntryShortcut".into(), serde_json::json!(shortcut))]
+        .into_iter()
+        .collect();
     if let Err(e) = core_prefs(app.clone(), app.state(), Some(patch)) {
         if let Some(key) = new.filter(|_| new != old) {
             let _ = manager.unregister(key);
         }
         return Err(e);
     }
-    *status = ShortcutStatus { shortcut, active: new.is_some(), error: None };
+    *status = ShortcutStatus {
+        shortcut,
+        active: new.is_some(),
+        error: None,
+    };
     if let Some(key) = old.filter(|_| new != old) {
         if let Err(e) = manager.unregister(key) {
             log::warn!("快速输入旧快捷键没能注销：{e}");
@@ -130,18 +164,22 @@ fn toggle(app: &AppHandle) -> tauri::Result<()> {
     let w = match app.get_webview_window(LABEL) {
         Some(w) if w.is_visible()? => return w.hide(),
         Some(w) => w,
-        None => WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?quick-entry=1".into()))
-            .title("Urd 快速输入")
-            .inner_size(WIDTH, 84.0)
-            .visible(false)
-            .decorations(false)
-            .always_on_top(true)
-            .visible_on_all_workspaces(true)
-            .skip_taskbar(true)
-            .shadow(true)
-            .resizable(false)
-            .disable_drag_drop_handler()
-            .build()?,
+        None => WebviewWindowBuilder::new(
+            app,
+            LABEL,
+            WebviewUrl::App("index.html?quick-entry=1".into()),
+        )
+        .title("Urd 快速输入")
+        .inner_size(WIDTH, 84.0)
+        .visible(false)
+        .decorations(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .shadow(true)
+        .resizable(false)
+        .disable_drag_drop_handler()
+        .build()?,
     };
     if app.get_webview_window("main").is_none() {
         return w.destroy();
@@ -155,7 +193,10 @@ fn toggle(app: &AppHandle) -> tauri::Result<()> {
         let scale = m.scale_factor();
         let origin = m.position().to_logical::<f64>(scale);
         let size = m.size().to_logical::<f64>(scale);
-        let pos = tauri::LogicalPosition::new(origin.x + (size.width - WIDTH) / 2.0, origin.y + size.height / 5.0);
+        let pos = tauri::LogicalPosition::new(
+            origin.x + (size.width - WIDTH) / 2.0,
+            origin.y + size.height / 5.0,
+        );
         #[cfg(not(target_os = "macos"))]
         let pos = pos.to_physical::<i32>(scale);
         w.set_position(pos)?;
@@ -201,7 +242,9 @@ pub fn quick_entry_hide(app: AppHandle) {
 
 #[tauri::command]
 pub fn quick_entry_submit(app: AppHandle, text: String, images: Vec<String>) {
-    let Some(intent) = OpenIntent::draft(text, images) else { return };
+    let Some(intent) = OpenIntent::draft(text, images) else {
+        return;
+    };
     quick_entry_hide(app.clone());
     crate::show_main(&app);
     app.state::<OpenIntents>().push(&app, intent);
@@ -209,11 +252,29 @@ pub fn quick_entry_submit(app: AppHandle, text: String, images: Vec<String>) {
 
 #[test]
 fn quick_entry_keys() {
-    for key in ["Alt+Shift+Space", "Ctrl+Shift+K", "Cmd+J", "Alt+J", "Ctrl+Backquote", "Super+Shift+Space"] {
+    for key in [
+        "Alt+Shift+Space",
+        "Ctrl+Shift+K",
+        "Cmd+J",
+        "Alt+J",
+        "Ctrl+Backquote",
+        "Super+Shift+Space",
+    ] {
         assert!(validate(key).is_ok(), "{key}");
     }
-    for key in ["K", "Alt", "Shift+Ctrl", "Cmd+Space", "Ctrl+Space", "Alt+Space",
-        "Cmd+Q", "Cmd+W", "Cmd+H", "Cmd+M", "Cmd+Tab"] {
+    for key in [
+        "K",
+        "Alt",
+        "Shift+Ctrl",
+        "Cmd+Space",
+        "Ctrl+Space",
+        "Alt+Space",
+        "Cmd+Q",
+        "Cmd+W",
+        "Cmd+H",
+        "Cmd+M",
+        "Cmd+Tab",
+    ] {
         assert!(validate(key).is_err(), "{key}");
     }
 }
@@ -221,23 +282,42 @@ fn quick_entry_keys() {
 #[test]
 fn shift_alone_is_not_enough() {
     for key in ["Shift+K", "Shift+1", "Shift+Space"] {
-        assert_eq!(validate(key).unwrap_err(), "快捷键需要 Ctrl、Alt 或 Cmd/Win");
+        assert_eq!(
+            validate(key).unwrap_err(),
+            "快捷键需要 Ctrl、Alt 或 Cmd/Win"
+        );
     }
 }
 
 #[test]
 fn reserved_shortcuts() {
     for key in [
-        "Alt+F4", "Alt+Tab", "Ctrl+Alt+Delete",
-        "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z", "Ctrl+A",
-        #[cfg(windows)] "Super+L",
-        #[cfg(windows)] "Super+D",
-        #[cfg(target_os = "macos")] "Ctrl+Cmd+Q",
-        #[cfg(target_os = "macos")] "Cmd+Shift+3",
-        #[cfg(target_os = "macos")] "Cmd+Shift+4",
-        #[cfg(target_os = "macos")] "Cmd+Shift+5",
+        "Alt+F4",
+        "Alt+Tab",
+        "Ctrl+Alt+Delete",
+        "Ctrl+C",
+        "Ctrl+V",
+        "Ctrl+X",
+        "Ctrl+Z",
+        "Ctrl+A",
+        #[cfg(windows)]
+        "Super+L",
+        #[cfg(windows)]
+        "Super+D",
+        #[cfg(target_os = "macos")]
+        "Ctrl+Cmd+Q",
+        #[cfg(target_os = "macos")]
+        "Cmd+Shift+3",
+        #[cfg(target_os = "macos")]
+        "Cmd+Shift+4",
+        #[cfg(target_os = "macos")]
+        "Cmd+Shift+5",
     ] {
-        assert_eq!(validate(key).unwrap_err(), "这是系统快捷键，请换一个组合", "{key}");
+        assert_eq!(
+            validate(key).unwrap_err(),
+            "这是系统快捷键，请换一个组合",
+            "{key}"
+        );
     }
     #[cfg(target_os = "macos")]
     for key in ["Cmd+C", "Cmd+V", "Cmd+X", "Cmd+Z", "Cmd+A"] {
@@ -249,9 +329,21 @@ fn reserved_shortcuts() {
 fn shortcut_registration_errors() {
     use tauri_plugin_global_shortcut::Error::GlobalHotkey;
     for code in ["Unknown scancode for Pause", "Unknown VKCode for Pause"] {
-        assert!(registration_error(GlobalHotkey(format!("Unable to register hotkey: {code}"))).contains("不支持这个按键"));
+        assert!(
+            registration_error(GlobalHotkey(format!("Unable to register hotkey: {code}")))
+                .contains("不支持这个按键")
+        );
     }
-    assert!(registration_error(GlobalHotkey("Failed to watch media key event".into())).contains("媒体键"));
-    assert!(registration_error(GlobalHotkey("HotKey already registered: Ctrl+K".into())).contains("被占用"));
-    assert!(registration_error(GlobalHotkey("Unable to register hotkey: OS error".into())).contains("可能已被占用"));
+    assert!(
+        registration_error(GlobalHotkey("Failed to watch media key event".into()))
+            .contains("媒体键")
+    );
+    assert!(
+        registration_error(GlobalHotkey("HotKey already registered: Ctrl+K".into()))
+            .contains("被占用")
+    );
+    assert!(
+        registration_error(GlobalHotkey("Unable to register hotkey: OS error".into()))
+            .contains("可能已被占用")
+    );
 }

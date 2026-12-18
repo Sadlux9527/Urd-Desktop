@@ -16,7 +16,10 @@ export interface DraftImg {
 }
 
 /** 发出去的图变回输入框里的缩略图 */
-export const asDraftImg = (i: { media_type: string; data: string }): DraftImg => ({ ...i, url: `data:${i.media_type};base64,${i.data}` });
+export const asDraftImg = (i: { media_type: string; data: string }): DraftImg => ({
+  ...i,
+  url: `data:${i.media_type};base64,${i.data}`,
+});
 
 export interface DraftBucket {
   text: string;
@@ -59,13 +62,20 @@ const getBucket = (buckets: Record<string, DraftBucket>, scope: string): DraftBu
 const KEY = "c2desk-drafts";
 /** 最多留最近改过的这么多份 */
 const MAX_SAVED = 50;
-interface Saved { text: string; quotes: SentAttachment[]; lost: number; at: number }
+interface Saved {
+  text: string;
+  quotes: SentAttachment[];
+  lost: number;
+  at: number;
+}
 
 function readSaved(): Record<string, Saved> {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || "{}");
     return v && typeof v === "object" ? v : {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 /** 每个 scope 最后改动的时间，超过 MAX_SAVED 份时丢最旧的 */
 const touched: Record<string, number> = {};
@@ -76,7 +86,13 @@ export function savedDrafts(): Record<string, DraftBucket> {
   for (const [scope, d] of Object.entries(readSaved())) {
     if (typeof d?.text !== "string") continue;
     touched[scope] = Number(d.at) || 0;
-    out[scope] = { text: d.text, imgs: [], atts: [], carried: Array.isArray(d.quotes) ? d.quotes : [], ...(d.lost > 0 ? { lost: d.lost } : {}) };
+    out[scope] = {
+      text: d.text,
+      imgs: [],
+      atts: [],
+      carried: Array.isArray(d.quotes) ? d.quotes : [],
+      ...(d.lost > 0 ? { lost: d.lost } : {}),
+    };
   }
   return out;
 }
@@ -152,7 +168,10 @@ export const useDrafts = create<DraftStore>((set) => ({
       const gone = Object.keys(s.buckets).filter((k) => k.endsWith(suffix));
       if (!gone.length) return s;
       const buckets = { ...s.buckets };
-      for (const k of gone) { delete buckets[k]; delete touched[k]; }
+      for (const k of gone) {
+        delete buckets[k];
+        delete touched[k];
+      }
       return { buckets };
     });
   },
@@ -163,13 +182,17 @@ let uploadCounts = new Map<string, number>();
 /** 马上写盘，返回文字是否都存下了。弹出窗口的草稿由主窗口保存。 */
 export function flushDrafts(): boolean {
   if (isPopout) return true;
-  if (timer !== null) { clearTimeout(timer); timer = null; }
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
   const { buckets } = useDrafts.getState();
   const keep: [string, Saved][] = [];
   for (const scope of new Set([...Object.keys(buckets), ...uploadCounts.keys()])) {
     const b = buckets[scope] ?? EMPTY_DRAFT;
     const quotes = b.carried.filter(isQuote);
-    const lost = b.imgs.length + b.atts.length + b.carried.length - quotes.length + (b.lost ?? 0) + (uploadCounts.get(scope) ?? 0);
+    const lost =
+      b.imgs.length + b.atts.length + b.carried.length - quotes.length + (b.lost ?? 0) + (uploadCounts.get(scope) ?? 0);
     if (!b.text.trim() && !quotes.length && !lost) continue;
     keep.push([scope, { text: b.text, quotes, lost, at: touched[scope] ?? Date.now() }]);
   }
@@ -184,8 +207,9 @@ export function flushDrafts(): boolean {
       d.lost += d.quotes.length;
       d.quotes = [];
     }
-    try { localStorage.setItem(KEY, JSON.stringify(saved)); }
-    catch {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(saved));
+    } catch {
       const previous = readSaved();
       return keep.every(([scope, d]) => !d.text.trim() || previous[scope]?.text === d.text);
     }
@@ -213,7 +237,9 @@ if (!isPopout) {
     }
     uploadCounts = next;
   });
-  addEventListener("pagehide", () => { if (timer !== null) flushDrafts(); });
+  addEventListener("pagehide", () => {
+    if (timer !== null) flushDrafts();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && timer !== null) flushDrafts();
   });

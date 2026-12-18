@@ -20,38 +20,96 @@ const at = Math.floor(Date.now() / 1000) - 100;
 const session = (id: string, running = false) => conv(id, "整理代码", { folder, on_computer: true, running });
 
 async function open(id: string, cloud = true, on = true, multiple = false) {
-  useDisk(id === "snapshot" ? {
-    "fs.stat": ({ path }) => [folder, "~"].includes(path)
-      ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: true, type: "file" },
-    "proc.run": ({ args }: { args: string[] }) => {
-      const stdout = args.includes("--name-status") ? "M\0a.ts\0"
-        : args.includes("--numstat") ? "1\t1\ta.ts\0"
-        : args.includes("before:a.ts") ? "快照前" : args.includes("after:a.ts") ? "快照后" : "";
-      return { code: 0, stdout, stderr: "", truncated: false };
-    },
-  } : {});
+  useDisk(
+    id === "snapshot"
+      ? {
+          "fs.stat": ({ path }) =>
+            [folder, "~"].includes(path)
+              ? { path, realpath: path, exists: true, type: "dir" }
+              : { path, exists: true, type: "file" },
+          "proc.run": ({ args }: { args: string[] }) => {
+            const stdout = args.includes("--name-status")
+              ? "M\0a.ts\0"
+              : args.includes("--numstat")
+                ? "1\t1\ta.ts\0"
+                : args.includes("before:a.ts")
+                  ? "快照前"
+                  : args.includes("after:a.ts")
+                    ? "快照后"
+                    : "";
+            return { code: 0, stdout, stderr: "", truncated: false };
+          },
+        }
+      : {},
+  );
   if (id === "snapshot") {
     const projectId = projectSnapId(folder);
-    put(`/data/snapshots/${projectId}.meta.json`, JSON.stringify({ snapshots: [{
-      id, projectId, folder, session: id, atMs: at * 1000, kind: "turn", tree: "before", commit: "c",
-      afterTurnTree: "after", afterTurnAtMs: at * 1000 + 5000, skippedLarge: [], skippedIgnoredCount: 0, skippedIgnoredSample: [],
-    }] }));
+    put(
+      `/data/snapshots/${projectId}.meta.json`,
+      JSON.stringify({
+        snapshots: [
+          {
+            id,
+            projectId,
+            folder,
+            session: id,
+            atMs: at * 1000,
+            kind: "turn",
+            tree: "before",
+            commit: "c",
+            afterTurnTree: "after",
+            afterTurnAtMs: at * 1000 + 5000,
+            skippedLarge: [],
+            skippedIgnoredCount: 0,
+            skippedIgnoredSample: [],
+          },
+        ],
+      }),
+    );
   }
-  useC2.setState(s => ({ turnRev: s.turnRev + 1 }));
+  useC2.setState((s) => ({ turnRev: s.turnRev + 1 }));
   put(`${folder}/a.ts`, "first\nsecond\nthird");
   await push("c2ly-usage", { me: "m1", cloud });
   await push("c2ly-status", "online");
   fetchAgents();
-  await chat({ t: "agents", state: { on, agents: [{ id: "codex", signed_in: true }, { id: "gemini", signed_in: multiple }] } });
+  await chat({
+    t: "agents",
+    state: {
+      on,
+      agents: [
+        { id: "codex", signed_in: true },
+        { id: "gemini", signed_in: multiple },
+      ],
+    },
+  });
   await list(session(id));
   useC2.getState().open(id);
-  await push("c2ly-activity", { id, at: (at + 2) * 1000, tool: "fs_edit", path: "a.ts", old: "旧", new: "新", root: folder, conv: id, ok: true });
-  await show(<div className="app">
-    <main className="main"><div className="split-stage"><div className="primary-pane">
-      <Chat /><div className="dock"><Composer /></div>
-    </div></div></main>
-    {id === "guest" && <RightPanel />}
-  </div>);
+  await push("c2ly-activity", {
+    id,
+    at: (at + 2) * 1000,
+    tool: "fs_edit",
+    path: "a.ts",
+    old: "旧",
+    new: "新",
+    root: folder,
+    conv: id,
+    ok: true,
+  });
+  await show(
+    <div className="app">
+      <main className="main">
+        <div className="split-stage">
+          <div className="primary-pane">
+            <Chat />
+            <div className="dock">
+              <Composer />
+            </div>
+          </div>
+        </div>
+      </main>
+      {id === "guest" && <RightPanel />}
+    </div>,
+  );
   await history(id, [
     { id: 1, at, kind: "user", text: "整理代码" },
     { id: 2, at: at + 4, kind: "text", text: "整理好了。" },
@@ -81,10 +139,20 @@ test("键盘打开复核菜单，方向键选择 Gemini 后回车写草稿", asy
 
 test("复核菜单里选未登录的助手只发登录请求", async () => {
   await open("login", true, true, true);
-  await chat({ t: "agents", state: { on: true, agents: [{ id: "codex", signed_in: true }, { id: "gemini", signed_in: true }, { id: "other", name: "Other", signed_in: false }] } });
+  await chat({
+    t: "agents",
+    state: {
+      on: true,
+      agents: [
+        { id: "codex", signed_in: true },
+        { id: "gemini", signed_in: true },
+        { id: "other", name: "Other", signed_in: false },
+      ],
+    },
+  });
   await page.getByRole("button", { name: "请其他助手复核" }).click();
   await page.getByRole("menuitem", { name: "登录 Other" }).click();
-  await expect.poll(() => got("agent_login").map(m => m.agent)).toEqual(["other"]);
+  await expect.poll(() => got("agent_login").map((m) => m.agent)).toEqual(["other"]);
   expect(got("chat_send")).toEqual([]);
 });
 
@@ -97,11 +165,20 @@ test("运行中隐藏复核入口", async () => {
   await expect.element(review).not.toBeInTheDocument();
 });
 
-test.each(["running", "failed"])("Guest %s 没有待修卡片", async state => {
+test.each(["running", "failed"])("Guest %s 没有待修卡片", async (state) => {
   await open(state);
-  await chat({ t: "event", session: state, kind: "guest", text: JSON.stringify({
-    agent: "codex", state, text: "- [严重] `a.ts:2` — 空值", child: "gx", error: "失败",
-  }) });
+  await chat({
+    t: "event",
+    session: state,
+    kind: "guest",
+    text: JSON.stringify({
+      agent: "codex",
+      state,
+      text: "- [严重] `a.ts:2` — 空值",
+      child: "gx",
+      error: "失败",
+    }),
+  });
   await expect.element(page.getByText(state === "running" ? "正在回答…" : /ChatGPT 没能回答/)).toBeVisible();
   expect(page.getByRole("region", { name: "代码审查结果卡片" }).query()).toBeNull();
 });
@@ -115,28 +192,54 @@ test("重来后确认替换复核草稿，发送的是点名消息而非重来",
   await expect.element(box).toHaveValue(expect.stringContaining("请复核这一轮"));
   await box.click();
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => [...got("chat_send"), ...got("chat_rewind")]).toEqual([
-    expect.objectContaining({ t: "chat_send", text: expect.stringMatching(/^@ChatGPT /) }),
-  ]);
+  await expect
+    .poll(() => [...got("chat_send"), ...got("chat_rewind")])
+    .toEqual([expect.objectContaining({ t: "chat_send", text: expect.stringMatching(/^@ChatGPT /) })]);
 });
 
-test.each(["same", "home", "different"])("分屏定位不换窗格：%s", async mode => {
+test.each(["same", "home", "different"])("分屏定位不换窗格：%s", async (mode) => {
   useDisk();
   put(`${folder}/a.ts`, "first\nsecond\nthird");
-  await list(conv("left", "左边", { folder: mode === "same" ? folder : "/other", on_computer: true }), session("right"));
+  await list(
+    conv("left", "左边", { folder: mode === "same" ? folder : "/other", on_computer: true }),
+    session("right"),
+  );
   if (mode !== "home") {
     useC2.getState().open("left");
     await history("left", [{ id: 1, at, kind: "user", text: "左边的问题" }]);
   }
   useC2.getState().openSplit("right");
-  await history("right", [{ id: 1, at, kind: "guest", text: JSON.stringify({
-    agent: "codex", state: "done", text: "- [严重] `a.ts:2` — 空值", child: "gx",
-  }) }]);
+  await history("right", [
+    {
+      id: 1,
+      at,
+      kind: "guest",
+      text: JSON.stringify({
+        agent: "codex",
+        state: "done",
+        text: "- [严重] `a.ts:2` — 空值",
+        child: "gx",
+      }),
+    },
+  ]);
   const requests: unknown[] = [];
-  fake.on.open_in_editor = args => { requests.push(args); throw new Error("没有安装编辑器"); };
-  await show(<div className="app"><main className="main"><div className="split-stage">
-    <div className="primary-pane"><Chat /></div><SplitPane />
-  </div></main><RightPanel /></div>);
+  fake.on.open_in_editor = (args) => {
+    requests.push(args);
+    throw new Error("没有安装编辑器");
+  };
+  await show(
+    <div className="app">
+      <main className="main">
+        <div className="split-stage">
+          <div className="primary-pane">
+            <Chat />
+          </div>
+          <SplitPane />
+        </div>
+      </main>
+      <RightPanel />
+    </div>,
+  );
   const pane = page.getByRole("region", { name: "分屏对话窗格" });
   const path = pane.getByRole("button", { name: "a.ts:2" });
   await path.click();
@@ -155,20 +258,37 @@ test("快照多段行号、改名、新建、删除和读不到的文本", async
   useDisk({
     "fs.stat": ({ path }) => ({ path, realpath: path, exists: true, type: "dir" }),
     "proc.run": ({ args }: { args: string[] }) => ({
-      code: 0, stderr: "", truncated: args.includes("before:big"),
-      stdout: args.includes("before:old") ? `旧\n${middle}\n末` : args.includes("after:new") ? `新\n插入\n${middle}\n尾` : "",
+      code: 0,
+      stderr: "",
+      truncated: args.includes("before:big"),
+      stdout: args.includes("before:old")
+        ? `旧\n${middle}\n末`
+        : args.includes("after:new")
+          ? `新\n插入\n${middle}\n尾`
+          : "",
     }),
   });
   const files: ShownFile[] = [
-    { path: "new", oldPath: "old", status: "R", lines: [3, 2] }, { path: "created", status: "A", lines: [0, 0] },
-    { path: "deleted", status: "D", lines: [0, 0] }, { path: "big", status: "M", lines: [5, 7] },
+    { path: "new", oldPath: "old", status: "R", lines: [3, 2] },
+    { path: "created", status: "A", lines: [0, 0] },
+    { path: "deleted", status: "D", lines: [0, 0] },
+    { path: "big", status: "M", lines: [5, 7] },
     { path: "new.png", oldPath: "old.png", status: "R", lines: null },
   ];
-  const diffs = await reviewDiffs({ folder, session: "snap", startMs: 0, endMs: 1, range: { from: "before", to: "after" }, files }, []);
+  const diffs = await reviewDiffs(
+    { folder, session: "snap", startMs: 0, endMs: 1, range: { from: "before", to: "after" }, files },
+    [],
+  );
   const draft = buildReviewDraft({ ask: "修改", files, diffs, report: null });
   expect(draft).toContain("@@ -1 +1 @@");
   expect(draft).toContain("@@ -9 +10 @@");
-  for (const part of ["改名 old → new", "新建 created", "删除 deleted", "big（省略 12 行）", "改名 old.png → new.png（二进制文件）"])
+  for (const part of [
+    "改名 old → new",
+    "新建 created",
+    "删除 deleted",
+    "big（省略 12 行）",
+    "改名 old.png → new.png（二进制文件）",
+  ])
     expect(draft).toContain(part);
 });
 
@@ -185,11 +305,11 @@ test("复核只填可编辑草稿，内部压缩不点名也不消耗选择", as
   expect(draft).not.toMatch(/^@ChatGPT/);
   expect(got("chat_send")).toEqual([]);
   await useC2.getState().send("/compact", []);
-  await expect.poll(() => got("chat_send").map(m => m.text)).toEqual(["/compact"]);
+  await expect.poll(() => got("chat_send").map((m) => m.text)).toEqual(["/compact"]);
   await expect.element(chip).toHaveTextContent("回答：ChatGPT");
   await box.fill(draft + "，重点看边界");
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => got("chat_send").map(m => m.text)).toEqual(["/compact", `@ChatGPT ${draft}，重点看边界`]);
+  await expect.poll(() => got("chat_send").map((m) => m.text)).toEqual(["/compact", `@ChatGPT ${draft}，重点看边界`]);
   await expect.element(chip).toHaveTextContent("回答：Claude");
 });
 
@@ -207,9 +327,18 @@ test("多个助手从菜单选，取消替换保留原稿和回答助手", async
 
 test("Guest 复核定位文件行，修复交还原助手", async () => {
   await open("guest");
-  await chat({ t: "event", session: "guest", kind: "guest", text: JSON.stringify({
-    agent: "codex", name: "ChatGPT", state: "done", text: "- [严重] `a.ts:2` — 没有处理空值", child: "gx",
-  }) });
+  await chat({
+    t: "event",
+    session: "guest",
+    kind: "guest",
+    text: JSON.stringify({
+      agent: "codex",
+      name: "ChatGPT",
+      state: "done",
+      text: "- [严重] `a.ts:2` — 没有处理空值",
+      child: "gx",
+    }),
+  });
   const card = page.getByRole("region", { name: "代码审查结果卡片" });
   await expect.element(card).toBeVisible();
   await card.getByRole("button", { name: "a.ts:2" }).click();
@@ -223,7 +352,7 @@ test("Guest 复核定位文件行，修复交还原助手", async () => {
   expect(got("chat_send")).toEqual([]);
 });
 
-test.each(["local", "off"])("%s 不显示复核入口", async id => {
+test.each(["local", "off"])("%s 不显示复核入口", async (id) => {
   await open(id, id !== "local", id !== "off");
   expect(page.getByRole("button", { name: /复核/ }).query()).toBeNull();
 });

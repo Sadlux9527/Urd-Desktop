@@ -118,17 +118,25 @@ async fn shell_output(
     let reading = async { tokio::join!(read_stdout, read_stderr) };
     let _ = tokio::time::timeout(Duration::from_millis(500), reading).await;
     let take = |tail: &Mutex<ShellTail>| std::mem::take(&mut *tail.lock().unwrap());
-    Ok(serde_json::json!({ "code": status.code(), "out": shell_text(take(&stdout), take(&stderr)) }))
+    Ok(
+        serde_json::json!({ "code": status.code(), "out": shell_text(take(&stdout), take(&stderr)) }),
+    )
 }
 
 /// Read a pipe in the background until it closes, even when nobody waits any more: a job
 /// left running must not hit a broken pipe.
 fn collect(
     pipe: impl AsyncRead + Unpin + Send + 'static,
-) -> (Arc<Mutex<ShellTail>>, tokio::task::JoinHandle<std::io::Result<()>>) {
+) -> (
+    Arc<Mutex<ShellTail>>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+) {
     let tail = Arc::<Mutex<ShellTail>>::default();
     let reading = tail.clone();
-    (tail, tokio::spawn(async move { read_shell_tail(pipe, &reading).await }))
+    (
+        tail,
+        tokio::spawn(async move { read_shell_tail(pipe, &reading).await }),
+    )
 }
 
 /// What the owner sees: stdout, then stderr when it says anything, cut to the last
@@ -212,7 +220,9 @@ async fn read_shell_tail(
                 }
                 Err(e) => {
                     let (valid, rest) = remaining.split_at(e.valid_up_to());
-                    tail.lock().unwrap().push(std::str::from_utf8(valid).unwrap());
+                    tail.lock()
+                        .unwrap()
+                        .push(std::str::from_utf8(valid).unwrap());
                     match e.error_len() {
                         Some(n) => {
                             tail.lock().unwrap().push("\u{fffd}");
@@ -290,7 +300,10 @@ mod tests {
                 assert!(
                     text == whole_then_cut(stdout, stderr),
                     "stdout {} bytes starting {:?}, stderr {} bytes starting {:?}",
-                    stdout.len(), &stdout[..stdout.len().min(8)], stderr.len(), &stderr[..stderr.len().min(8)],
+                    stdout.len(),
+                    &stdout[..stdout.len().min(8)],
+                    stderr.len(),
+                    &stderr[..stderr.len().min(8)],
                 );
             }
         }
@@ -331,7 +344,10 @@ mod tests {
     #[tokio::test]
     async fn shell_output_does_not_wait_for_a_job_left_in_the_background() {
         let run = shell_output(sh("echo started; sleep 20 &"), Duration::from_secs(120));
-        let out = tokio::time::timeout(Duration::from_secs(10), run).await.unwrap().unwrap();
+        let out = tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(out["out"], "started\n");
     }
 
@@ -341,8 +357,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pid_file = dir.path().join("pid");
         let script = format!("sleep 20 & echo $! > '{}'; wait", pid_file.display());
-        shell_output(sh(&script), Duration::from_secs(1)).await.unwrap_err();
-        let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+        shell_output(sh(&script), Duration::from_secs(1))
+            .await
+            .unwrap_err();
+        let pid: i32 = std::fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
         // Killed at once; launchd reaps it a moment later.
         tokio::time::timeout(Duration::from_secs(5), async {
             while unsafe { libc::kill(pid, 0) } == 0 {
@@ -449,8 +471,13 @@ pub(crate) async fn save_text(
 #[cfg(all(test, windows))]
 #[test]
 fn preserves_windows_shell_quotes_and_compound_commands() {
-    let out = windows_shell(r#"echo "one two" & echo three"#).output().unwrap();
+    let out = windows_shell(r#"echo "one two" & echo three"#)
+        .output()
+        .unwrap();
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(stdout.lines().map(str::trim_end).collect::<Vec<_>>(), ["\"one two\"", "three"]);
+    assert_eq!(
+        stdout.lines().map(str::trim_end).collect::<Vec<_>>(),
+        ["\"one two\"", "three"]
+    );
 }

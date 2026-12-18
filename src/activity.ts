@@ -58,12 +58,14 @@ function openDb(): Promise<IDBDatabase | null> {
 }
 
 function approxBytes(a: ActivityRecord): number {
-  return 256
-    + (a.old ? a.old.length * 2 : 0)
-    + (a.new ? a.new.length * 2 : 0)
-    + (a.stdout ? a.stdout.length * 2 : 0)
-    + (a.stderr ? a.stderr.length * 2 : 0)
-    + (a.command ? a.command.length * 2 : 0);
+  return (
+    256 +
+    (a.old ? a.old.length * 2 : 0) +
+    (a.new ? a.new.length * 2 : 0) +
+    (a.stdout ? a.stdout.length * 2 : 0) +
+    (a.stderr ? a.stderr.length * 2 : 0) +
+    (a.command ? a.command.length * 2 : 0)
+  );
 }
 
 /** 裁剪超限的旧记录（保留最新的，控制条数与总大小）。 */
@@ -135,37 +137,45 @@ export function diffLines(a: string[], b: string[]): DiffOp[] {
     x.forEach((l) => mid.push(["-", l]));
     y.forEach((l) => mid.push(["+", l]));
   } else {
-    const n = x.length, m = y.length;
+    const n = x.length,
+      m = y.length;
     const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
         L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
       }
     }
-    let i = 0, j = 0;
+    let i = 0,
+      j = 0;
     while (i < n && j < m) {
-      if (x[i] === y[j]) { mid.push([" ", x[i]]); i++; j++; }
-      else if (L[i + 1][j] >= L[i][j + 1]) mid.push(["-", x[i++]]);
+      if (x[i] === y[j]) {
+        mid.push([" ", x[i]]);
+        i++;
+        j++;
+      } else if (L[i + 1][j] >= L[i][j + 1]) mid.push(["-", x[i++]]);
       else mid.push(["+", y[j++]]);
     }
     while (i < n) mid.push(["-", x[i++]]);
     while (j < m) mid.push(["+", y[j++]]);
   }
-  return [
-    ...a.slice(0, s).map((l): DiffOp => [" ", l]),
-    ...mid,
-    ...a.slice(a.length - e).map((l): DiffOp => [" ", l]),
-  ];
+  return [...a.slice(0, s).map((l): DiffOp => [" ", l]), ...mid, ...a.slice(a.length - e).map((l): DiffOp => [" ", l])];
 }
 
-export interface LineDiff { ops: DiffOp[]; added: number; removed: number }
+export interface LineDiff {
+  ops: DiffOp[];
+  added: number;
+  removed: number;
+}
 // 每条改动的差异只算一次：写审查意见时每敲一个字整页都会重画
 const diffs = new WeakMap<object, LineDiff>();
 export function diffOf(a: { old?: string | null; new?: string }): LineDiff {
   let d = diffs.get(a);
   if (!d) {
     const ops = diffLines(splitLines(a.old), splitLines(a.new));
-    diffs.set(a, d = { ops, added: ops.filter((o) => o[0] === "+").length, removed: ops.filter((o) => o[0] === "-").length });
+    diffs.set(
+      a,
+      (d = { ops, added: ops.filter((o) => o[0] === "+").length, removed: ops.filter((o) => o[0] === "-").length }),
+    );
   }
   return d;
 }
@@ -176,7 +186,8 @@ export type DiffRenderRow =
 
 /** 把 diff 操作转换成带新旧行号且折叠长未改段（两侧各留 3 行上下文）的渲染行。 */
 export function buildDiffRows(ops: DiffOp[]): DiffRenderRow[] {
-  let oLine = 1, nLine = 1;
+  let oLine = 1,
+    nLine = 1;
   const numbered = ops.map(([op, text]) => {
     const row = {
       kind: "line" as const,
@@ -189,7 +200,7 @@ export function buildDiffRows(ops: DiffOp[]): DiffRenderRow[] {
   });
 
   const out: DiffRenderRow[] = [];
-  for (let i = 0; i < numbered.length; ) {
+  for (let i = 0; i < numbered.length;) {
     if (numbered[i].op === " ") {
       let j = i;
       while (j < numbered.length && numbered[j].op === " ") j++;

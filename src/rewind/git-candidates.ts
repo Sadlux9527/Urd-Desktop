@@ -1,4 +1,7 @@
-export function requireCompleteGitCandidates(result: { code: number; truncated: boolean; stdout: string; stderr?: string }, action: string): string {
+export function requireCompleteGitCandidates(
+  result: { code: number; truncated: boolean; stdout: string; stderr?: string },
+  action: string,
+): string {
   if (result.code !== 0 || result.truncated) {
     const reason = result.truncated ? "Git 输出被截断" : result.stderr?.trim() || `exit ${result.code}`;
     throw new Error(`${action}：${reason}`);

@@ -14,17 +14,24 @@ import * as A from "./store";
 import hostSwift from "./app-host.swift?raw";
 import installSh from "./app-install.sh?raw";
 
-const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+const LSREGISTER =
+  "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 export const APPS_SUBDIR = "Applications/C2 成品";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 let homeP: Promise<string> | null = null;
 export function home(): Promise<string> {
-  return (homeP ??= native.runProc("/bin/sh", ["-c", 'printf %s "$HOME"']).then((r) => {
-    if (r.code !== 0 || !r.stdout.startsWith("/")) throw new Error("读不到家目录");
-    return r.stdout;
-  }).catch((e) => { homeP = null; throw e; }));
+  return (homeP ??= native
+    .runProc("/bin/sh", ["-c", 'printf %s "$HOME"'])
+    .then((r) => {
+      if (r.code !== 0 || !r.stdout.startsWith("/")) throw new Error("读不到家目录");
+      return r.stdout;
+    })
+    .catch((e) => {
+      homeP = null;
+      throw e;
+    }));
 }
 
 export const bundleIdOf = (id: string) => "com.c2ly.artifact." + id;
@@ -35,8 +42,13 @@ export async function dataDirOf(id: string): Promise<string> {
 /** 按 id 定一个颜色（同一成品永远一样）。 */
 export function colorOf(id: string): string {
   let h = 2166136261;
-  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const hue = (h >>> 0) % 360, s = 0.55, l = 0.47;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const hue = (h >>> 0) % 360,
+    s = 0.55,
+    l = 0.47;
   const k = (n: number) => (n + hue / 30) % 12;
   const a = s * Math.min(l, 1 - l);
   const f = (n: number) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
@@ -76,10 +88,15 @@ export async function hostBinary(step?: (s: string) => void): Promise<{ path: st
   const bin = `${dir}/C2Artifact`;
   const st = await native.stat(bin);
   if (st.exists && (st.size ?? 0) > 0) return { path: bin, compiled: false };
-  if (!(await native.stat("/usr/bin/swiftc")).exists) throw new Error("没找到 swiftc：先在终端跑 xcode-select --install 装命令行工具");
+  if (!(await native.stat("/usr/bin/swiftc")).exists)
+    throw new Error("没找到 swiftc：先在终端跑 xcode-select --install 装命令行工具");
   step?.("第一次装 App，正在编译外壳（十几秒）…");
   await native.writeData(`app-host/${key}/main.swift`, hostSwift);
-  const r = await native.runProc("/usr/bin/swiftc", ["-O", "-swift-version", "5", "-target", target, "main.swift", "-o", "C2Artifact.tmp"], { cwd: dir, timeoutMs: 300_000 });
+  const r = await native.runProc(
+    "/usr/bin/swiftc",
+    ["-O", "-swift-version", "5", "-target", target, "main.swift", "-o", "C2Artifact.tmp"],
+    { cwd: dir, timeoutMs: 300_000 },
+  );
   if (r.code !== 0) throw new Error("编译外壳失败：" + (r.stderr || r.stdout).slice(-1500));
   const mv = await native.runProc("/bin/mv", ["-f", `${dir}/C2Artifact.tmp`, bin]);
   if (mv.code !== 0) throw new Error("编译外壳失败：" + mv.stderr);
@@ -90,7 +107,9 @@ async function bundleIdAt(app: string): Promise<string | null> {
   try {
     const t = await native.readText(app + "/Contents/Info.plist", 256 * 1024);
     return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(t)?.[1] ?? null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** 装到哪：按成品名字；同名的位置被别的 App 占了就加编号。 */
@@ -106,13 +125,24 @@ async function pickTarget(meta: A.ArtMeta, dir: string): Promise<string> {
   throw new Error("装 App 的文件夹里同名的太多了");
 }
 
-export interface InstallResult { meta: A.ArtMeta; path: string; seeded: boolean; running: boolean; compiled: boolean; moved: string | null; ms: number }
+export interface InstallResult {
+  meta: A.ArtMeta;
+  path: string;
+  seeded: boolean;
+  running: boolean;
+  compiled: boolean;
+  moved: string | null;
+  ms: number;
+}
 
 /**
  * 把第 n 版（默认当前版）装成 App。重复装是覆盖同一个 App（同一个 bundle id、同一份数据）。
  * dir 只给测试用：默认 ~/Applications/C2 成品。
  */
-export async function install(meta: A.ArtMeta, o: { n?: number; dir?: string; design?: { css: string; v: number } | null; step?: (s: string) => void } = {}): Promise<InstallResult> {
+export async function install(
+  meta: A.ArtMeta,
+  o: { n?: number; dir?: string; design?: { css: string; v: number } | null; step?: (s: string) => void } = {},
+): Promise<InstallResult> {
   const t0 = Date.now();
   const n = o.n ?? meta.current;
   const v = meta.versions.find((x) => x.n === n);
@@ -124,7 +154,14 @@ export async function install(meta: A.ArtMeta, o: { n?: number; dir?: string; de
   const bin = await hostBinary(o.step);
   o.step?.("正在生成页面…");
   const bundleId = bundleIdOf(meta.id);
-  const html = await buildPage(v.kind, await A.readSource(meta, n), { token: newToken(), id: meta.id, title: meta.title, version: n, app: true, design: o.design ?? null });
+  const html = await buildPage(v.kind, await A.readSource(meta, n), {
+    token: newToken(),
+    id: meta.id,
+    title: meta.title,
+    version: n,
+    app: true,
+    design: o.design ?? null,
+  });
 
   const dir = o.dir ?? `${await home()}/${APPS_SUBDIR}`;
   const target = await pickTarget(meta, dir);
@@ -132,20 +169,41 @@ export async function install(meta: A.ArtMeta, o: { n?: number; dir?: string; de
   const appRel = `${stageRel}/${A.safeName(meta.title)}.app`;
   await native.writeData(`${appRel}/Contents/Info.plist`, infoPlist({ title: meta.title, bundleId, n }));
   await native.writeData(`${appRel}/Contents/Resources/index.html`, html);
-  await native.writeData(`${appRel}/Contents/Resources/app.json`, JSON.stringify({ id: meta.id, title: meta.title, version: n, bundleId }));
+  await native.writeData(
+    `${appRel}/Contents/Resources/app.json`,
+    JSON.stringify({ id: meta.id, title: meta.title, version: n, bundleId }),
+  );
   await native.writeData("app-host/install.sh", installSh);
 
   const seed = `${h.dataDir}/artifacts/${meta.id}/data.json`;
   o.step?.("正在签名、安装…");
   let out: native.ProcResult;
   try {
-    out = await native.runProc("/bin/sh", [`${h.dataDir}/app-host/install.sh`, `${h.dataDir}/${appRel}`, target, bin.path, meta.title, colorOf(meta.id), meta.id,
-      (await native.stat(seed)).exists ? seed : ""], { timeoutMs: 120_000 });
+    out = await native.runProc(
+      "/bin/sh",
+      [
+        `${h.dataDir}/app-host/install.sh`,
+        `${h.dataDir}/${appRel}`,
+        target,
+        bin.path,
+        meta.title,
+        colorOf(meta.id),
+        meta.id,
+        (await native.stat(seed)).exists ? seed : "",
+      ],
+      { timeoutMs: 120_000 },
+    );
   } finally {
     native.call("fs.remove", { path: stageRel, recursive: true }).catch(() => undefined);
   }
   if (out.code !== 0) throw new Error("装 App 没成功：" + (out.stderr || out.stdout).slice(-1500));
-  const kv = Object.fromEntries(out.stdout.split("\n").map((l) => l.split("=")).filter((p) => p.length >= 2).map(([k, ...r]) => [k.trim(), r.join("=").trim()]));
+  const kv = Object.fromEntries(
+    out.stdout
+      .split("\n")
+      .map((l) => l.split("="))
+      .filter((p) => p.length >= 2)
+      .map(([k, ...r]) => [k.trim(), r.join("=").trim()]),
+  );
 
   // 改过名：新名字装好了，旧名字的 App 挪进废纸篓
   let moved: string | null = null;
@@ -155,12 +213,24 @@ export async function install(meta: A.ArtMeta, o: { n?: number; dir?: string; de
     if (r && r.code === 0) moved = old;
   }
   const next = await A.setApp(meta.id, { path: target, n, at: Date.now(), bundleId });
-  return { meta: next, path: target, seeded: kv.seeded === "1", running: kv.running === "1", compiled: bin.compiled, moved, ms: Date.now() - t0 };
+  return {
+    meta: next,
+    path: target,
+    seeded: kv.seeded === "1",
+    running: kv.running === "1",
+    compiled: bin.compiled,
+    moved,
+    ms: Date.now() - t0,
+  };
 }
 
 export interface UninstallInfo {
-  appPath: string | null; appExists: boolean; running: boolean;
-  dataPath: string; dataExists: boolean; dataBytes: number;
+  appPath: string | null;
+  appExists: boolean;
+  running: boolean;
+  dataPath: string;
+  dataExists: boolean;
+  dataBytes: number;
 }
 
 /** 卸载前说明：会删掉什么。 */
@@ -169,7 +239,14 @@ export async function describe(meta: A.ArtMeta): Promise<UninstallInfo> {
   const appExists = !!appPath && (await native.stat(appPath)).exists;
   const dataPath = await dataDirOf(meta.id);
   const ds = await native.stat(dataPath + "/data.json");
-  return { appPath, appExists, running: appExists ? await isRunning(appPath!) : false, dataPath, dataExists: (await native.stat(dataPath)).exists, dataBytes: ds.exists ? ds.size ?? 0 : 0 };
+  return {
+    appPath,
+    appExists,
+    running: appExists ? await isRunning(appPath!) : false,
+    dataPath,
+    dataExists: (await native.stat(dataPath)).exists,
+    dataBytes: ds.exists ? (ds.size ?? 0) : 0,
+  };
 }
 
 export async function isRunning(appPath: string): Promise<boolean> {
@@ -181,7 +258,9 @@ export async function isRunning(appPath: string): Promise<boolean> {
 export async function uninstall(meta: A.ArtMeta, withData: boolean): Promise<{ meta: A.ArtMeta; trashed: string[] }> {
   const info = await describe(meta);
   const trashed: string[] = [];
-  const toTrash = [info.appExists ? info.appPath! : "", withData && info.dataExists ? info.dataPath : ""].filter(Boolean);
+  const toTrash = [info.appExists ? info.appPath! : "", withData && info.dataExists ? info.dataPath : ""].filter(
+    Boolean,
+  );
   if (toTrash.length) {
     const r = await native.runProc("/usr/bin/trash", toTrash);
     if (r.code !== 0) throw new Error("没挪进废纸篓：" + (r.stderr || r.stdout));
@@ -198,8 +277,11 @@ function shortcutIcon({ id, title }: A.ArtMeta): number[] {
     canvas.width = canvas.height = 256;
     const ctx = canvas.getContext("2d");
     if (!ctx) return [];
-    const rgb = colorOf(id).slice(1).match(/../g)!.map(s => parseInt(s, 16));
-    const blend = (to: number, amount: number) => `rgb(${rgb.map(c => Math.round(c + (to - c) * amount)).join(",")})`;
+    const rgb = colorOf(id)
+      .slice(1)
+      .match(/../g)!
+      .map((s) => parseInt(s, 16));
+    const blend = (to: number, amount: number) => `rgb(${rgb.map((c) => Math.round(c + (to - c) * amount)).join(",")})`;
     const gradient = ctx.createLinearGradient(0, 25, 0, 231);
     gradient.addColorStop(0, blend(255, 0.22));
     gradient.addColorStop(1, blend(0, 0.18));
@@ -214,13 +296,18 @@ function shortcutIcon({ id, title }: A.ArtMeta): number[] {
     const glyph = new Intl.Segmenter().segment(text).containing(0)?.segment ?? Array.from(text)[0];
     ctx.fillText(glyph.toUpperCase(), 128, 130, 196);
     return Array.from(native.b64ToBytes(canvas.toDataURL().split(",")[1]));
-  } catch { return []; } // 原生侧回退到 exe 图标
+  } catch {
+    return [];
+  } // 原生侧回退到 exe 图标
 }
 
 export function installShortcut(meta: A.ArtMeta, desktop: boolean) {
   return A.setApp(meta.id, async () => {
     const paths = await invoke<{ path: string; desktopPath?: string }>("install_artifact_shortcut", {
-      id: meta.id, title: meta.title, desktop, png: shortcutIcon(meta),
+      id: meta.id,
+      title: meta.title,
+      desktop,
+      png: shortcutIcon(meta),
     });
     return { kind: "win-lnk", ...paths, n: meta.current, at: Date.now() };
   });
@@ -236,9 +323,11 @@ export function uninstallShortcut(id: string) {
 export async function openApp(meta: A.ArtMeta): Promise<void> {
   if (meta.app?.kind === "win-lnk") return invoke("open_artifact_window", { id: meta.id });
   if (!meta.app?.path) throw new Error("还没装成 App");
-  if (!(await native.stat(meta.app.path)).exists) throw new Error("App 不在原来的位置了（" + meta.app.path + "），重新装一次");
-  try { await native.call("ws.open", { path: meta.app.path }); }
-  catch (e) {
+  if (!(await native.stat(meta.app.path)).exists)
+    throw new Error("App 不在原来的位置了（" + meta.app.path + "），重新装一次");
+  try {
+    await native.call("ws.open", { path: meta.app.path });
+  } catch (e) {
     const r = await native.runProc("/usr/bin/open", [meta.app.path]);
     if (r.code !== 0) throw new Error("没打开：" + errText(e));
   }

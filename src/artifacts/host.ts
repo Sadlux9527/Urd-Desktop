@@ -25,7 +25,17 @@ export function attachHost(o: HostOpts): () => void {
     const token = o.token();
     const artId = o.artId();
     const d = e.data as Record<string, unknown> | null;
-    if (!token || !artId || !d || typeof d !== "object" || d.c2art !== token || typeof d.id !== "number" || typeof d.type !== "string" || !TYPES.has(d.type)) return;
+    if (
+      !token ||
+      !artId ||
+      !d ||
+      typeof d !== "object" ||
+      d.c2art !== token ||
+      typeof d.id !== "number" ||
+      typeof d.type !== "string" ||
+      !TYPES.has(d.type)
+    )
+      return;
     const id = d.id;
     const type = d.type;
     if (type === "error") {
@@ -64,7 +74,10 @@ export function attachHost(o: HostOpts): () => void {
       } else throw new Error("没有要下载的内容");
       const r = await native.call<{ path?: string; cancelled?: boolean }>("fs.saveAs", args, 300_000);
       return r.cancelled ? { cancelled: true } : { path: r.path ?? null };
-    })().then((v) => reply(v), (err) => reply(undefined, err instanceof Error ? err.message : String(err)));
+    })().then(
+      (v) => reply(v),
+      (err) => reply(undefined, err instanceof Error ? err.message : String(err)),
+    );
   };
   addEventListener("message", onMessage);
   return () => removeEventListener("message", onMessage);

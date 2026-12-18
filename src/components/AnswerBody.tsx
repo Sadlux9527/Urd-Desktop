@@ -9,7 +9,9 @@ import { revealHandOff, revealScan } from "../reveal";
 const StableMdBlock = memo(function StableMdBlock({ raw }: { raw: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = useMemo(() => md(raw, false), [raw]);
-  useLayoutEffect(() => { hydrateLocalImages(ref.current); }, [html]);
+  useLayoutEffect(() => {
+    hydrateLocalImages(ref.current);
+  }, [html]);
   return <div className="prose-blk" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
@@ -31,14 +33,18 @@ function StreamCode({ lang, code, scan, reveal }: { lang: string; code: string; 
   const plain = code.length > HIGHLIGHT_MAX;
   const liveHtml = paintCode(code.slice(chunks.head), lang, plain);
   const art = kindOfLang(lang, code);
-  const codeRef = useRef<HTMLElement>(null), liveRef = useRef<HTMLSpanElement>(null);
+  const codeRef = useRef<HTMLElement>(null),
+    liveRef = useRef<HTMLSpanElement>(null);
   const handed = useRef<string[]>([]);
   useLayoutEffect(() => {
     if (!scan) return;
-    const live = liveRef.current!, was = handed.current, now = chunks.frozen;
+    const live = liveRef.current!,
+      was = handed.current,
+      now = chunks.frozen;
     // 新定下来的段原来是还在长那一段的开头：正在淡入的字跟过去
     if (was.length <= now.length && was.every((c, i) => c === now[i])) {
-      for (let i = was.length; i < now.length; i++) revealHandOff(live, codeRef.current!.children[i] as HTMLElement, now[i].length);
+      for (let i = was.length; i < now.length; i++)
+        revealHandOff(live, codeRef.current!.children[i] as HTMLElement, now[i].length);
     }
     handed.current = now;
     revealScan(live, reveal);
@@ -47,17 +53,26 @@ function StreamCode({ lang, code, scan, reveal }: { lang: string; code: string; 
     <div className="prose-blk">
       <div className="code" data-art={art ?? undefined}>
         <div className="code-bar" dangerouslySetInnerHTML={{ __html: codeBar(lang, art) }} />
-        <pre><code ref={codeRef}>
-          {chunks.frozen.map((c, i) => <CodeChunk key={i} code={c} lang={lang} plain={plain} />)}
-          <span key="live" ref={liveRef} dangerouslySetInnerHTML={{ __html: liveHtml }} />
-        </code></pre>
+        <pre>
+          <code ref={codeRef}>
+            {chunks.frozen.map((c, i) => (
+              <CodeChunk key={i} code={c} lang={lang} plain={plain} />
+            ))}
+            <span key="live" ref={liveRef} dangerouslySetInnerHTML={{ __html: liveHtml }} />
+          </code>
+        </pre>
       </div>
     </div>
   );
 }
 
 /** 主区和分屏共用分块渲染。只有主区传入渐显设置和「记到项目」用的正文引用。 */
-export const AnswerBody = memo(function AnswerBody({ text, streaming, prose, reveal }: {
+export const AnswerBody = memo(function AnswerBody({
+  text,
+  streaming,
+  prose,
+  reveal,
+}: {
   text: string;
   streaming: boolean;
   prose?: RefObject<HTMLDivElement | null>;
@@ -88,10 +103,25 @@ export const AnswerBody = memo(function AnswerBody({ text, streaming, prose, rev
 
   return streamParts ? (
     <div key="split" className="prose" ref={prose}>
-      {streamParts.stable.map((raw, i) => <StableMdBlock key={i} raw={raw} />)}
-      {code
-        ? <StreamCode key={`c-${streamParts.stable.length}`} lang={code.lang} code={code.text} scan={!!prose} reveal={streaming && !!reveal} />
-        : <div key={`t-${streamParts.stable.length}`} className="prose-blk" ref={tailRef} dangerouslySetInnerHTML={{ __html: tailHtml }} />}
+      {streamParts.stable.map((raw, i) => (
+        <StableMdBlock key={i} raw={raw} />
+      ))}
+      {code ? (
+        <StreamCode
+          key={`c-${streamParts.stable.length}`}
+          lang={code.lang}
+          code={code.text}
+          scan={!!prose}
+          reveal={streaming && !!reveal}
+        />
+      ) : (
+        <div
+          key={`t-${streamParts.stable.length}`}
+          className="prose-blk"
+          ref={tailRef}
+          dangerouslySetInnerHTML={{ __html: tailHtml }}
+        />
+      )}
     </div>
   ) : (
     <div key="full" className="prose" ref={prose} dangerouslySetInnerHTML={{ __html: fullHtml }} />

@@ -12,11 +12,27 @@ import { IS_WIN } from "../paths";
 
 export type ArtKind = "html" | "svg" | "markdown" | "jsx" | "tsx" | "sheet";
 /** 生成这一版时项目的设计规范（阶段 3）：哪个项目、第几版。页面生成时按这一版注入 CSS 变量。 */
-export interface ArtDesign { project: string; v: number; name: string }
-export interface ArtVersion { n: number; kind: ArtKind; at: number; chars: number; design?: ArtDesign }
+export interface ArtDesign {
+  project: string;
+  v: number;
+  name: string;
+}
+export interface ArtVersion {
+  n: number;
+  kind: ArtKind;
+  at: number;
+  chars: number;
+  design?: ArtDesign;
+}
 export interface ArtMeta {
-  id: string; title: string; kind: ArtKind; session: string | null;
-  current: number; versions: ArtVersion[]; created: number; updated: number;
+  id: string;
+  title: string;
+  kind: ArtKind;
+  session: string | null;
+  current: number;
+  versions: ArtVersion[];
+  created: number;
+  updated: number;
   app?: ArtApp;
 }
 export type ArtApp = { path: string; n: number; at: number } & (
@@ -56,7 +72,9 @@ export async function available(): Promise<boolean> {
 export function guessTitle(kind: ArtKind, src: string): string {
   const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 60);
   if (kind === "html" || kind === "svg") {
-    const t = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(src)?.[1] || (kind === "html" ? /<h1[^>]*>([^<]{1,200})<\/h1>/i.exec(src)?.[1] : "");
+    const t =
+      /<title[^>]*>([^<]{1,200})<\/title>/i.exec(src)?.[1] ||
+      (kind === "html" ? /<h1[^>]*>([^<]{1,200})<\/h1>/i.exec(src)?.[1] : "");
     if (t && clip(t)) return clip(t);
   }
   if (kind === "markdown") {
@@ -64,12 +82,17 @@ export function guessTitle(kind: ArtKind, src: string): string {
     if (t) return clip(t.replace(/[*_`]/g, ""));
   }
   if (kind === "jsx" || kind === "tsx") {
-    const t = /export\s+default\s+(?:function|class)\s+([A-Za-z_$][\w$]*)/.exec(src)?.[1] || /function\s+([A-Z][\w$]*)\s*\(/.exec(src)?.[1];
+    const t =
+      /export\s+default\s+(?:function|class)\s+([A-Za-z_$][\w$]*)/.exec(src)?.[1] ||
+      /function\s+([A-Z][\w$]*)\s*\(/.exec(src)?.[1];
     if (t && t !== "App") return t;
   }
   if (kind === "sheet") {
     const first = src.replace(/^﻿/, "").split(/\r\n|\r|\n/, 1)[0] || "";
-    const cols = first.split(/[,\t;]/).map((s) => s.replace(/^"|"$/g, "").trim()).filter(Boolean);
+    const cols = first
+      .split(/[,\t;]/)
+      .map((s) => s.replace(/^"|"$/g, "").trim())
+      .filter(Boolean);
     if (cols.length) return clip("表格：" + cols.slice(0, 3).join("、") + (cols.length > 3 ? "…" : ""));
   }
   return { html: "网页", svg: "SVG 图", markdown: "文档", jsx: "React 组件", tsx: "React 组件", sheet: "表格" }[kind];
@@ -77,9 +100,14 @@ export function guessTitle(kind: ArtKind, src: string): string {
 
 export async function list(): Promise<ArtMeta[]> {
   let entries: { name: string; type: string }[] = [];
-  try { entries = (await native.call<{ entries: { name: string; type: string }[] }>("fs.list", { path: ROOT })).entries; }
-  catch { return []; } // 还没有 artifacts 目录
-  const metas = await Promise.all(entries.filter((e) => e.type === "dir" && ID_RE.test(e.name)).map((e) => get(e.name).catch(() => null)));
+  try {
+    entries = (await native.call<{ entries: { name: string; type: string }[] }>("fs.list", { path: ROOT })).entries;
+  } catch {
+    return [];
+  } // 还没有 artifacts 目录
+  const metas = await Promise.all(
+    entries.filter((e) => e.type === "dir" && ID_RE.test(e.name)).map((e) => get(e.name).catch(() => null)),
+  );
   return metas.filter((m): m is ArtMeta => !!m).sort((a, b) => b.updated - a.updated);
 }
 
@@ -90,13 +118,25 @@ async function writeVersion(id: string, n: number, kind: ArtKind, source: string
   await native.writeData(rel(id, "v" + n, "source." + EXT[kind]), source);
 }
 
-export async function createArtifact(o: { kind: ArtKind; source: string; session: string | null; title?: string; design?: ArtDesign | null }): Promise<ArtMeta> {
+export async function createArtifact(o: {
+  kind: ArtKind;
+  source: string;
+  session: string | null;
+  title?: string;
+  design?: ArtDesign | null;
+}): Promise<ArtMeta> {
   const id = newId();
   const now = Date.now();
   await writeVersion(id, 1, o.kind, o.source);
   const meta: ArtMeta = {
-    id, title: o.title || guessTitle(o.kind, o.source), kind: o.kind, session: o.session,
-    current: 1, versions: [{ n: 1, kind: o.kind, at: now, chars: o.source.length, ...(o.design ? { design: o.design } : {}) }], created: now, updated: now,
+    id,
+    title: o.title || guessTitle(o.kind, o.source),
+    kind: o.kind,
+    session: o.session,
+    current: 1,
+    versions: [{ n: 1, kind: o.kind, at: now, chars: o.source.length, ...(o.design ? { design: o.design } : {}) }],
+    created: now,
+    updated: now,
   };
   await writeJson(rel(id, "meta.json"), meta);
   return meta;
@@ -106,12 +146,20 @@ const metaQueue = new Map<string, Promise<unknown>>();
 function withMetaLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const prev = metaQueue.get(id) ?? Promise.resolve();
   const next = prev.then(fn, fn);
-  metaQueue.set(id, next.catch(() => undefined));
+  metaQueue.set(
+    id,
+    next.catch(() => undefined),
+  );
   return next;
 }
 
 /** 加一版并切到这版。源码和当前版一模一样时不加，直接返回（added=false）。串行化防止连续加版撞号。 */
-export function addVersion(id: string, kind: ArtKind, source: string, design?: ArtDesign | null): Promise<{ meta: ArtMeta; added: boolean }> {
+export function addVersion(
+  id: string,
+  kind: ArtKind,
+  source: string,
+  design?: ArtDesign | null,
+): Promise<{ meta: ArtMeta; added: boolean }> {
   return withMetaLock(id, async () => {
     const meta = await get(id);
     if (!meta) throw new Error("成品不存在");
@@ -120,7 +168,13 @@ export function addVersion(id: string, kind: ArtKind, source: string, design?: A
     const n = Math.max(0, ...meta.versions.map((v) => v.n)) + 1;
     await writeVersion(id, n, kind, source);
     const now = Date.now();
-    const next: ArtMeta = { ...meta, kind, current: n, updated: now, versions: [...meta.versions, { n, kind, at: now, chars: source.length, ...(design ? { design } : {}) }] };
+    const next: ArtMeta = {
+      ...meta,
+      kind,
+      current: n,
+      updated: now,
+      versions: [...meta.versions, { n, kind, at: now, chars: source.length, ...(design ? { design } : {}) }],
+    };
     await writeJson(rel(id, "meta.json"), next);
     return { meta: next, added: true };
   });
@@ -135,7 +189,13 @@ export function dropLastVersion(id: string, n: number): Promise<ArtMeta> {
     if (!last || meta.versions.length < 2) throw new Error("只剩一版，不能撤");
     if (last.n !== n) throw new Error(`v${n} 已经不是最新一版，不能撤`);
     const versions = meta.versions.slice(0, -1);
-    const next: ArtMeta = { ...meta, versions, current: meta.current === last.n ? versions[versions.length - 1].n : meta.current, kind: versions[versions.length - 1].kind, updated: Date.now() };
+    const next: ArtMeta = {
+      ...meta,
+      versions,
+      current: meta.current === last.n ? versions[versions.length - 1].n : meta.current,
+      kind: versions[versions.length - 1].kind,
+      updated: Date.now(),
+    };
     await writeJson(rel(id, "meta.json"), next);
     await native.call("fs.remove", { path: rel(id, "v" + last.n), recursive: true });
     return next;
@@ -171,7 +231,8 @@ export function setApp(id: string, value: ArtApp | null | (() => Promise<ArtApp 
     if (!meta) throw new Error("成品不存在");
     const app = typeof value === "function" ? await value() : value;
     const next: ArtMeta = { ...meta };
-    if (app) next.app = app; else delete next.app;
+    if (app) next.app = app;
+    else delete next.app;
     await writeJson(rel(id, "meta.json"), next);
     return next;
   });
@@ -206,18 +267,27 @@ export function setData(id: string, key: string, value: unknown): Promise<void> 
   const run = async () => {
     const cur = await readData(id);
     const next = { ...cur };
-    if (value === undefined || value === null) delete next[key]; else next[key] = value;
+    if (value === undefined || value === null) delete next[key];
+    else next[key] = value;
     const text = JSON.stringify(next);
     const bytes = new TextEncoder().encode(text).length;
     if (bytes > DATA_MAX) throw new Error(`成品数据超过 5 MB（${(bytes / 1048576).toFixed(1)} MB），没存`);
     await native.writeData(rel(id, "data.json"), text);
   };
   const p = (writeQueue.get(id) ?? Promise.resolve()).then(run, run);
-  writeQueue.set(id, p.catch(() => undefined));
+  writeQueue.set(
+    id,
+    p.catch(() => undefined),
+  );
   return p;
 }
 
-export const safeName = (s: string) => s.replace(/[/\\:*?"<>|\u0000-\u001f]/g, "_").replace(/^\.+/, "").trim().slice(0, 40) || "成品";
+export const safeName = (s: string) =>
+  s
+    .replace(/[/\\:*?"<>|\u0000-\u001f]/g, "_")
+    .replace(/^\.+/, "")
+    .trim()
+    .slice(0, 40) || "成品";
 
 /** 写「在浏览器打开」用的单文件页面，返回绝对路径。 */
 export async function writeExport(meta: ArtMeta, n: number, html: string): Promise<string> {
@@ -235,9 +305,18 @@ export async function writeExportFile(meta: ArtMeta, name: string, text: string)
 export const dirOf = (id: string) => abs(rel(id));
 
 // ---- 界面状态：右侧「成品」标签开着哪个成品、哪一版 ----
-export interface ArtNotice { id: string; n: number; text: string; undo?: { kind: ArtKind; source: string; session: string | null; design?: ArtDesign | null } }
+export interface ArtNotice {
+  id: string;
+  n: number;
+  text: string;
+  undo?: { kind: ArtKind; source: string; session: string | null; design?: ArtDesign | null };
+}
 interface ArtState {
-  list: ArtMeta[]; openId: string | null; loaded: boolean; error: string; notice: ArtNotice | null;
+  list: ArtMeta[];
+  openId: string | null;
+  loaded: boolean;
+  error: string;
+  notice: ArtNotice | null;
   refresh(): Promise<void>;
   open(id: string | null): void;
   put(meta: ArtMeta): void;
@@ -246,25 +325,42 @@ interface ArtState {
   setError(e: string): void;
 }
 export const useArtifacts = create<ArtState>((set, get) => ({
-  list: [], openId: null, loaded: false, error: "", notice: null,
+  list: [],
+  openId: null,
+  loaded: false,
+  error: "",
+  notice: null,
   async refresh() {
     try {
       const l = await list();
       const keep = get().openId;
-      set({ list: l, loaded: true, error: "", openId: keep && l.some((m) => m.id === keep) ? keep : l[0]?.id ?? null });
-    } catch (e) { set({ loaded: true, error: e instanceof Error ? e.message : String(e) }); }
+      set({
+        list: l,
+        loaded: true,
+        error: "",
+        openId: keep && l.some((m) => m.id === keep) ? keep : (l[0]?.id ?? null),
+      });
+    } catch (e) {
+      set({ loaded: true, error: e instanceof Error ? e.message : String(e) });
+    }
   },
-  open(id) { set({ openId: id }); },
+  open(id) {
+    set({ openId: id });
+  },
   put(meta) {
     const rest = get().list.filter((m) => m.id !== meta.id);
     set({ list: [meta, ...rest].sort((a, b) => b.updated - a.updated) });
   },
   drop(id) {
     const l = get().list.filter((m) => m.id !== id);
-    set({ list: l, openId: get().openId === id ? l[0]?.id ?? null : get().openId, notice: null });
+    set({ list: l, openId: get().openId === id ? (l[0]?.id ?? null) : get().openId, notice: null });
   },
-  setNotice(n) { set({ notice: n }); },
-  setError(e) { set({ error: e }); },
+  setNotice(n) {
+    set({ notice: n });
+  },
+  setError(e) {
+    set({ error: e });
+  },
 }));
 
 let saveChain: Promise<unknown> = Promise.resolve();
@@ -273,12 +369,19 @@ let saveChain: Promise<unknown> = Promise.resolve();
  * 「预览成品」：右侧开着的成品属于同一会话、同一类型时存成它的新版本，否则新建。
  * 串行化防止同一会话连续点击两个代码块时读到同一份 meta 撞版本号。
  */
-export function saveFromCode(o: { kind: ArtKind; source: string; session: string | null; forceNew?: boolean; design?: ArtDesign | null }): Promise<{ meta: ArtMeta; mode: "new" | "version" | "same" }> {
+export function saveFromCode(o: {
+  kind: ArtKind;
+  source: string;
+  session: string | null;
+  forceNew?: boolean;
+  design?: ArtDesign | null;
+}): Promise<{ meta: ArtMeta; mode: "new" | "version" | "same" }> {
   const run = async (): Promise<{ meta: ArtMeta; mode: "new" | "version" | "same" }> => {
     const st = useArtifacts.getState();
     if (!st.loaded) await st.refresh();
     const openMeta = useArtifacts.getState().list.find((m) => m.id === useArtifacts.getState().openId);
-    const sameFamily = (a: ArtKind, b: ArtKind) => a === b || ((a === "jsx" || a === "tsx") && (b === "jsx" || b === "tsx"));
+    const sameFamily = (a: ArtKind, b: ArtKind) =>
+      a === b || ((a === "jsx" || a === "tsx") && (b === "jsx" || b === "tsx"));
     let meta: ArtMeta;
     let mode: "new" | "version" | "same";
     if (!o.forceNew && openMeta && openMeta.session === o.session && sameFamily(openMeta.kind, o.kind)) {
@@ -292,9 +395,18 @@ export function saveFromCode(o: { kind: ArtKind; source: string; session: string
     const s = useArtifacts.getState();
     s.put(meta);
     s.open(meta.id);
-    s.setNotice(mode === "version"
-      ? { id: meta.id, n: meta.current, text: `已存为「${meta.title}」的 v${meta.current}`, undo: { kind: o.kind, source: o.source, session: o.session, design: o.design } }
-      : mode === "same" ? { id: meta.id, n: meta.current, text: `和 v${meta.current} 一样，没有加新版本` } : null);
+    s.setNotice(
+      mode === "version"
+        ? {
+            id: meta.id,
+            n: meta.current,
+            text: `已存为「${meta.title}」的 v${meta.current}`,
+            undo: { kind: o.kind, source: o.source, session: o.session, design: o.design },
+          }
+        : mode === "same"
+          ? { id: meta.id, n: meta.current, text: `和 v${meta.current} 一样，没有加新版本` }
+          : null,
+    );
     return { meta, mode };
   };
   const p = saveChain.then(run, run);

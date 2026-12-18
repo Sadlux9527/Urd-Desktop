@@ -11,7 +11,10 @@ import { displayTitle } from "./title";
 
 export { retainPendingCards } from "./inbox-cards";
 
-type Source = Pick<C2State, "sessions" | "current" | "splitSession" | "consents" | "awaitingSessions" | "unreadSessions"> & { account: string };
+type Source = Pick<
+  C2State,
+  "sessions" | "current" | "splitSession" | "consents" | "awaitingSessions" | "unreadSessions"
+> & { account: string };
 export function inboxSource(s: C2State): Source {
   const { sessions, current, splitSession, consents, awaitingSessions, unreadSessions } = s;
   return { account: s.prefs.active, sessions, current, splitSession, consents, awaitingSessions, unreadSessions };
@@ -27,12 +30,22 @@ export type Blocking = { key: string; session: string | null } & (
 );
 
 const newest = (a: Session, b: Session) => b.updated_at - a.updated_at;
-export function deriveInboxItems(s: Source, outbox: ReturnType<typeof useOutbox.getState>,
-  reports: Record<string, SelfCheckReport>, dismissed = new Set<string>(), tasks: Schedule[] = []) {
-  const chats = new Map(s.sessions.map(c => [c.id, c]));
-  const title = (id: string | null) => id ? displayTitle(chats.get(id)?.title, "对话") : "新对话";
-  const blocking: Blocking[] = s.consents.map(consent => ({ kind: "consent", key: `consent:${consent.id}`, session: null, consent }));
-  for (const chat of s.sessions.filter(c => !c.archived && s.awaitingSessions[c.id]).sort(newest)) {
+export function deriveInboxItems(
+  s: Source,
+  outbox: ReturnType<typeof useOutbox.getState>,
+  reports: Record<string, SelfCheckReport>,
+  dismissed = new Set<string>(),
+  tasks: Schedule[] = [],
+) {
+  const chats = new Map(s.sessions.map((c) => [c.id, c]));
+  const title = (id: string | null) => (id ? displayTitle(chats.get(id)?.title, "对话") : "新对话");
+  const blocking: Blocking[] = s.consents.map((consent) => ({
+    kind: "consent",
+    key: `consent:${consent.id}`,
+    session: null,
+    consent,
+  }));
+  for (const chat of s.sessions.filter((c) => !c.archived && s.awaitingSessions[c.id]).sort(newest)) {
     blocking.push({ kind: "waiting", key: `waiting:${chat.id}`, session: chat.id, chat });
   }
   for (const entry of outbox.list) {
@@ -54,16 +67,28 @@ export function deriveInboxItems(s: Source, outbox: ReturnType<typeof useOutbox.
   for (const { id, n, run } of tasks) {
     if (!run || !runFailed(run) || (run.account && run.account !== s.account)) continue;
     const key = `schedule:${id}:${run.at}`;
-    if (!dismissed.has(key)) blocking.push({ kind: "schedule", key, name: n, run,
-      session: run.session && chats.has(run.session) ? run.session : null });
+    if (!dismissed.has(key))
+      blocking.push({
+        kind: "schedule",
+        key,
+        name: n,
+        run,
+        session: run.session && chats.has(run.session) ? run.session : null,
+      });
   }
-  const skip = new Set([s.current, s.splitSession, ...blocking.map(x => x.session)]);
-  const unread = s.sessions.filter(c => !c.archived && s.unreadSessions[c.id] && !skip.has(c.id) && !isHandedTask(c.title)).sort(newest);
+  const skip = new Set([s.current, s.splitSession, ...blocking.map((x) => x.session)]);
+  const unread = s.sessions
+    .filter((c) => !c.archived && s.unreadSessions[c.id] && !skip.has(c.id) && !isHandedTask(c.title))
+    .sort(newest);
   return { blocking, unread };
 }
 
 export const useInbox = create(() => ({
-  open: false, dismissed: new Set<string>(), focus: "", focusSeq: 0, last: "",
+  open: false,
+  dismissed: new Set<string>(),
+  focus: "",
+  focusSeq: 0,
+  last: "",
 }));
 
 export function closeChatOverlays() {
@@ -79,12 +104,12 @@ export function closeChatOverlays() {
 
 export function focusInbox(key = "") {
   closeChatOverlays();
-  useInbox.setState(s => ({ open: true, focus: key, focusSeq: s.focusSeq + 1, last: key }));
+  useInbox.setState((s) => ({ open: true, focus: key, focusSeq: s.focusSeq + 1, last: key }));
 }
 
 export function toggleInbox() {
   if (!useInbox.getState().open) closeChatOverlays();
-  useInbox.setState(s => ({ open: !s.open, focus: "" }));
+  useInbox.setState((s) => ({ open: !s.open, focus: "" }));
 }
 
 export function openInboxChat(session: string | null, last = "") {
@@ -96,7 +121,13 @@ export function openInboxChat(session: string | null, last = "") {
 }
 
 function currentBlocking() {
-  return deriveInboxItems(inboxSource(useC2.getState()), useOutbox.getState(), selfCheckSnapshot().reports, useInbox.getState().dismissed, schedules()).blocking;
+  return deriveInboxItems(
+    inboxSource(useC2.getState()),
+    useOutbox.getState(),
+    selfCheckSnapshot().reports,
+    useInbox.getState().dismissed,
+    schedules(),
+  ).blocking;
 }
 export const getBlockingCount = () => currentBlocking().length;
 
@@ -104,8 +135,8 @@ export function jumpToNextBlocking() {
   const items = currentBlocking();
   if (!items.length) return;
   const { last } = useInbox.getState();
-  const at = items.findIndex(x => x.key === last);
-  const start = at < 0 ? items.findIndex(x => x.session && x.session === useC2.getState().current) : at;
+  const at = items.findIndex((x) => x.key === last);
+  const start = at < 0 ? items.findIndex((x) => x.session && x.session === useC2.getState().current) : at;
   const next = items[(start + 1) % items.length];
   if (next.session) openInboxChat(next.session, next.key);
   else focusInbox(next.key);

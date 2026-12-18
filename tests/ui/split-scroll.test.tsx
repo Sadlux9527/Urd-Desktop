@@ -8,7 +8,13 @@ import { SplitPane } from "../../src/components/SplitPane";
 import { useC2 } from "../../src/store";
 import { seal, stats, text, user } from "../unit/events";
 
-const all = seal(Array.from({ length: 16 }, (_, i) => [user(`第 ${i + 1} 问`), text(`第 ${i + 1} 答。\n\n${"这是一段要占几行的回答。".repeat(2 + (i * 5) % 9)}`), stats()]).flat());
+const all = seal(
+  Array.from({ length: 16 }, (_, i) => [
+    user(`第 ${i + 1} 问`),
+    text(`第 ${i + 1} 答。\n\n${"这是一段要占几行的回答。".repeat(2 + ((i * 5) % 9))}`),
+    stats(),
+  ]).flat(),
+);
 const cut = 24; // 第 9 问开始是第一页
 const box = () => document.querySelector<HTMLElement>(".split-chat")!;
 const topOf = (el: Element) => el.getBoundingClientRect().top - box().getBoundingClientRect().top;
@@ -17,12 +23,18 @@ const frames = () => new Promise((ok) => requestAnimationFrame(() => requestAnim
 test("分屏往上翻一页：顶上那一行不动；之后上面变高也不动", async () => {
   await list(conv("a", "甲"), conv("b", "乙"));
   useC2.getState().openSplit("b");
-  await show(<div style={{ display: "flex", flexDirection: "column", height: 480, width: 420 }}><SplitPane /></div>);
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", height: 480, width: 420 }}>
+      <SplitPane />
+    </div>,
+  );
   await chat({ t: "history", session: "b", events: all.slice(cut), more: true });
   await vi.waitFor(() => expect(box().textContent).toContain("第 16 答"));
   box().style.overflowAnchor = "none";
 
-  box().scrollTop = 0; box().dispatchEvent(new Event("scroll")); await frames();
+  box().scrollTop = 0;
+  box().dispatchEvent(new Event("scroll"));
+  await frames();
   const mark = [...box().querySelectorAll(".m.user")].find((m) => topOf(m) > 0)!;
   const before = topOf(mark);
   await userEvent.click(document.querySelector<HTMLElement>(".split-chat .more")!);

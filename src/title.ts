@@ -8,10 +8,15 @@ import { handedLabel } from "./cloud/subtasks";
 // 标签常常被截断在半路，所以引号和尖括号都可能没有结尾
 const TAG = /^<c2-attachment\b(?:[^">]|"[^"]*(?:"|$))*(?:>|$)/i;
 const END = "</c2-attachment>";
-const unesc = (s: string) => s.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const unesc = (s: string) =>
+  s
+    .replace(/&lt;/g, "<")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
 
 function dropAttachments(t: string): string {
-  let s = t, name = "";
+  let s = t,
+    name = "";
   for (let m = TAG.exec(s); m; m = TAG.exec(s)) {
     name ||= unesc(/\bname="([^"]*)/i.exec(m[0])?.[1] ?? "").trim();
     const end = s.toLowerCase().indexOf(END, m[0].length);
@@ -22,7 +27,11 @@ function dropAttachments(t: string): string {
 
 // 目录部分：/a/b/ 或 C:\a\b\ 或 C:/a/b/。到第一个空格为止，文件名里有空格不受影响；至少两级，/goal 这种命令不算
 const DIRS = /^(?:\/(?:[^/\s"']+\/)+|[a-z]:[\\/](?:[^\\/\s"']+[\\/])*)(?=[^\s\\/])/i;
-const last = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+const last = (p: string) =>
+  p
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop() || p;
 
 function dropDirs(t: string): string {
   // @"带 空格/的 路径.md"、"/带 空格/的 路径.md"
@@ -42,7 +51,15 @@ export function titleFromItems(items: readonly Item[]): string {
   for (const it of items) {
     if (it.k !== "user" && it.k !== "ai") continue;
     const text = it.k === "user" ? displayTitle(it.text, "") : it.text;
-    const line = text.split("\n").map((l) => l.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*[-#>]+\s+|[*`]/g, "").trim()).find(Boolean);
+    const line = text
+      .split("\n")
+      .map((l) =>
+        l
+          .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+          .replace(/^\s*[-#>]+\s+|[*`]/g, "")
+          .trim(),
+      )
+      .find(Boolean);
     const said = line?.split(/[。！？]|[.!?](?=\s|$)/)[0].trim() ?? "";
     if (said) return said.length > 40 ? said.slice(0, 40) + "…" : said;
   }

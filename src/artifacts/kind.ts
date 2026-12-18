@@ -14,5 +14,10 @@ export function kindOfLang(lang: string, code = ""): ArtKind | null {
 }
 
 export const KIND_LABEL: Record<ArtKind, string> = {
-  html: "HTML", svg: "SVG", markdown: "Markdown", jsx: "JSX", tsx: "TSX", sheet: "表格",
+  html: "HTML",
+  svg: "SVG",
+  markdown: "Markdown",
+  jsx: "JSX",
+  tsx: "TSX",
+  sheet: "表格",
 };

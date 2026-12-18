@@ -9,16 +9,28 @@ import { useC2 } from "../../src/store";
 const state = useC2.getState;
 const now = () => Math.floor(Date.now() / 1000);
 const agents = (items: AgentInfo[]) => chat({ t: "agents", state: { on: true, agents: items } });
-const codex = (usage?: AgentInfo["usage"]): AgentInfo => ({ id: "codex", signed_in: true, ...(usage ? { usage } : {}) });
+const codex = (usage?: AgentInfo["usage"]): AgentInfo => ({
+  id: "codex",
+  signed_in: true,
+  ...(usage ? { usage } : {}),
+});
 const bar = (name: string) => page.getByRole("progressbar", { name, exact: true });
 
 beforeEach(async () => {
   state().newChat();
   // Claude 自己的额度：5 小时用了 77%
-  await push("c2ly-usage", { me: "m1", cloud: true, quota: [{ name: "five_hour", utilization: 77, resets_at: now() + 3600 }] });
+  await push("c2ly-usage", {
+    me: "m1",
+    cloud: true,
+    quota: [{ name: "five_hour", utilization: 77, resets_at: now() + 3600 }],
+  });
   await push("c2ly-status", "online");
   fetchAgents();
-  await list(conv("cx", "ChatGPT 对话", { agent: "codex" }), conv("gm", "Gemini 对话", { agent: "gemini" }), conv("cl", "Claude 对话"));
+  await list(
+    conv("cx", "ChatGPT 对话", { agent: "codex" }),
+    conv("gm", "Gemini 对话", { agent: "gemini" }),
+    conv("cl", "Claude 对话"),
+  );
   await show(<SidebarFooter />);
 });
 afterEach(() => resetNewAgent());
@@ -30,10 +42,16 @@ async function open(id: string) {
 
 test("ChatGPT 的对话：显示它自己账号的 5 小时和本周，不显示 Claude 的", async () => {
   await open("cx");
-  await agents([codex({ plan: "plus", at: now(), windows: [
-    { name: "five_hour", used_pct: 42, resets_at: now() + 2 * 3600 },
-    { name: "seven_day", used_pct: 10, resets_at: now() + 3 * 86400 },
-  ] })]);
+  await agents([
+    codex({
+      plan: "plus",
+      at: now(),
+      windows: [
+        { name: "five_hour", used_pct: 42, resets_at: now() + 2 * 3600 },
+        { name: "seven_day", used_pct: 10, resets_at: now() + 3 * 86400 },
+      ],
+    }),
+  ]);
   await expect.element(page.getByText("ChatGPT Plus 额度（你自己的账号）")).toBeVisible();
   await expect.element(bar("5 小时")).toHaveAttribute("value", "42");
   await expect.element(bar("本周")).toHaveAttribute("value", "10");
@@ -43,10 +61,19 @@ test("ChatGPT 的对话：显示它自己账号的 5 小时和本周，不显示
 
 test("Gemini 有几个模型组：分组显示；过了重置时间的算 0、写已重置", async () => {
   await open("gm");
-  await agents([{ id: "gemini", signed_in: true, usage: { at: now(), windows: [
-    { name: "five_hour", group: "Pro", used_pct: 60, resets_at: now() + 600 },
-    { name: "five_hour", group: "Flash", used_pct: 30, resets_at: now() - 60 },
-  ] } }]);
+  await agents([
+    {
+      id: "gemini",
+      signed_in: true,
+      usage: {
+        at: now(),
+        windows: [
+          { name: "five_hour", group: "Pro", used_pct: 60, resets_at: now() + 600 },
+          { name: "five_hour", group: "Flash", used_pct: 30, resets_at: now() - 60 },
+        ],
+      },
+    },
+  ]);
   await expect.element(page.getByText("Gemini 额度（你自己的账号）")).toBeVisible();
   await expect.element(page.getByText("Pro", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Flash", { exact: true })).toBeVisible();

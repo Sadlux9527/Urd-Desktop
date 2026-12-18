@@ -22,8 +22,12 @@ function interceptFileInput(input: HTMLInputElement, files: File[] = []) {
   };
   input.addEventListener("click", onClick);
   return {
-    get clicks() { return clicks; },
-    off() { input.removeEventListener("click", onClick); },
+    get clicks() {
+      return clicks;
+    },
+    off() {
+      input.removeEventListener("click", onClick);
+    },
   };
 }
 
@@ -77,7 +81,11 @@ beforeEach(async () => {
     }
     if (msg.t === "file_put") {
       queueMicrotask(() => {
-        void chat({ t: "event", kind: "file_done", text: JSON.stringify({ id: msg.id, path: msg.name, name: msg.name }) });
+        void chat({
+          t: "event",
+          kind: "file_done",
+          text: JSON.stringify({ id: msg.id, path: msg.name, name: msg.name }),
+        });
       });
     }
     return null;
@@ -145,9 +153,13 @@ test("输入框加附件：原生能选走原生，取消不做事，无原生�
   // 4. 原生真正报错：不退回浏览器文件框，记录错误提示
   const errSpy = interceptFileInput(input);
   try {
-    dlgHandler = () => { throw "对话框异常"; };
+    dlgHandler = () => {
+      throw "对话框异常";
+    };
     await openMenuAndPick();
-    await expect.poll(() => useC2.getState().items.some((i) => i.k === "note" && i.text.includes("打不开选文件窗口：对话框异常"))).toBe(true);
+    await expect
+      .poll(() => useC2.getState().items.some((i) => i.k === "note" && i.text.includes("打不开选文件窗口：对话框异常")))
+      .toBe(true);
     expect(errSpy.clicks).toBe(0);
   } finally {
     errSpy.off();
@@ -213,9 +225,13 @@ test("云端面板上传：原生能选走原生，取消不做事，无原生�
   // 4. 原生真正报错：不退回浏览器文件框，写错误提示
   const errSpy = interceptFileInput(input);
   try {
-    dlgHandler = () => { throw "对话框异常"; };
+    dlgHandler = () => {
+      throw "对话框异常";
+    };
     await userEvent.click(uploadBtn);
-    await expect.poll(() => useC2.getState().items.some((i) => i.k === "note" && i.text.includes("打不开选文件窗口：对话框异常"))).toBe(true);
+    await expect
+      .poll(() => useC2.getState().items.some((i) => i.k === "note" && i.text.includes("打不开选文件窗口：对话框异常")))
+      .toBe(true);
     expect(errSpy.clicks).toBe(0);
   } finally {
     errSpy.off();

@@ -3,7 +3,12 @@
 // 内存里一份（切回来直接用），IndexedDB 一份（重启 C2 后也有）。只存首页（最新的一页），最多 40 个对话。
 import type { ChatEvent } from "./timeline";
 
-export interface CachedPage { session: string; events: ChatEvent[]; more: boolean; at: number }
+export interface CachedPage {
+  session: string;
+  events: ChatEvent[];
+  more: boolean;
+  at: number;
+}
 
 const DB_NAME = "c2-refresh-history";
 const STORE = "pages";
@@ -14,12 +19,14 @@ const SESSIONS_KEY = "c2-refresh-sessions-v1";
 
 const mem = new Map<string, CachedPage>();
 const inflight = new Map<string, Promise<CachedPage | null>>();
-const pageKey = (session: string, account: string) => account ? JSON.stringify([account, session]) : session;
+const pageKey = (session: string, account: string) => (account ? JSON.stringify([account, session]) : session);
 export type HistoryPage = Pick<CachedPage, "events" | "more">;
 // 翻过的页不落盘。保留那次的首页，供首页前移时衔接，也不受首页缓存淘汰影响。
 const olderHistory = new Map<string, HistoryPage & { head: HistoryPage }>();
 
-export function clearOlderHistory() { olderHistory.clear(); }
+export function clearOlderHistory() {
+  olderHistory.clear();
+}
 
 export function peekHistoryHead(session: string, account: string): HistoryPage | null {
   return peekPage(session, account) ?? olderHistory.get(pageKey(session, account))?.head ?? null;
@@ -29,7 +36,10 @@ export function olderForHead(session: string, account: string, head: HistoryPage
   return olderForPage(head, olderHistory.get(pageKey(session, account)));
 }
 
-export function olderForPage(head: HistoryPage, saved: (HistoryPage & { head: HistoryPage }) | undefined): HistoryPage | undefined {
+export function olderForPage(
+  head: HistoryPage,
+  saved: (HistoryPage & { head: HistoryPage }) | undefined,
+): HistoryPage | undefined {
   const first = head.events[0]?.id;
   if (!saved || !head.more || !first) return;
   if (first === saved.head.events[0]?.id) return saved;
@@ -37,16 +47,22 @@ export function olderForPage(head: HistoryPage, saved: (HistoryPage & { head: Hi
   if (inOlder >= 0) return { events: saved.events.slice(0, inOlder), more: saved.more };
   const inHead = saved.head.events.findIndex((e) => e.id === first);
   if (inHead > 0) return { events: saved.events.concat(saved.head.events.slice(0, inHead)), more: saved.more };
-  if (saved.head.events.at(-1)?.id === first - 1) return { events: saved.events.concat(saved.head.events), more: saved.more };
+  if (saved.head.events.at(-1)?.id === first - 1)
+    return { events: saved.events.concat(saved.head.events), more: saved.more };
 }
 
 export function rememberOlder(session: string, account: string, head: HistoryPage, page: HistoryPage) {
   const previous = olderForHead(session, account, head);
-  olderHistory.set(pageKey(session, account), { head, events: previous ? page.events.concat(previous.events) : page.events, more: page.more });
+  olderHistory.set(pageKey(session, account), {
+    head,
+    events: previous ? page.events.concat(previous.events) : page.events,
+    more: page.more,
+  });
 }
 
 export function rebaseOlder(session: string, account: string, head: HistoryPage): HistoryPage | undefined {
-  const key = pageKey(session, account), older = olderForHead(session, account, head);
+  const key = pageKey(session, account),
+    older = olderForHead(session, account, head);
   if (head.more && older) olderHistory.set(key, { ...older, head });
   else olderHistory.delete(key);
   return older;
@@ -61,11 +77,14 @@ function openDb(): Promise<IDBDatabase | null> {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "session" }).createIndex("at", "at");
+        if (!db.objectStoreNames.contains(STORE))
+          db.createObjectStore(STORE, { keyPath: "session" }).createIndex("at", "at");
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
-    } catch { resolve(null); }
+    } catch {
+      resolve(null);
+    }
   });
   return dbPromise;
 }
@@ -103,9 +122,13 @@ export async function readPage(session: string, account = ""): Promise<CachedPag
             } else resolve(null);
           };
           req.onerror = () => resolve(null);
-        } catch { resolve(null); }
+        } catch {
+          resolve(null);
+        }
       });
-    })().finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
+    })().finally(() => {
+      if (inflight.get(key) === p) inflight.delete(key);
+    });
     inflight.set(key, p);
   }
   return p;
@@ -125,7 +148,9 @@ export function saveSessionsCache<T extends { id: string; running?: boolean }>(a
     // 缓存里不存 running=true，避免启动时误显进行中动画
     const slim = sessions.slice(0, 300).map((s) => (s.running ? { ...s, running: false } : s));
     localStorage.setItem(SESSIONS_KEY, JSON.stringify({ active, at: Date.now(), sessions: slim }));
-  } catch { /* 存储满则忽略 */ }
+  } catch {
+    /* 存储满则忽略 */
+  }
 }
 
 export function readSessionsCache<T>(active?: string): T[] | null {
@@ -148,7 +173,10 @@ export function savePage(session: string, events: ChatEvent[], more: boolean, ac
   mem.set(key, page);
   if (mem.size > MAX_SESSIONS) mem.delete(mem.keys().next().value!);
   let size = 0;
-  for (const e of events) { size += (e.text?.length || 0) + 40; if (size > MAX_PAGE_CHARS) return; }
+  for (const e of events) {
+    size += (e.text?.length || 0) + 40;
+    if (size > MAX_PAGE_CHARS) return;
+  }
   void openDb().then((db) => {
     if (!db) return;
     try {
@@ -160,10 +188,16 @@ export function savePage(session: string, events: ChatEvent[], more: boolean, ac
       const cur = st.index("at").openKeyCursor();
       cur.onsuccess = () => {
         const c = cur.result;
-        if (c) { keys.push(String(c.primaryKey)); c.continue(); return; }
+        if (c) {
+          keys.push(String(c.primaryKey));
+          c.continue();
+          return;
+        }
         for (const k of keys.slice(0, Math.max(0, keys.length - MAX_SESSIONS))) st.delete(k);
       };
-    } catch { /* 写不了就不缓存 */ }
+    } catch {
+      /* 写不了就不缓存 */
+    }
   });
 }
 
@@ -172,7 +206,13 @@ export function dropPage(session: string, account = "") {
   olderHistory.delete(key);
   mem.delete(key);
   inflight.delete(key);
-  void openDb().then((db) => { try { db?.transaction(STORE, "readwrite").objectStore(STORE).delete(key); } catch { /* */ } });
+  void openDb().then((db) => {
+    try {
+      db?.transaction(STORE, "readwrite").objectStore(STORE).delete(key);
+    } catch {
+      /* */
+    }
+  });
 }
 
 /** 缓存的这一页和服务器回来的是不是同一份：条数、首尾 id 都一样就当一样，不再重画。 */
@@ -186,9 +226,17 @@ export function samePage(a: ChatEvent[], b: ChatEvent[]): boolean {
 export function bootMark(label: string) {
   try {
     let origin = performance.timeOrigin;
-    try { origin = (window.parent as Window).performance.timeOrigin; } catch { /* 不是同源父页面 */ }
+    try {
+      origin = (window.parent as Window).performance.timeOrigin;
+    } catch {
+      /* 不是同源父页面 */
+    }
     const ms = Math.round(performance.timeOrigin + performance.now() - origin);
-    const w = window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage(b: unknown): void } | undefined> } };
+    const w = window as unknown as {
+      webkit?: { messageHandlers?: Record<string, { postMessage(b: unknown): void } | undefined> };
+    };
     w.webkit?.messageHandlers?.c2uiLog?.postMessage(`[t] +${ms}ms ${label}`);
-  } catch { /* 不在 C2 里 */ }
+  } catch {
+    /* 不在 C2 里 */
+  }
 }

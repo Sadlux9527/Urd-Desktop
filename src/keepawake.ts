@@ -10,15 +10,19 @@ export const LEASE_TTL_MS = 90_000;
 export const RENEW_INTERVAL_MS = 25_000;
 
 function hasLocalRunningWork(c2: ReturnType<typeof useC2.getState>, sc: SelfCheckState) {
-  return (c2.status !== "stopped" && c2.sessions.some((c) => c.running && sessionOnComputer(c2, c)))
-    || c2.shell.some((c) => c.running && !c.cloud)
-    || Object.values(sc.running).some(Boolean);
+  return (
+    (c2.status !== "stopped" && c2.sessions.some((c) => c.running && sessionOnComputer(c2, c))) ||
+    c2.shell.some((c) => c.running && !c.cloud) ||
+    Object.values(sc.running).some(Boolean)
+  );
 }
 
 export function watchKeepAwake() {
   if (!isShell || isPopout) return () => {};
   let timer: number | undefined;
-  const renew = () => { void invoke("keepawake_lease", { ttlMs: LEASE_TTL_MS }).catch(() => {}); };
+  const renew = () => {
+    void invoke("keepawake_lease", { ttlMs: LEASE_TTL_MS }).catch(() => {});
+  };
   const release = () => {
     if (timer === undefined) return;
     window.clearInterval(timer);

@@ -28,7 +28,9 @@ const when = (ms: number) => {
 export function ProjectPage() {
   const page = P.useProject((s) => s.page);
   const rev = P.useProject((s) => s.rev);
-  const [proj, setProj] = useState<{ info: P.ProjectInfo | null; id: string; real: string; dataDir: string } | null>(null);
+  const [proj, setProj] = useState<{ info: P.ProjectInfo | null; id: string; real: string; dataDir: string } | null>(
+    null,
+  );
   const [ok, setOk] = useState<boolean | null>(null);
   const [err, setErr] = useState("");
 
@@ -36,26 +38,47 @@ export function ProjectPage() {
     if (!page) return;
     const onKey = (e: KeyboardEvent) => {
       // 草稿弹窗开着时先关它；上层对话框已经处理过这次 Esc（preventDefault）也不关
-      if (e.key !== "Escape" || e.defaultPrevented || P.useProject.getState().draft || document.querySelector(".dlg-host:not([data-leaving])")) return;
-      e.preventDefault(); P.useProject.getState().closePage();
+      if (
+        e.key !== "Escape" ||
+        e.defaultPrevented ||
+        P.useProject.getState().draft ||
+        document.querySelector(".dlg-host:not([data-leaving])")
+      )
+        return;
+      e.preventDefault();
+      P.useProject.getState().closePage();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [page]);
 
   useEffect(() => {
-    if (!page) { setProj(null); return; }
+    if (!page) {
+      setProj(null);
+      return;
+    }
     let live = true;
     (async () => {
       const yes = await P.available();
       if (!live) return;
       setOk(yes);
       if (!yes) return;
-      const [h, { id, real }, info] = await Promise.all([native.hello(), P.projectId(page.folder), P.getProject(page.folder)]);
+      const [h, { id, real }, info] = await Promise.all([
+        native.hello(),
+        P.projectId(page.folder),
+        P.getProject(page.folder),
+      ]);
       const dataDir = h?.dataDir?.replace(/[\\/]+$/, "") || "";
-      if (live) { setProj({ info, id, real, dataDir }); setErr(""); }
-    })().catch((e) => { if (live) setErr(errText(e)); });
-    return () => { live = false; };
+      if (live) {
+        setProj({ info, id, real, dataDir });
+        setErr("");
+      }
+    })().catch((e) => {
+      if (live) setErr(errText(e));
+    });
+    return () => {
+      live = false;
+    };
   }, [page?.folder, rev]);
 
   if (!page) return null;
@@ -63,13 +86,25 @@ export function ProjectPage() {
   const name = baseName(page.folder);
 
   return (
-    <div className="set-backdrop" onClick={(e) => { if (e.target === e.currentTarget) closePage(); }}>
+    <div
+      className="set-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closePage();
+      }}
+    >
       <div className="set-modal proj-modal" role="dialog" aria-modal="true" aria-label={`项目资料：${name}`}>
         <aside className="set-nav">
-          <div className="set-nav-title" title={proj?.real ?? page.folder}>{name}</div>
+          <div className="set-nav-title" title={proj?.real ?? page.folder}>
+            {name}
+          </div>
           {TABS.map((t) => (
-            <button key={t.id} type="button" className={"set-nav-item" + (page.tab === t.id ? " cur" : "")} aria-current={page.tab === t.id || undefined}
-              onClick={() => openPage(page.folder, t.id)}>
+            <button
+              key={t.id}
+              type="button"
+              className={"set-nav-item" + (page.tab === t.id ? " cur" : "")}
+              aria-current={page.tab === t.id || undefined}
+              onClick={() => openPage(page.folder, t.id)}
+            >
               {t.label}
             </button>
           ))}
@@ -77,19 +112,35 @@ export function ProjectPage() {
         <section className="set-main">
           <header className="set-top">
             <h2>{TABS.find((t) => t.id === page.tab)?.label}</h2>
-            <button type="button" className="ghost icon" onClick={closePage} aria-label="关闭项目资料"><CloseIcon /></button>
+            <button type="button" className="ghost icon" onClick={closePage} aria-label="关闭项目资料">
+              <CloseIcon />
+            </button>
           </header>
           <div className="set-scroll">
-            {ok === false ? <div className="set-pane"><p className="p-empty">这个窗口连不上本机，读不了项目资料。</p></div>
-              : err ? <div className="set-pane"><p className="p-err">{err}</p></div>
-              : !proj ? <div className="set-pane"><p className="p-empty">读取中…</p></div>
-              : <>
+            {ok === false ? (
+              <div className="set-pane">
+                <p className="p-empty">这个窗口连不上本机，读不了项目资料。</p>
+              </div>
+            ) : err ? (
+              <div className="set-pane">
+                <p className="p-err">{err}</p>
+              </div>
+            ) : !proj ? (
+              <div className="set-pane">
+                <p className="p-empty">读取中…</p>
+              </div>
+            ) : (
+              <>
                 {page.tab === "sources" && <SourcesTab folder={page.folder} pid={proj.id} />}
                 {page.tab === "notes" && <NotesTab folder={page.folder} pid={proj.id} />}
                 {page.tab === "memory" && <MemoryTab folder={page.folder} pid={proj.id} />}
                 {page.tab === "design" && <DesignTab folder={page.folder} pid={proj.id} />}
-                <p className="set-d proj-where">项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}按文件夹区分，换账号也共用</p>
-              </>}
+                <p className="set-d proj-where">
+                  项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}
+                  按文件夹区分，换账号也共用
+                </p>
+              </>
+            )}
           </div>
         </section>
       </div>
@@ -105,8 +156,19 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; 
   const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
-    load().then((d) => { if (live) { setData(d); setErr(""); } }).catch((e) => { if (live) setErr(errText(e)); });
-    return () => { live = false; };
+    load()
+      .then((d) => {
+        if (live) {
+          setData(d);
+          setErr("");
+        }
+      })
+      .catch((e) => {
+        if (live) setErr(errText(e));
+      });
+    return () => {
+      live = false;
+    };
   }, [rev, n, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, err, reload: () => setN((x) => x + 1) };
 }
@@ -126,13 +188,21 @@ function SourcesTab({ folder, pid }: { folder: string; pid: string }) {
     let paths: string[] = [];
     try {
       const r = await native.pickFiles({ multiple: true, title: "选择要放进项目的资料" });
-      if (r.status === "unavailable") { setNote("没打开选择框：原生通道不可用"); return; }
+      if (r.status === "unavailable") {
+        setNote("没打开选择框：原生通道不可用");
+        return;
+      }
       if (r.status === "picked") paths = r.paths;
-    } catch (e) { setNote("没打开选择框：" + errText(e)); return; }
+    } catch (e) {
+      setNote("没打开选择框：" + errText(e));
+      return;
+    }
     const bad: string[] = [];
     for (const [i, p] of paths.entries()) {
       setBusy(`正在读第 ${i + 1}/${paths.length} 份：${baseName(p)}`);
-      const e = await P.addSource(folder, p).catch((x) => ({ status: "failed", error: errText(x), name: p } as P.SourceEntry));
+      const e = await P.addSource(folder, p).catch(
+        (x) => ({ status: "failed", error: errText(x), name: p }) as P.SourceEntry,
+      );
       if (e.status === "failed") bad.push(`${e.name}：${e.error}`);
     }
     setBusy("");
@@ -142,18 +212,43 @@ function SourcesTab({ folder, pid }: { folder: string; pid: string }) {
     setBusy("正在核对原文件…");
     try {
       const r = await P.refreshSources(pid);
-      setNote(r.rebuilt || r.missing ? [r.rebuilt ? `重建了 ${r.rebuilt} 份` : "", r.missing ? `${r.missing} 份原文件不在了` : ""].filter(Boolean).join("，") : "都是最新的");
-    } catch (e) { setNote(errText(e)); } finally { setBusy(""); }
+      setNote(
+        r.rebuilt || r.missing
+          ? [r.rebuilt ? `重建了 ${r.rebuilt} 份` : "", r.missing ? `${r.missing} 份原文件不在了` : ""]
+              .filter(Boolean)
+              .join("，")
+          : "都是最新的",
+      );
+    } catch (e) {
+      setNote(errText(e));
+    } finally {
+      setBusy("");
+    }
   };
   const rebuild = async (s: P.SourceEntry) => {
     setBusy(`正在重建 ${s.name}…`);
-    try { await P.addSource(folder, s.path); } finally { setBusy(""); }
+    try {
+      await P.addSource(folder, s.path);
+    } finally {
+      setBusy("");
+    }
   };
   const remove = async (s: P.SourceEntry) => {
-    if (await ask({ title: `移除「${s.name}」？`, body: "只删 C2 里存的切块和索引，原文件不动。", ok: "移除", danger: true })) await P.removeSource(folder, s.id);
+    if (
+      await ask({
+        title: `移除「${s.name}」？`,
+        body: "只删 C2 里存的切块和索引，原文件不动。",
+        ok: "移除",
+        danger: true,
+      })
+    )
+      await P.removeSource(folder, s.id);
   };
   const trySearch = async () => {
-    if (!q.trim()) { setHits(null); return; }
+    if (!q.trim()) {
+      setHits(null);
+      return;
+    }
     const r = await P.searchBlocks(folder, q).catch(() => []);
     setHits(r.map((b) => ({ name: b.name, range: b.range, body: b.body })));
   };
@@ -161,30 +256,63 @@ function SourcesTab({ folder, pid }: { folder: string; pid: string }) {
   return (
     <div className="set-pane">
       <div className="set-head-row">
-        <div className="set-d">发消息时按你打的字检索最相关的几段（最多 {P.HITS_MAX} 段），作为卡片放在输入框上方，可以去掉。原文件改了会自动重建。支持 PDF、Word、PPT、表格、文本。</div>
+        <div className="set-d">
+          发消息时按你打的字检索最相关的几段（最多 {P.HITS_MAX}{" "}
+          段），作为卡片放在输入框上方，可以去掉。原文件改了会自动重建。支持 PDF、Word、PPT、表格、文本。
+        </div>
         <div className="set-actions">
-          <button type="button" className="p-btn" disabled={!!busy} onClick={check}><RefreshIcon size={12} /> 核对更新</button>
-          <button type="button" className="p-btn primary" disabled={!!busy} onClick={add}>添加文件…</button>
+          <button type="button" className="p-btn" disabled={!!busy} onClick={check}>
+            <RefreshIcon size={12} /> 核对更新
+          </button>
+          <button type="button" className="p-btn primary" disabled={!!busy} onClick={add}>
+            添加文件…
+          </button>
         </div>
       </div>
-      {busy && <div className="p-muted" role="status">{busy}</div>}
+      {busy && (
+        <div className="p-muted" role="status">
+          {busy}
+        </div>
+      )}
       {note && <div className="set-ok proj-note">{note}</div>}
       {err && <div className="p-err">{err}</div>}
       {list && !list.length && <div className="p-empty">还没有固定资料。</div>}
       <div className="proj-list">
         {list?.map((s) => (
-          <div key={s.id} className={"proj-row" + (s.status === "failed" || s.status === "missing" ? " is-bad" : s.status === "partial" ? " is-warn" : "")}>
+          <div
+            key={s.id}
+            className={
+              "proj-row" +
+              (s.status === "failed" || s.status === "missing" ? " is-bad" : s.status === "partial" ? " is-warn" : "")
+            }
+          >
             <div className="proj-row-main">
-              <div className="proj-row-title" title={s.path}>{s.name}</div>
+              <div className="proj-row-title" title={s.path}>
+                {s.name}
+              </div>
               <div className="proj-row-meta">
-                {s.status === "failed" || s.status === "missing" ? s.error
+                {s.status === "failed" || s.status === "missing"
+                  ? s.error
                   : [`${s.chunks} 块`, fmtChars(s.chars), `${when(s.indexed)} 建索引`, ...s.notes].join(" · ")}
               </div>
             </div>
             <div className="proj-row-acts">
-              {s.chunks > 0 && <button type="button" className="p-btn" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>看切块</button>}
-              <button type="button" className="p-btn" disabled={!!busy} onClick={() => rebuild(s)}>重建</button>
-              <button type="button" className="p-btn" onClick={() => remove(s)}>移除</button>
+              {s.chunks > 0 && (
+                <button
+                  type="button"
+                  className="p-btn"
+                  aria-expanded={open === s.id}
+                  onClick={() => setOpen(open === s.id ? null : s.id)}
+                >
+                  看切块
+                </button>
+              )}
+              <button type="button" className="p-btn" disabled={!!busy} onClick={() => rebuild(s)}>
+                重建
+              </button>
+              <button type="button" className="p-btn" onClick={() => remove(s)}>
+                移除
+              </button>
             </div>
             {open === s.id && <ChunkList pid={pid} sid={s.id} />}
           </div>
@@ -193,15 +321,33 @@ function SourcesTab({ folder, pid }: { folder: string; pid: string }) {
       {!!list?.length && (
         <>
           <h3 className="proj-h">试一下检索</h3>
-          <form className="proj-search" onSubmit={(e) => { e.preventDefault(); trySearch(); }}>
-            <input className="dlg-input" value={q} placeholder="输入一句话，看会带上哪几段" onChange={(e) => setQ(e.target.value)} />
-            <button type="submit" className="p-btn">检索</button>
+          <form
+            className="proj-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              trySearch();
+            }}
+          >
+            <input
+              className="dlg-input"
+              value={q}
+              placeholder="输入一句话，看会带上哪几段"
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <button type="submit" className="p-btn">
+              检索
+            </button>
           </form>
           {hits && !hits.length && <div className="p-muted">没有足够相关的段落，这句话发出去不会带资料。</div>}
           {hits?.map((h, i) => (
             <div key={i} className="proj-hit">
-              <div className="proj-row-title">{h.name} · {h.range}</div>
-              <pre className="att-preview">{h.body.slice(0, 600)}{h.body.length > 600 ? "…" : ""}</pre>
+              <div className="proj-row-title">
+                {h.name} · {h.range}
+              </div>
+              <pre className="att-preview">
+                {h.body.slice(0, 600)}
+                {h.body.length > 600 ? "…" : ""}
+              </pre>
             </div>
           ))}
         </>
@@ -218,7 +364,9 @@ function ChunkList({ pid, sid }: { pid: string; sid: string }) {
     <div className="proj-chunks">
       {data.slice(0, 50).map((c) => (
         <details key={c.n}>
-          <summary>{c.n}. {c.title} <span className="p-muted">· {fmtChars(c.text.length)}</span></summary>
+          <summary>
+            {c.n}. {c.title} <span className="p-muted">· {fmtChars(c.text.length)}</span>
+          </summary>
           <pre className="att-preview">{c.text}</pre>
         </details>
       ))}
@@ -236,17 +384,36 @@ function NotesTab({ folder, pid }: { folder: string; pid: string }) {
   const [msg, setMsg] = useState("");
   const text = draft ?? data ?? "";
   const save = async () => {
-    setSaving(true); setMsg("");
-    try { await P.writeNotes(folder, text); setDraft(null); setMsg("已保存，下一个新对话起生效"); }
-    catch (e) { setMsg("没存上：" + errText(e)); } finally { setSaving(false); }
+    setSaving(true);
+    setMsg("");
+    try {
+      await P.writeNotes(folder, text);
+      setDraft(null);
+      setMsg("已保存，下一个新对话起生效");
+    } catch (e) {
+      setMsg("没存上：" + errText(e));
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <div className="set-pane">
-      <p className="set-d">简短的项目约定：用什么技术、命名习惯、不要做什么。在这个文件夹开新对话时，自动放在第一条消息前（和决定、设计规范合计不超过 {P.CONTEXT_MAX} 字），输入框上方能看到，可以去掉。</p>
+      <p className="set-d">
+        简短的项目约定：用什么技术、命名习惯、不要做什么。在这个文件夹开新对话时，自动放在第一条消息前（和决定、设计规范合计不超过{" "}
+        {P.CONTEXT_MAX} 字），输入框上方能看到，可以去掉。
+      </p>
       {err && <div className="p-err">{err}</div>}
-      <textarea className="set-textarea" rows={14} value={text} placeholder="例如：前端用 React + TypeScript；文案用中文；不要引入新的 UI 库。" onChange={(e) => setDraft(e.target.value)} />
+      <textarea
+        className="set-textarea"
+        rows={14}
+        value={text}
+        placeholder="例如：前端用 React + TypeScript；文案用中文；不要引入新的 UI 库。"
+        onChange={(e) => setDraft(e.target.value)}
+      />
       <div className="set-actions">
-        <button type="button" className="primary" disabled={saving || draft === null} onClick={save}>{saving ? "保存中…" : "保存约定"}</button>
+        <button type="button" className="primary" disabled={saving || draft === null} onClick={save}>
+          {saving ? "保存中…" : "保存约定"}
+        </button>
         <span className="p-muted">{fmtChars(text.length)}</span>
         {msg && <span className="set-ok">{msg}</span>}
       </div>
@@ -263,39 +430,98 @@ function MemoryTab({ folder, pid }: { folder: string; pid: string }) {
   const [filter, setFilter] = useState<"active" | "all">("active");
   const shown = (data ?? []).filter((d) => filter === "all" || d.status === "active");
   const byId = useMemo(() => new Map((data ?? []).map((d) => [d.id, d])), [data]);
-  const edit = (d: P.Decision) => P.useProject.getState().setDraft({
-    folder, session: d.session, sessionTitle: d.sessionTitle ?? "", text: d.text,
-    samples: d.sample ? [d.sample] : [], edit: d,
-  });
+  const edit = (d: P.Decision) =>
+    P.useProject.getState().setDraft({
+      folder,
+      session: d.session,
+      sessionTitle: d.sessionTitle ?? "",
+      text: d.text,
+      samples: d.sample ? [d.sample] : [],
+      edit: d,
+    });
   const del = async (d: P.Decision) => {
-    if (await ask({ title: "删除这条决定？", body: "新对话不再带上它。记录还在，可以在「全部」里恢复。", ok: "删除", danger: true })) await P.setDecisionStatus(folder, d, "deleted");
+    if (
+      await ask({
+        title: "删除这条决定？",
+        body: "新对话不再带上它。记录还在，可以在「全部」里恢复。",
+        ok: "删除",
+        danger: true,
+      })
+    )
+      await P.setDecisionStatus(folder, d, "deleted");
   };
   return (
     <div className="set-pane">
       <div className="set-head-row">
-        <div className="set-d">消息上点「记到项目」记下的决定。有效的会在新对话第一条消息前带上（新的在前）。改一条会另存一条新的，旧的标成「已更正」。</div>
+        <div className="set-d">
+          消息上点「记到项目」记下的决定。有效的会在新对话第一条消息前带上（新的在前）。改一条会另存一条新的，旧的标成「已更正」。
+        </div>
         <div className="set-actions">
-          <Segments small value={filter} onChange={setFilter} label="筛选" options={[{ value: "active", label: "有效" }, { value: "all", label: "全部" }]} />
-          <button type="button" className="p-btn primary" onClick={() => P.useProject.getState().setDraft({ folder, session: null, sessionTitle: "", text: "", samples: [] })}>新增…</button>
+          <Segments
+            small
+            value={filter}
+            onChange={setFilter}
+            label="筛选"
+            options={[
+              { value: "active", label: "有效" },
+              { value: "all", label: "全部" },
+            ]}
+          />
+          <button
+            type="button"
+            className="p-btn primary"
+            onClick={() =>
+              P.useProject.getState().setDraft({ folder, session: null, sessionTitle: "", text: "", samples: [] })
+            }
+          >
+            新增…
+          </button>
         </div>
       </div>
       {err && <div className="p-err">{err}</div>}
-      {data && !shown.length && <div className="p-empty">{filter === "active" ? "还没有有效的决定。" : "还没有记过决定。"}</div>}
+      {data && !shown.length && (
+        <div className="p-empty">{filter === "active" ? "还没有有效的决定。" : "还没有记过决定。"}</div>
+      )}
       <div className="proj-list">
         {shown.map((d) => (
           <div key={d.id} className={"proj-row proj-dec" + (d.status !== "active" ? " is-off" : "")}>
             <div className="proj-row-main">
               <div className="proj-dec-text">{d.text}</div>
-              {d.sample && <details className="proj-sample"><summary>样本（{d.sample.lang || "代码"}，{fmtChars(d.sample.code.length)}）</summary><pre className="att-preview">{d.sample.code}</pre></details>}
+              {d.sample && (
+                <details className="proj-sample">
+                  <summary>
+                    样本（{d.sample.lang || "代码"}，{fmtChars(d.sample.code.length)}）
+                  </summary>
+                  <pre className="att-preview">{d.sample.code}</pre>
+                </details>
+              )}
               <div className="proj-row-meta">
-                {[when(d.created), d.sessionTitle ? `来自「${listTitle(d.sessionTitle)}」` : d.session ? "来自一个对话" : "手动添加", d.status !== "active" ? STATUS_LABEL[d.status] : "",
-                  d.replaces && byId.get(d.replaces) ? `更正了「${clip(byId.get(d.replaces)!.text, 20)}」` : ""].filter(Boolean).join(" · ")}
+                {[
+                  when(d.created),
+                  d.sessionTitle ? `来自「${listTitle(d.sessionTitle)}」` : d.session ? "来自一个对话" : "手动添加",
+                  d.status !== "active" ? STATUS_LABEL[d.status] : "",
+                  d.replaces && byId.get(d.replaces) ? `更正了「${clip(byId.get(d.replaces)!.text, 20)}」` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             </div>
             <div className="proj-row-acts">
-              {d.status === "active" && <button type="button" className="p-btn" onClick={() => edit(d)}>改…</button>}
-              {d.status === "active" && <button type="button" className="p-btn" onClick={() => del(d)}>删除</button>}
-              {d.status === "deleted" && <button type="button" className="p-btn" onClick={() => P.setDecisionStatus(folder, d, "active")}>恢复</button>}
+              {d.status === "active" && (
+                <button type="button" className="p-btn" onClick={() => edit(d)}>
+                  改…
+                </button>
+              )}
+              {d.status === "active" && (
+                <button type="button" className="p-btn" onClick={() => del(d)}>
+                  删除
+                </button>
+              )}
+              {d.status === "deleted" && (
+                <button type="button" className="p-btn" onClick={() => P.setDecisionStatus(folder, d, "active")}>
+                  恢复
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -332,7 +558,11 @@ function DesignTab({ folder, pid }: { folder: string; pid: string }) {
   const pickBtn = useRef<HTMLButtonElement>(null);
 
   // 换了查看的版本：编辑区回到那一版
-  useEffect(() => { setTokens(null); setUsage(null); setComps(null); }, [n]);
+  useEffect(() => {
+    setTokens(null);
+    setUsage(null);
+    setComps(null);
+  }, [n]);
   const tokText = tokens ?? (ver ? JSON.stringify(ver.tokens, null, 2) : "");
   const useText = usage ?? ver?.usage ?? "";
   const compList = comps ?? ver?.components ?? [];
@@ -340,18 +570,30 @@ function DesignTab({ folder, pid }: { folder: string; pid: string }) {
 
   const parsed = useMemo(() => {
     if (!tokText.trim()) return { tokens: {}, error: "" };
-    try { return { tokens: JSON.parse(tokText) as unknown, error: "" }; } catch (e) { return { tokens: null, error: errText(e) }; }
+    try {
+      return { tokens: JSON.parse(tokText) as unknown, error: "" };
+    } catch (e) {
+      return { tokens: null, error: errText(e) };
+    }
   }, [tokText]);
   const css = useMemo(() => (parsed.tokens ? P.tokensToCss(parsed.tokens) : null), [parsed.tokens]);
 
   const save = async () => {
     if (!parsed.tokens) return;
-    setSaving(true); setMsg("");
+    setSaving(true);
+    setMsg("");
     try {
       const v = await P.saveDesign(folder, { tokens: parsed.tokens, usage: useText, components: compList });
-      setViewN(null); setTokens(null); setUsage(null); setComps(null);
+      setViewN(null);
+      setTokens(null);
+      setUsage(null);
+      setComps(null);
       setMsg(`已存为 v${v.n}。之后生成的成品用这一版，之前的成品还是原来那版。`);
-    } catch (e) { setMsg("没存上：" + errText(e)); } finally { setSaving(false); }
+    } catch (e) {
+      setMsg("没存上：" + errText(e));
+    } finally {
+      setSaving(false);
+    }
   };
   const openPick = async () => {
     setPickOpen(!pickOpen);
@@ -361,71 +603,153 @@ function DesignTab({ folder, pid }: { folder: string; pid: string }) {
     setPickOpen(false);
     try {
       const source = await A.readSource(m, m.current);
-      setComps([...compList.filter((c) => c.artifact !== m.id), { artifact: m.id, title: m.title, kind: m.versions.find((v) => v.n === m.current)?.kind ?? m.kind, source }]);
-    } catch (e) { setMsg("读不到这个成品：" + errText(e)); }
+      setComps([
+        ...compList.filter((c) => c.artifact !== m.id),
+        { artifact: m.id, title: m.title, kind: m.versions.find((v) => v.n === m.current)?.kind ?? m.kind, source },
+      ]);
+    } catch (e) {
+      setMsg("读不到这个成品：" + errText(e));
+    }
   };
 
   return (
     <div className="set-pane">
       <div className="set-head-row">
         <div className="set-d">
-          {meta?.current ? `当前 v${meta.current}（${when(meta.versions.find((v) => v.n === meta.current)?.at ?? 0)}）。` : "还没有设计规范。"}
-          这里的 tokens 会变成 CSS 变量，注入这个文件夹里对话生成的成品页面；新对话第一条消息里也会告诉 Claude 用这些变量。每次保存是新的一版，成品记着自己用的是哪一版。
+          {meta?.current
+            ? `当前 v${meta.current}（${when(meta.versions.find((v) => v.n === meta.current)?.at ?? 0)}）。`
+            : "还没有设计规范。"}
+          这里的 tokens 会变成 CSS 变量，注入这个文件夹里对话生成的成品页面；新对话第一条消息里也会告诉 Claude
+          用这些变量。每次保存是新的一版，成品记着自己用的是哪一版。
         </div>
         {meta && meta.versions.length > 1 && (
           <div className="set-actions">
-            <label className="p-muted" htmlFor="proj-ver">查看</label>
+            <label className="p-muted" htmlFor="proj-ver">
+              查看
+            </label>
             <select id="proj-ver" className="set-sel" value={n} onChange={(e) => setViewN(Number(e.target.value))}>
-              {[...meta.versions].reverse().map((v) => <option key={v.n} value={v.n}>v{v.n}{v.n === meta.current ? "（当前）" : ""} · {when(v.at)}</option>)}
+              {[...meta.versions].reverse().map((v) => (
+                <option key={v.n} value={v.n}>
+                  v{v.n}
+                  {v.n === meta.current ? "（当前）" : ""} · {when(v.at)}
+                </option>
+              ))}
             </select>
           </div>
         )}
       </div>
       <h3 className="proj-h">Tokens（Design Tokens 格式 JSON）</h3>
-      <textarea className="set-textarea proj-code" rows={12} spellCheck={false} value={tokText}
-        placeholder='{ "color": { "$type": "color", "primary": { "$value": "#1a5cff" } } }' onChange={(e) => setTokens(e.target.value)} />
-      {!tokText.trim() && <button type="button" className="p-btn" onClick={() => setTokens(JSON.stringify(SAMPLE_TOKENS, null, 2))}>填入示例</button>}
+      <textarea
+        className="set-textarea proj-code"
+        rows={12}
+        spellCheck={false}
+        value={tokText}
+        placeholder='{ "color": { "$type": "color", "primary": { "$value": "#1a5cff" } } }'
+        onChange={(e) => setTokens(e.target.value)}
+      />
+      {!tokText.trim() && (
+        <button type="button" className="p-btn" onClick={() => setTokens(JSON.stringify(SAMPLE_TOKENS, null, 2))}>
+          填入示例
+        </button>
+      )}
       {parsed.error && <div className="p-err">JSON 写得不对：{parsed.error}</div>}
       {css && css.vars.length > 0 && (
-        <div className="proj-vars" aria-label="生成的 CSS 变量" style={Object.fromEntries(css.vars.map((v) => [v.name, v.value])) as CSSProperties}>
+        <div
+          className="proj-vars"
+          aria-label="生成的 CSS 变量"
+          style={Object.fromEntries(css.vars.map((v) => [v.name, v.value])) as CSSProperties}
+        >
           {css.vars.map((v) => (
             <div key={v.name} className="proj-var">
-              {v.type === "color" && <span className="proj-swatch" style={{ background: `var(${v.name})` }} aria-hidden="true" />}
-              <code>{v.name}</code><span className="p-muted">{v.value}</span>
+              {v.type === "color" && (
+                <span className="proj-swatch" style={{ background: `var(${v.name})` }} aria-hidden="true" />
+              )}
+              <code>{v.name}</code>
+              <span className="p-muted">{v.value}</span>
             </div>
           ))}
         </div>
       )}
-      {css && css.skipped.length > 0 && <div className="p-muted">这些 token 是组合值或格式不认识，没生成变量：{css.skipped.join("、")}</div>}
+      {css && css.skipped.length > 0 && (
+        <div className="p-muted">这些 token 是组合值或格式不认识，没生成变量：{css.skipped.join("、")}</div>
+      )}
       <h3 className="proj-h">使用说明</h3>
-      <textarea className="set-textarea" rows={4} value={useText} placeholder="例如：主按钮用 --color-primary 底、--color-on-primary 字，圆角 --radius-button；一页最多一个主按钮。" onChange={(e) => setUsage(e.target.value)} />
+      <textarea
+        className="set-textarea"
+        rows={4}
+        value={useText}
+        placeholder="例如：主按钮用 --color-primary 底、--color-on-primary 字，圆角 --radius-button；一页最多一个主按钮。"
+        onChange={(e) => setUsage(e.target.value)}
+      />
       <div className="set-head-row">
         <h3 className="proj-h">参考组件</h3>
-        <button ref={pickBtn} type="button" className="p-btn" aria-haspopup="menu" aria-expanded={pickOpen} onClick={openPick}>从成品添加…</button>
+        <button
+          ref={pickBtn}
+          type="button"
+          className="p-btn"
+          aria-haspopup="menu"
+          aria-expanded={pickOpen}
+          onClick={openPick}
+        >
+          从成品添加…
+        </button>
       </div>
       <Popover open={pickOpen} onClose={() => setPickOpen(false)} anchor={pickBtn} side="below-left" label="选一个成品">
         <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           {!arts.length && <div className="pop-note">还没有成品。回复里的代码块上点「预览成品」就会有。</div>}
-          {arts.map((m) => <PopItem key={m.id} onClick={() => addComp(m)} desc={`v${m.current} · ${when(m.updated)}`}>{m.title}</PopItem>)}
+          {arts.map((m) => (
+            <PopItem key={m.id} onClick={() => addComp(m)} desc={`v${m.current} · ${when(m.updated)}`}>
+              {m.title}
+            </PopItem>
+          ))}
         </div>
       </Popover>
-      {!compList.length && <div className="p-muted">没有参考组件。可以把一个做好的按钮、卡片存成成品再加进来，新对话会照着它做。</div>}
+      {!compList.length && (
+        <div className="p-muted">没有参考组件。可以把一个做好的按钮、卡片存成成品再加进来，新对话会照着它做。</div>
+      )}
       <div className="proj-list">
         {compList.map((c) => (
           <div key={c.artifact} className="proj-row">
             <div className="proj-row-main">
               <div className="proj-row-title">{c.title}</div>
-              <div className="proj-row-meta">{c.kind.toUpperCase()} · {fmtChars(c.source.length)} · 存的是加进来那一刻的源码</div>
+              <div className="proj-row-meta">
+                {c.kind.toUpperCase()} · {fmtChars(c.source.length)} · 存的是加进来那一刻的源码
+              </div>
             </div>
-            <div className="proj-row-acts"><button type="button" className="p-btn" onClick={() => setComps(compList.filter((x) => x.artifact !== c.artifact))}>去掉</button></div>
+            <div className="proj-row-acts">
+              <button
+                type="button"
+                className="p-btn"
+                onClick={() => setComps(compList.filter((x) => x.artifact !== c.artifact))}
+              >
+                去掉
+              </button>
+            </div>
           </div>
         ))}
       </div>
       <div className="set-actions">
-        <button type="button" className="primary" disabled={saving || !!parsed.error || (!dirty && !!meta?.current && n === meta.current)} onClick={save}>
+        <button
+          type="button"
+          className="primary"
+          disabled={saving || !!parsed.error || (!dirty && !!meta?.current && n === meta.current)}
+          onClick={save}
+        >
           {saving ? "保存中…" : `保存为 v${(meta ? Math.max(0, ...meta.versions.map((v) => v.n)) : 0) + 1}`}
         </button>
-        {dirty && <button type="button" className="ghost" onClick={() => { setTokens(null); setUsage(null); setComps(null); }}>放弃修改</button>}
+        {dirty && (
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setTokens(null);
+              setUsage(null);
+              setComps(null);
+            }}
+          >
+            放弃修改
+          </button>
+        )}
         {msg && <span className="set-ok">{msg}</span>}
       </div>
     </div>
@@ -445,7 +769,10 @@ export function codeBlocks(md: string): { lang: string; code: string }[] {
 
 /** 消息正文去掉代码块，取前面一段当草稿。 */
 export function draftFrom(md: string, max = 300): string {
-  const plain = md.replace(/(^|\n)(`{3,})[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const plain = md
+    .replace(/(^|\n)(`{3,})[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   return plain.length > max ? plain.slice(0, max).replace(/\s+\S*$/, "") + "…" : plain;
 }
 
@@ -461,8 +788,11 @@ export function startDecision(md: string, el: HTMLElement | null, pickedOverride
     picked = sel && !sel.isCollapsed && el && el.contains(sel.anchorNode) ? sel.toString().trim() : "";
   }
   P.useProject.getState().setDraft({
-    folder, session: st.current, sessionTitle: cur?.title ?? "",
-    text: picked || draftFrom(md), samples: codeBlocks(md),
+    folder,
+    session: st.current,
+    sessionTitle: cur?.title ?? "",
+    text: picked || draftFrom(md),
+    samples: codeBlocks(md),
   });
   return null;
 }
@@ -480,63 +810,121 @@ export function DecisionDialog() {
   useEffect(() => {
     if (!draft) return;
     back.current = document.activeElement as HTMLElement;
-    setText(draft.text); setErr(""); setSaving(false);
+    setText(draft.text);
+    setErr("");
+    setSaving(false);
     setPick(draft.edit?.sample ? 0 : -1);
     setPname(baseName(draft.folder));
-    requestAnimationFrame(() => { const t = form.current?.querySelector("textarea"); t?.focus(); t?.select(); });
+    requestAnimationFrame(() => {
+      const t = form.current?.querySelector("textarea");
+      t?.focus();
+      t?.select();
+    });
   }, [draft]);
 
   if (!draft) return null;
-  const close = () => { P.useProject.getState().setDraft(null); back.current?.focus?.(); };
+  const close = () => {
+    P.useProject.getState().setDraft(null);
+    back.current?.focus?.();
+  };
   const sample = pick >= 0 ? draft.samples[pick] : undefined;
   const submit = async () => {
     if (!text.trim() || saving) return;
-    setSaving(true); setErr("");
+    setSaving(true);
+    setErr("");
     try {
       if (draft.edit) await P.correctDecision(draft.folder, draft.edit, text, sample);
-      else await P.addDecision(draft.folder, { text, sample, session: draft.session, sessionTitle: draft.sessionTitle || undefined });
+      else
+        await P.addDecision(draft.folder, {
+          text,
+          sample,
+          session: draft.session,
+          sessionTitle: draft.sessionTitle || undefined,
+        });
       close();
-    } catch (e) { setErr(errText(e)); setSaving(false); }
+    } catch (e) {
+      setErr(errText(e));
+      setSaving(false);
+    }
   };
   const title: ReactNode = draft.edit ? "改这条决定" : `记到项目「${pname}」`;
 
   return (
     <div className="dlg-host">
       <div className="dlg-scrim" onPointerDown={close} />
-      <form ref={form} className="dlg proj-dlg" role="dialog" aria-modal="true" aria-label={draft.edit ? "改这条决定" : "记到项目"}
-        onSubmit={(e) => { e.preventDefault(); submit(); }}
+      <form
+        ref={form}
+        className="dlg proj-dlg"
+        role="dialog"
+        aria-modal="true"
+        aria-label={draft.edit ? "改这条决定" : "记到项目"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
           if (e.key === "Tab") {
             const f = [...e.currentTarget.querySelectorAll<HTMLElement>("textarea, select, button:not(:disabled)")];
             const i = f.indexOf(document.activeElement as HTMLElement);
-            if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0]?.focus(); }
+            if (e.shiftKey ? i <= 0 : i === f.length - 1) {
+              e.preventDefault();
+              f[e.shiftKey ? f.length - 1 : 0]?.focus();
+            }
           }
-        }}>
+        }}
+      >
         <h2>{title}</h2>
         <div className="dlg-body">
-          {draft.edit ? "保存后旧的这条标成「已更正」，新对话用改过的。" : "写成一句以后都适用的话，例如「主按钮用品牌蓝 #1a5cff，圆角 8px」。在这个文件夹开新对话时会自动带上。"}
+          {draft.edit
+            ? "保存后旧的这条标成「已更正」，新对话用改过的。"
+            : "写成一句以后都适用的话，例如「主按钮用品牌蓝 #1a5cff，圆角 8px」。在这个文件夹开新对话时会自动带上。"}
         </div>
-        <textarea className="dlg-input proj-dlg-text" rows={4} value={text} disabled={saving}
+        <textarea
+          className="dlg-input proj-dlg-text"
+          rows={4}
+          value={text}
+          disabled={saving}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
-          }} />
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
         {draft.samples.length > 0 && (
           <label className="proj-dlg-row">
             <span>附上样本</span>
             <select className="set-sel" value={pick} onChange={(e) => setPick(Number(e.target.value))}>
               <option value={-1}>不附</option>
-              {draft.samples.map((s, i) => <option key={i} value={i}>{draft.edit ? "原来的样本" : `代码块 ${i + 1}`}（{s.lang || "代码"}，{fmtChars(s.code.length)}）</option>)}
+              {draft.samples.map((s, i) => (
+                <option key={i} value={i}>
+                  {draft.edit ? "原来的样本" : `代码块 ${i + 1}`}（{s.lang || "代码"}，{fmtChars(s.code.length)}）
+                </option>
+              ))}
             </select>
           </label>
         )}
-        {sample && <pre className="att-preview proj-dlg-pre">{sample.code.slice(0, 2000)}{sample.code.length > 2000 ? "\n…" : ""}</pre>}
+        {sample && (
+          <pre className="att-preview proj-dlg-pre">
+            {sample.code.slice(0, 2000)}
+            {sample.code.length > 2000 ? "\n…" : ""}
+          </pre>
+        )}
         {err && <div className="p-err">{err}</div>}
         <div className="dlg-actions">
-          <button type="button" className="ghost" onClick={close}>取消</button>
-          <button type="submit" className="primary" disabled={saving || !text.trim()}>{saving ? "保存中…" : draft.edit ? "保存" : "记下"}</button>
+          <button type="button" className="ghost" onClick={close}>
+            取消
+          </button>
+          <button type="submit" className="primary" disabled={saving || !text.trim()}>
+            {saving ? "保存中…" : draft.edit ? "保存" : "记下"}
+          </button>
         </div>
       </form>
     </div>

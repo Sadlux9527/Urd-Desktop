@@ -3,10 +3,11 @@ bug：ChatGPT、Gemini 做完一轮不再刷新额度
 变红：ChatGPT 的对话做完一轮：再问一次它的额度
 
 diff --git a/src/store.ts b/src/store.ts
+index ea153f3..7fa3e84 100644
 --- a/src/store.ts
 +++ b/src/store.ts
-@@ -625,3 +625,3 @@
+@@ -1023,3 +1023,3 @@ export const useC2 = create<C2State>((set, get, api) => {
      // ChatGPT、Gemini 做完一轮：问一下它的额度用到哪了（服务器去问助手，照官方 setWorking）
 -    if (v.session === s.current && isOtherAgent(target)) fetchAgents();
 +    if (v.session === s.current && isOtherAgent(target) && false) fetchAgents();
-     if (v.session === s.splitSession) { flushSplitStream(); splitTl?.expireCards(); syncSplit(); }
+     if (v.session === s.splitSession) {

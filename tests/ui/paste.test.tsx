@@ -9,7 +9,11 @@ import { useC2 } from "../../src/store";
 import * as native from "../../src/native";
 
 const box = page.getByRole("combobox");
-const notes = () => useC2.getState().items.flatMap((x) => (x.k === "note" ? [x.text] : [])).join("\n");
+const notes = () =>
+  useC2
+    .getState()
+    .items.flatMap((x) => (x.k === "note" ? [x.text] : []))
+    .join("\n");
 const thumbs = () => [...document.querySelectorAll<HTMLImageElement>(".composer .thumb img")];
 const disk: Record<string, Uint8Array> = {}; // 这台电脑上的文件；以 / 结尾的是文件夹
 let copied: string[] = []; // 访达里复制了哪些
@@ -22,39 +26,74 @@ const paste = (at: Element, ...files: File[]) => {
   at.dispatchEvent(e);
   return e;
 };
-const finder = (...paths: string[]) => { copied = paths; return paths.map((p) => new File([disk[p] as BlobPart ?? ""], p.replace(/\/$/, "").split("/").pop()!)); };
+const finder = (...paths: string[]) => {
+  copied = paths;
+  return paths.map((p) => new File([(disk[p] as BlobPart) ?? ""], p.replace(/\/$/, "").split("/").pop()!));
+};
 
 let big: Blob; // 一张超过 5 MB 的截图
 beforeAll(async () => {
   // 普通 canvas：Windows 上的 Playwright WebKit 没有 OffscreenCanvas
   // 保留超过 5 MB 和长边超过 2000 两个条件，不让拖入用例为多余的像素做跨桥编码。
-  const c = Object.assign(document.createElement("canvas"), { width: 2600, height: 720 }), g = c.getContext("2d")!, d = g.createImageData(c.width, c.height);
-  for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i)));
+  const c = Object.assign(document.createElement("canvas"), { width: 2600, height: 720 }),
+    g = c.getContext("2d")!,
+    d = g.createImageData(c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 65536)
+    crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i)));
   for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255;
   g.putImageData(d, 0, 0);
-  big = await new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("toBlob 没出图"))), "image/png"));
+  big = await new Promise<Blob>((ok, bad) =>
+    c.toBlob((b) => (b ? ok(b) : bad(new Error("toBlob 没出图"))), "image/png"),
+  );
   expect(big.size).toBeGreaterThan(5 * 1024 * 1024);
 });
 
 beforeEach(async () => {
   for (const k of Object.keys(disk)) delete disk[k];
-  Object.assign(disk, { "/u/说明.txt": bytes("你好"), "/u/表.csv": bytes("a,b\n1,2"), "/u/a.zip": bytes("zip"), "/u/资料夹/": bytes("") });
+  Object.assign(disk, {
+    "/u/说明.txt": bytes("你好"),
+    "/u/表.csv": bytes("a,b\n1,2"),
+    "/u/a.zip": bytes("zip"),
+    "/u/资料夹/": bytes(""),
+  });
   copied = [];
   fake.on.native = ({ op, args, ...more }: any) => {
     const a = args ?? more;
-    if (op === "hello") return { bundleId: "test", platform: "mac", dataDir: "/data", ops: ["clip.files"], limits: { readMax: 8 << 20 } };
-    if (op === "clip.files") return { files: copied.map((p) => ({ path: p.replace(/\/$/, ""), dir: p.endsWith("/"), size: disk[p].length })) };
-    const dir = a.path + "/" in disk, b = disk[a.path];
-    if (op === "fs.stat") return { path: a.path, exists: dir || !!b, type: dir ? "dir" : "file", size: b?.length ?? 0, mtimeMs: 1 };
-    if (op === "fs.read" && b) { const part = b.subarray(a.offset ?? 0, (a.offset ?? 0) + (a.length > 0 ? a.length : b.length)); return { b64: native.bytesToB64(part), offset: a.offset ?? 0, length: part.length, size: b.length, eof: (a.offset ?? 0) + part.length >= b.length, mtimeMs: 1 }; }
+    if (op === "hello")
+      return { bundleId: "test", platform: "mac", dataDir: "/data", ops: ["clip.files"], limits: { readMax: 8 << 20 } };
+    if (op === "clip.files")
+      return { files: copied.map((p) => ({ path: p.replace(/\/$/, ""), dir: p.endsWith("/"), size: disk[p].length })) };
+    const dir = a.path + "/" in disk,
+      b = disk[a.path];
+    if (op === "fs.stat")
+      return { path: a.path, exists: dir || !!b, type: dir ? "dir" : "file", size: b?.length ?? 0, mtimeMs: 1 };
+    if (op === "fs.read" && b) {
+      const part = b.subarray(a.offset ?? 0, (a.offset ?? 0) + (a.length > 0 ? a.length : b.length));
+      return {
+        b64: native.bytesToB64(part),
+        offset: a.offset ?? 0,
+        length: part.length,
+        size: b.length,
+        eof: (a.offset ?? 0) + part.length >= b.length,
+        mtimeMs: 1,
+      };
+    }
     throw "没有这个操作";
   };
-  fake.on.read_attachment = () => { throw "larger than 5 MB"; };
+  fake.on.read_attachment = () => {
+    throw "larger than 5 MB";
+  };
   await push("c2ly-usage", { me: "m1", cloud: true });
   await list(conv("a", "a", { folder: "/w/app", on_computer: true }), conv("b", "云端"));
   useC2.getState().open("a");
   await history("a", []);
-  await show(<><p>旁边的字</p><input aria-label="别的输入框" /><Composer /></>);
+  await show(
+    <>
+      <p>旁边的字</p>
+      <input aria-label="别的输入框" />
+      <Composer />
+    </>,
+  );
 });
 afterEach(() => {
   resetUploads();
@@ -63,18 +102,25 @@ afterEach(() => {
 });
 
 /** 所有草稿里的文字和附件名：异步处理落地了没有 */
-const drafted = () => Object.values(useDrafts.getState().buckets).flatMap((b) => [b.text, ...b.atts.map((a) => a.name)]).join("\n");
+const drafted = () =>
+  Object.values(useDrafts.getState().buckets)
+    .flatMap((b) => [b.text, ...b.atts.map((a) => a.name)])
+    .join("\n");
 /** 切过去，等输入框换成那个对话的运行位置（a 在本机，b 在云端） */
 const switchTo = async (id: "a" | "b") => {
   useC2.getState().open(id);
   await history(id, []);
-  await expect.poll(() => document.querySelector<HTMLElement>(".placechip")?.dataset.place).toBe(id === "a" ? "computer" : "cloud");
+  await expect
+    .poll(() => document.querySelector<HTMLElement>(".placechip")?.dataset.place)
+    .toBe(id === "a" ? "computer" : "cloud");
 };
 
 function holdNative(op: string) {
   const original = fake.on.native;
   let release!: (result: unknown) => void;
-  const pending = new Promise((ok) => { release = ok; });
+  const pending = new Promise((ok) => {
+    release = ok;
+  });
   const calls: string[] = [];
   fake.on.native = (args) => {
     calls.push(args.op);
@@ -131,7 +177,8 @@ const sentImage = async () => {
   await userEvent.click(box);
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1), { timeout: 8000 });
-  const [img] = got("chat_send")[0].images, raw = native.b64ToBytes(img.data);
+  const [img] = got("chat_send")[0].images,
+    raw = native.b64ToBytes(img.data);
   const bmp = await createImageBitmap(new Blob([raw as BlobPart], { type: img.media_type }));
   const side = Math.max(bmp.width, bmp.height);
   bmp.close();
@@ -167,7 +214,10 @@ test("访达里复制几个文件再粘贴：和拖进来一样，按原路径�
   await expect.element(box).toHaveValue("@/u/a.zip @/u/资料夹/ ");
   await expect.element(page.getByText("说明.txt")).toBeVisible();
   await expect.element(page.getByText("表.csv")).toBeVisible();
-  expect(Object.values(useDrafts.getState().buckets).flatMap((b) => b.atts.map((a) => a.path))).toEqual(["/u/说明.txt", "/u/表.csv"]);
+  expect(Object.values(useDrafts.getState().buckets).flatMap((b) => b.atts.map((a) => a.path))).toEqual([
+    "/u/说明.txt",
+    "/u/表.csv",
+  ]);
 });
 
 test("剪贴板里的路径和粘贴的不是同一份：不乱认", async () => {

@@ -7,7 +7,11 @@ import { get, readSource } from "../artifacts/store";
 import * as native from "../native";
 import { designFor } from "../project/store";
 
-interface Page { title: string; html: string; token: string }
+interface Page {
+  title: string;
+  html: string;
+  token: string;
+}
 
 export function StandaloneArtifact({ id }: { id: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -15,7 +19,9 @@ export function StandaloneArtifact({ id }: { id: string }) {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    let request = 0, current = "", token = "";
+    let request = 0,
+      current = "",
+      token = "";
     const detach = attachHost({ frame: () => frame.current, token: () => token, artId: () => id });
     const refresh = async () => {
       const seq = ++request;
@@ -35,7 +41,11 @@ export function StandaloneArtifact({ id }: { id: string }) {
         const source = await readSource(meta, meta.current);
         const next = newToken();
         const html = await buildPage(version.kind, source, {
-          id, title: meta.title, version: meta.current, token: next, design: await designFor(version.design),
+          id,
+          title: meta.title,
+          version: meta.current,
+          token: next,
+          design: await designFor(version.design),
         });
         if (seq !== request) return;
         current = revision;
@@ -53,7 +63,9 @@ export function StandaloneArtifact({ id }: { id: string }) {
     window.addEventListener("focus", refresh);
     // 键盘焦点留在 iframe 内时，宿主页面不一定收到 DOM focus。
     const listener = isTauri()
-      ? getCurrentWebviewWindow().listen("tauri://focus", refresh).catch(() => {})
+      ? getCurrentWebviewWindow()
+          .listen("tauri://focus", refresh)
+          .catch(() => {})
       : undefined;
     return () => {
       request++;
@@ -63,12 +75,27 @@ export function StandaloneArtifact({ id }: { id: string }) {
     };
   }, [id]);
 
-  if (!page) return <div className="p-empty">
-    <p>{message || "载入中…"}</p>
-    {message && <div className="p-empty-acts">
-      <button type="button" className="btn" onClick={() => void native.call("win.close").catch(() => {})}>关闭</button>
-    </div>}
-  </div>;
-  return <iframe key={page.token} ref={frame} sandbox="allow-scripts" srcDoc={page.html}
-    title={`成品：${page.title}`} style={{ display: "block", width: "100%", height: "100%", border: 0, background: "white" }} />;
+  if (!page)
+    return (
+      <div className="p-empty">
+        <p>{message || "载入中…"}</p>
+        {message && (
+          <div className="p-empty-acts">
+            <button type="button" className="btn" onClick={() => void native.call("win.close").catch(() => {})}>
+              关闭
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <iframe
+      key={page.token}
+      ref={frame}
+      sandbox="allow-scripts"
+      srcDoc={page.html}
+      title={`成品：${page.title}`}
+      style={{ display: "block", width: "100%", height: "100%", border: 0, background: "white" }}
+    />
+  );
 }

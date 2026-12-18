@@ -78,7 +78,11 @@ export default async function c2WrappedViteConfig(configEnv) {
     }
   }
 
-  const userPlugins = Array.isArray(userConfig.plugins) ? userConfig.plugins : userConfig.plugins ? [userConfig.plugins] : [];
+  const userPlugins = Array.isArray(userConfig.plugins)
+    ? userConfig.plugins
+    : userConfig.plugins
+      ? [userConfig.plugins]
+      : [];
   const extra = [];
 
   if (!hasCodeInspector(userPlugins)) {

@@ -24,9 +24,14 @@ test("导出：@ 点名的助手的回答写在它的名字下面，正在回答
   expect(out).not.toContain("running");
 });
 
-test.each([["Markdown", exportToMarkdown], ["网页", exportToHtml]])("导出成%s：问了什么、怎么答的、批没批都在", (_, to) => {
+test.each([
+  ["Markdown", exportToMarkdown],
+  ["网页", exportToHtml],
+])("导出成%s：问了什么、怎么答的、批没批都在", (_, to) => {
   const out = to("对话", {}, events);
-  const at = ["用哪个", "已回答：乙方案", "先拆再装", "已发回修改：先量尺寸", "删掉 dist", "已允许"].map((s) => out.indexOf(s));
+  const at = ["用哪个", "已回答：乙方案", "先拆再装", "已发回修改：先量尺寸", "删掉 dist", "已允许"].map((s) =>
+    out.indexOf(s),
+  );
   expect(at).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 });

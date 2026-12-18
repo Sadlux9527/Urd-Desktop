@@ -3,9 +3,10 @@ bug：服务器确认后还没收到历史，重连又发送了一次
 变红：重连时确认已到但历史未到：只重发未确认的消息
 
 diff --git a/src/cloud/send.ts b/src/cloud/send.ts
+index 896a501..8d27984 100644
 --- a/src/cloud/send.ts
 +++ b/src/cloud/send.ts
-@@ -227,3 +227,3 @@
+@@ -335,3 +335,3 @@ function resend(u: Waiting) {
  export function resendUnacked(account: string, refreshing: ReadonlySet<string> = new Set()) {
 -  const pending = all().filter((u) => u.account === account && !u.accepted && !u.rewind && !u.sending && !expired(u));
 +  const pending = all().filter((u) => u.account === account && !u.rewind && !u.sending && !expired(u));

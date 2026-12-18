@@ -8,7 +8,8 @@ import { useUiPrefs } from "../../src/ui-prefs";
 const st = () => useC2.getState();
 const strip = page.getByRole("tablist", { name: "面板标签" });
 const tab = (name: string) => strip.getByRole("tab", { name: new RegExp(`^${name}`) });
-const tabs = () => [...document.querySelectorAll('[aria-label="面板标签"] [role=tab]')].map((x) => x.firstChild!.textContent);
+const tabs = () =>
+  [...document.querySelectorAll('[aria-label="面板标签"] [role=tab]')].map((x) => x.firstChild!.textContent);
 const plus = page.getByRole("button", { name: /^打开其他标签/ });
 const onDisk = () => JSON.parse(localStorage.getItem("c2-refresh") || "{}").panelTabs;
 const add = async (name: string) => {
@@ -17,7 +18,16 @@ const add = async (name: string) => {
 };
 
 beforeEach(async () => {
-  fake.on.list_dir = ({ rel }) => (({ "": [["src", true], ["README.md", false]], src: [["App.tsx", false]] }) as Record<string, unknown>)[rel] ?? [];
+  fake.on.list_dir = ({ rel }) =>
+    (
+      ({
+        "": [
+          ["src", true],
+          ["README.md", false],
+        ],
+        src: [["App.tsx", false]],
+      }) as Record<string, unknown>
+    )[rel] ?? [];
   useC2.setState({ panelTabs: ["changes", "files"], panelTab: "changes", unseen: { changes: 0, output: 0 } });
   await list(conv("a", "甲", { folder: "/work", on_computer: true }));
   st().open("a");
@@ -127,8 +137,13 @@ afterEach(() => {
 test("改动页自动换行开关：默认不换行，打开后长行折行并记住偏好", async () => {
   const longLine = "const veryLongIdentifierName = " + "abcdefghij".repeat(25) + ";";
   await push("c2ly-activity", {
-    tool: "fs_edit", path: "src/demo.ts", ok: true, at: Date.now(), root: "/work",
-    old: "const x = 1;", new: longLine,
+    tool: "fs_edit",
+    path: "src/demo.ts",
+    ok: true,
+    at: Date.now(),
+    root: "/work",
+    old: "const x = 1;",
+    new: longLine,
   });
   await expect.element(page.getByText("src/demo.ts")).toBeVisible();
 
@@ -156,7 +171,8 @@ test("详情里的分支：再打开时是现在的分支", async () => {
   let branch = "main";
   fake.on.native = ({ op }: any) => {
     if (op === "hello") return { ops: [], dataDir: "/data" };
-    if (op === "proc.run") return { code: 0, signal: 0, stdout: branch + "\n", stderr: "", truncated: false, timedOut: false, ms: 1 };
+    if (op === "proc.run")
+      return { code: 0, signal: 0, stdout: branch + "\n", stderr: "", truncated: false, timedOut: false, ms: 1 };
     throw op;
   };
   st().setPanelTab("details");

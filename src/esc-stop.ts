@@ -7,10 +7,21 @@ export const DOUBLE_ESC_MS = 1500;
 export function useEscStop(active: boolean, scope: string | null, onStop: () => void) {
   const [armed, setArmed] = useState(false);
   const timer = useRef(0);
-  const disarm = () => { clearTimeout(timer.current); timer.current = 0; setArmed(false); };
-  useEffect(() => { disarm(); return () => clearTimeout(timer.current); }, [active, scope]);
+  const disarm = () => {
+    clearTimeout(timer.current);
+    timer.current = 0;
+    setArmed(false);
+  };
+  useEffect(() => {
+    disarm();
+    return () => clearTimeout(timer.current);
+  }, [active, scope]);
   const press = () => {
-    if (timer.current) { disarm(); onStop(); return; }
+    if (timer.current) {
+      disarm();
+      onStop();
+      return;
+    }
     timer.current = window.setTimeout(disarm, DOUBLE_ESC_MS);
     setArmed(true);
   };

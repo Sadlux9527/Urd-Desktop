@@ -5,15 +5,27 @@ import { parsePortScan, portScan } from "./port-scan";
 import { translateServerText } from "./server-text";
 import { cloudProbe } from "./shell";
 
-export interface ForwardedPort { local: number; remote: number; connections: number; error: string }
+export interface ForwardedPort {
+  local: number;
+  remote: number;
+  connections: number;
+  error: string;
+}
 
-interface RememberedPort { account: string; remote: number; local: number }
+interface RememberedPort {
+  account: string;
+  remote: number;
+  local: number;
+}
 
 const STORAGE_KEY = "c2-cloud-ports";
 
 function remembered(): RememberedPort[] {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
-  catch { return []; }
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  } catch {
+    return [];
+  }
 }
 
 function saveRemembered(ports: RememberedPort[]) {
@@ -21,7 +33,10 @@ function saveRemembered(ports: RememberedPort[]) {
 }
 
 function rememberPort(account: string, remote: number, local: number) {
-  saveRemembered([...remembered().filter((p) => p.account !== account || p.remote !== remote), { account, remote, local }]);
+  saveRemembered([
+    ...remembered().filter((p) => p.account !== account || p.remote !== remote),
+    { account, remote, local },
+  ]);
 }
 
 export function forgetPort(account: string, remote: number) {
@@ -29,7 +44,8 @@ export function forgetPort(account: string, remote: number) {
 }
 
 export const cloudPreviewFolder = (account: string) => `cloud:${account}`;
-export const portErrorText = (error: unknown) => translateServerText(error instanceof Error ? error.message : String(error));
+export const portErrorText = (error: unknown) =>
+  translateServerText(error instanceof Error ? error.message : String(error));
 export const portAddress = (local: number) => `http://127.0.0.1:${local}/`;
 
 export function portFromUrl(href: string): number | undefined {
@@ -52,7 +68,10 @@ export async function findCloudPorts(known: number[]): Promise<number[] | null> 
 }
 
 export async function forwardPreview(port: number, target?: string) {
-  const { prefs: { active: account }, status } = useC2.getState();
+  const {
+    prefs: { active: account },
+    status,
+  } = useC2.getState();
   if (status !== "online") throw new Error("尚未连接服务器，连接后可转发云端端口。");
   const local = await transport.invoke<number>("port_forward", { port });
   const state = useC2.getState();
@@ -72,7 +91,9 @@ export function watchCloudPortRestore() {
   let revision = 0;
   const restore = async (account: string, current: () => boolean) => {
     // 自动重连不经过 halt()，监听还在：那些不重开，预览也不重新加载
-    const listening = new Map((await transport.invoke<ForwardedPort[]>("port_list").catch(() => null) ?? []).map((r) => [r.remote, r.local]));
+    const listening = new Map(
+      ((await transport.invoke<ForwardedPort[]>("port_list").catch(() => null)) ?? []).map((r) => [r.remote, r.local]),
+    );
     for (const saved of remembered().filter((p) => p.account === account)) {
       const { remote, local: previous } = saved;
       const stillWanted = () => current() && remembered().some((p) => p.account === account && p.remote === remote);
@@ -104,12 +125,18 @@ export function watchCloudPortRestore() {
     }
   };
   const update = (state: ReturnType<typeof useC2.getState>, last?: ReturnType<typeof useC2.getState>) => {
-    const { status, prefs: { active } } = state;
+    const {
+      status,
+      prefs: { active },
+    } = state;
     if (status === last?.status && active === last.prefs.active) return;
     const run = ++revision;
     if (active && status === "online") void restore(active, () => revision === run);
   };
   const unsubscribe = useC2.subscribe(update);
   update(useC2.getState());
-  return () => { revision++; unsubscribe(); };
+  return () => {
+    revision++;
+    unsubscribe();
+  };
 }

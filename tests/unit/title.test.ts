@@ -8,7 +8,10 @@ test.each([
   ['<c2-attachment name="很长很长的文件名被截', "很长很长的文件名被截"],
   ['<c2-attachment name="a &amp; b &quot;x&quot;.pdf" type="pdf">第一页</c2-attachment>', 'a & b "x".pdf'],
   ['<c2-attachment name="a>b.md" type="text">正文\n</c2-attachment>\n\n帮我改一下', "帮我改一下"],
-  ['<c2-attachment name="a.md">1</c2-attachment>\n<c2-attachment name="b.md">2</c2-attachment>\n对比这两份', "对比这两份"],
+  [
+    '<c2-attachment name="a.md">1</c2-attachment>\n<c2-attachment name="b.md">2</c2-attachment>\n对比这两份',
+    "对比这两份",
+  ],
   ['<c2-attachment name="a.md">1</c2-attachment>\n<c2-attachment name="b.m', "a.md"],
   ['<c2-attachment name="a.md">1</c2-attachment>\n/Users/me/work/b.md 也看看', "b.md 也看看"],
   ["<c2-attachment ", "<c2-attachment"],
@@ -57,9 +60,17 @@ test.each([
 const user = (text: string) => ({ k: "user", id: 1, text, at: 0 }) as const;
 const ai = (text: string) => ({ k: "ai", id: 2, text, streaming: false, at: 0 }) as const;
 test.each([
-  ["只发图：用第一段回复的头一句", [user(""), ai("我正在核查全球站**后台**有没有这篇文章。现在先登录。")], "我正在核查全球站后台有没有这篇文章"],
+  [
+    "只发图：用第一段回复的头一句",
+    [user(""), ai("我正在核查全球站**后台**有没有这篇文章。现在先登录。")],
+    "我正在核查全球站后台有没有这篇文章",
+  ],
   ["图后面补了一句话：用那句话", [user(""), user("看看这个报错"), ai("好的。")], "看看这个报错"],
-  ["网址和文件名里的点不断句", [user(""), ai("absen.com 的 [首页](https://absen.com) 打不开")], "absen.com 的 首页 打不开"],
+  [
+    "网址和文件名里的点不断句",
+    [user(""), ai("absen.com 的 [首页](https://absen.com) 打不开")],
+    "absen.com 的 首页 打不开",
+  ],
   ["太长就截断", [user(""), ai("长".repeat(80))], "长".repeat(40) + "…"],
   ["还没有回复", [user("")], ""],
 ])("%s", (_name, items, title) => {

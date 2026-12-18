@@ -32,10 +32,12 @@ test("遮挡时回答、轮次导航和侧栏直接显示，回到窗口后恢�
         <div class="turn-rail"><span class="turn-rail-mark" data-current></span></div>
       </div>
       <div class="conv"><i class="run"></i></div>`;
-    const row = host.querySelector(".m")!, status = host.querySelector(".run")!, conv = status.parentElement!;
+    const row = host.querySelector(".m")!,
+      status = host.querySelector(".run")!,
+      conv = status.parentElement!;
     const mark = host.querySelector(".turn-rail-mark")!;
     const markStyle = () => getComputedStyle(mark, "::before");
-    const names = () => [row, status].map(el => getComputedStyle(el).animationName);
+    const names = () => [row, status].map((el) => getComputedStyle(el).animationName);
     expect(names()).toEqual(["none", "none"]);
     expect(getComputedStyle(row).opacity).toBe("1");
     expect(getComputedStyle(conv).transitionProperty).toBe("none");
@@ -65,6 +67,10 @@ test("遮挡时顶栏和输入框也不跑过渡，对话框照常收尾", () =>
     expect(moving.map((el) => getComputedStyle(el).transitionProperty)).toEqual(["none", "none", "none"]);
     expect(getComputedStyle(leaving).animationName).toBe("fade-out");
     visible(true);
-    expect(moving.map((el) => getComputedStyle(el).transitionProperty)).toEqual(["width", "stroke-dasharray", "border-color, box-shadow"]);
+    expect(moving.map((el) => getComputedStyle(el).transitionProperty)).toEqual([
+      "width",
+      "stroke-dasharray",
+      "border-color, box-shadow",
+    ]);
   });
 });

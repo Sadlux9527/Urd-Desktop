@@ -34,7 +34,11 @@ export function onResetEvent(kind: string, text: string, notify: (msg: string, t
   useResets.setState({ busy: false });
   if (kind === "limit_resets_error") return;
   let data: any;
-  try { data = JSON.parse(text); } catch { return; }
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return;
+  }
   const grants: ResetGrant[] = Array.isArray(data?.grants) ? data.grants : [];
   useResets.setState({ grants });
   const used = data?.used?.result;
@@ -68,12 +72,28 @@ export function expiryLeft(expiresAt: number, now = Date.now()): { text: string;
 
 type DayStore = Pick<Storage, "getItem" | "setItem">;
 /** 账号三天内到期：每个账号一天提醒一次（照官方 0.1.51 的 remindExpiry）。该提醒时返回那句话并记下今天，否则返回空串。 */
-export function expiryReminder(u: { expires_at?: number; label?: string } | null | undefined, now = Date.now(), store: DayStore = localStorage): string {
-  const e = Number(u?.expires_at) || 0, s = e - now / 1000;
+export function expiryReminder(
+  u: { expires_at?: number; label?: string } | null | undefined,
+  now = Date.now(),
+  store: DayStore = localStorage,
+): string {
+  const e = Number(u?.expires_at) || 0,
+    s = e - now / 1000;
   if (!e || s <= 0 || s > 3 * 86400) return "";
-  const key = "c2desk-exp-remind." + (u?.label || ""), today = new Date(now).toDateString();
-  try { if (store.getItem(key) === today) return ""; store.setItem(key, today); } catch { return ""; }
-  const when = new Date(e * 1000).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const key = "c2desk-exp-remind." + (u?.label || ""),
+    today = new Date(now).toDateString();
+  try {
+    if (store.getItem(key) === today) return "";
+    store.setItem(key, today);
+  } catch {
+    return "";
+  }
+  const when = new Date(e * 1000).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   return `C2 账号将在 ${when} 到期（还剩约 ${Math.max(1, Math.ceil(s / 86400))} 天），到期后就不能用了。请及时续期，也可以联系代理或客服。`;
 }
 
@@ -103,10 +123,16 @@ const WEEK = 7 * 86400;
  * 每周窗口用得比时间过得快：照到现在的速度，在重置前哪天用完（照官方 0.1.61 的 weekPace）。
  * 本周过了不到一成、用量不到 5%、或照这个速度到重置也用不完，都不说，免得一个忙碌的上午就报警。
  */
-export function weekPace(w: { name: string; resets_at: number; reset?: boolean }, usedPct: number, now = Date.now()): string {
+export function weekPace(
+  w: { name: string; resets_at: number; reset?: boolean },
+  usedPct: number,
+  now = Date.now(),
+): string {
   const t = now / 1000;
-  if (w.reset || !/^seven_day/.test(w.name) || w.name === "seven_day_oauth_apps" || !w.resets_at || w.resets_at <= t) return "";
-  const start = w.resets_at - WEEK, gone = (t - start) / WEEK;
+  if (w.reset || !/^seven_day/.test(w.name) || w.name === "seven_day_oauth_apps" || !w.resets_at || w.resets_at <= t)
+    return "";
+  const start = w.resets_at - WEEK,
+    gone = (t - start) / WEEK;
   if (gone < 0.1 || gone > 1 || usedPct < 5) return "";
   const runsOut = start + ((t - start) * 100) / usedPct;
   if (runsOut >= w.resets_at) return "";
@@ -130,35 +156,64 @@ export function quotaName(n: string): string | null {
  * me 是 C2 账号（usage.me），who 是助手名，label 区分 Gemini 的模型组。返回这次要提醒的话，由调用方发通知。
  */
 export function quotaAlerts(
-  me: string, who: string,
+  me: string,
+  who: string,
   rows: { name: string; label?: string; utilization: number; resets_at: number; reset?: boolean }[],
-  now = Date.now(), store: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  now = Date.now(),
+  store: Pick<Storage, "getItem" | "setItem"> = localStorage,
 ): string[] {
   let told: Record<string, { level: number; until: number }> = {};
-  try { told = JSON.parse(store.getItem(ALERTS_KEY) || "{}") || {}; } catch { /* 坏了就从头记 */ }
-  const t = now / 1000, out: string[] = [];
+  try {
+    told = JSON.parse(store.getItem(ALERTS_KEY) || "{}") || {};
+  } catch {
+    /* 坏了就从头记 */
+  }
+  const t = now / 1000,
+    out: string[] = [];
   let changed = false;
-  for (const [k, v] of Object.entries(told)) if (!(v?.until > t)) { delete told[k]; changed = true; }
+  for (const [k, v] of Object.entries(told))
+    if (!(v?.until > t)) {
+      delete told[k];
+      changed = true;
+    }
   for (const w of rows) {
     if (w.reset || !w.resets_at || w.resets_at <= t) continue;
     if (!(w.name === "five_hour" || /^seven_day/.test(w.name)) || !quotaName(w.name)) continue;
     const level = w.utilization >= 95 ? 2 : w.utilization >= 80 ? 1 : 0;
     const key = [me, who, w.name, w.label || "", w.resets_at].join("|");
     if (!level || (told[key]?.level ?? 0) >= level) continue;
-    told[key] = { level, until: w.resets_at }; changed = true;
+    told[key] = { level, until: w.resets_at };
+    changed = true;
     const name = w.label || quotaName(w.name) || w.name;
     out.push(`${who} ${name} 已用 ${Math.round(w.utilization)}%，${atText(w.resets_at, now)} 重置`);
   }
-  if (changed) try { store.setItem(ALERTS_KEY, JSON.stringify(told)); } catch { /* 存不下就算了 */ }
+  if (changed)
+    try {
+      store.setItem(ALERTS_KEY, JSON.stringify(told));
+    } catch {
+      /* 存不下就算了 */
+    }
   return out;
 }
 
 /** 新对话空白页快捷模板（C2 Cloud，照原版 app.js:2116）。点一下放进输入框，并选中第一个【…】。 */
 export const CLOUD_TEMPLATES: [string, string][] = [
-  ["写周报", "帮我写一份本周工作周报。我这周做了：【在这里列出要点】。按“完成 / 进行中 / 下周计划 / 需要协助”分段，语气简洁专业。"],
-  ["修网站问题", "我的网站有个问题：【描述看到的现象，附上网址或项目文件夹】。请先找出原因，告诉我打算怎么改，等我同意后再动手。"],
-  ["做一个网页", "帮我做一个单页网站，用来【用途，比如个人作品集 / 活动报名】。要好看，手机上也好用，做完告诉我怎么预览。"],
+  [
+    "写周报",
+    "帮我写一份本周工作周报。我这周做了：【在这里列出要点】。按“完成 / 进行中 / 下周计划 / 需要协助”分段，语气简洁专业。",
+  ],
+  [
+    "修网站问题",
+    "我的网站有个问题：【描述看到的现象，附上网址或项目文件夹】。请先找出原因，告诉我打算怎么改，等我同意后再动手。",
+  ],
+  [
+    "做一个网页",
+    "帮我做一个单页网站，用来【用途，比如个人作品集 / 活动报名】。要好看，手机上也好用，做完告诉我怎么预览。",
+  ],
   ["分析表格", "我上传了一个表格【文件名】。请读懂它，告诉我关键数字和趋势，画几张图，把结果存成一个文件给我。"],
-  ["整理文件", "帮我整理【文件夹】里的文件：按类型和日期归类，重名或重复的告诉我，不要删除任何东西。先给我看整理计划。"],
+  [
+    "整理文件",
+    "帮我整理【文件夹】里的文件：按类型和日期归类，重名或重复的告诉我，不要删除任何东西。先给我看整理计划。",
+  ],
   ["审查代码", "请审查这个项目最近的改动：找出 bug、安全问题和可以简化的地方，按严重程度排序。先不要改代码。"],
 ];

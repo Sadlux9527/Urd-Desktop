@@ -10,10 +10,15 @@ const CALL_TTL = 10 * 60_000;
 let calls: { session: string; tool: string; path: string; at: number }[] = [];
 
 export function noteToolCall(session: string, text: string) {
-  const tool = text.match(EDIT_CALL)?.[1], raw = tool && text.match(PATH_ARG)?.[1];
+  const tool = text.match(EDIT_CALL)?.[1],
+    raw = tool && text.match(PATH_ARG)?.[1];
   if (!tool || raw == null) return;
   let path: string;
-  try { path = JSON.parse(`"${raw}"`); } catch { return; }
+  try {
+    path = JSON.parse(`"${raw}"`);
+  } catch {
+    return;
+  }
   const now = Date.now();
   calls = [...calls.filter((c) => now - c.at < CALL_TTL).slice(-49), { session, tool, path, at: now }];
 }
@@ -38,21 +43,25 @@ export function forgetToolCalls() {
 export function bindActivity(set: SetC2, get: GetC2) {
   let actSeq = 0;
   // 启动时从同源 IndexedDB 恢复持久化活动记录
-  loadAllActivity().then((loaded) => {
-    if (!loaded.length) return;
-    set((s) => {
-      const byId = new Map<string, ActivityRecord>();
-      for (const r of loaded) byId.set(r.id, r);
-      for (const r of s.activities) byId.set(r.id, r);
-      const { kept } = trimRecords([...byId.values()]);
-      return { activities: kept };
-    });
-  }).catch(() => {});
+  loadAllActivity()
+    .then((loaded) => {
+      if (!loaded.length) return;
+      set((s) => {
+        const byId = new Map<string, ActivityRecord>();
+        for (const r of loaded) byId.set(r.id, r);
+        for (const r of s.activities) byId.set(r.id, r);
+        const { kept } = trimRecords([...byId.values()]);
+        return { activities: kept };
+      });
+    })
+    .catch(() => {});
 
   const appendActivity = (raw: Omit<ActivityRecord, "id"> & { id?: string }) => {
     const s = get();
     const running = s.sessions.filter((c) => c.running);
-    const called = isChangeRecord(raw as ActivityRecord) ? takeCall(raw.tool, raw.path, new Set(running.map((c) => c.id))) : undefined;
+    const called = isChangeRecord(raw as ActivityRecord)
+      ? takeCall(raw.tool, raw.path, new Set(running.map((c) => c.id)))
+      : undefined;
     const rec: ActivityRecord = {
       ...raw,
       id: raw.id || `act-${Date.now()}-${++actSeq}`,

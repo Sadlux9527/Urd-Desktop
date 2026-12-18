@@ -23,7 +23,9 @@ afterEach(() => {
 });
 
 test("预览里的 port_forward 调用失败会显示中文", async () => {
-  fake.on.port_forward = () => { throw "port_forward: ports below 1024 are not forwarded"; };
+  fake.on.port_forward = () => {
+    throw "port_forward: ports below 1024 are not forwarded";
+  };
   await show(<RightPanel />);
   await area.getByRole("button", { name: "云端端口", exact: true }).click();
   await area.getByRole("textbox", { name: "云端端口号" }).fill("80");
@@ -32,10 +34,14 @@ test("预览里的 port_forward 调用失败会显示中文", async () => {
 });
 
 test("列表里最近一次服务器转发错误会显示中文", async () => {
-  fake.on.port_list = () => [{
-    local: 43123, remote: 3000, connections: 0,
-    error: "port_error: nothing answers on port 3000 in your cloud computer",
-  }];
+  fake.on.port_list = () => [
+    {
+      local: 43123,
+      remote: 3000,
+      connections: 0,
+      error: "port_error: nothing answers on port 3000 in your cloud computer",
+    },
+  ];
   await show(<RightPanel />);
   const row = area.getByRole("listitem").filter({ hasText: "云端 3000" });
   await expect.element(row.getByText("云端电脑的 3000 端口没有服务响应。")).toBeVisible();

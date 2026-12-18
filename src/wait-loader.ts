@@ -162,14 +162,27 @@ function samplerOf(dot: HTMLElement, clock: MotionClock, origin: DotOrigin): Dot
     const share = shareAt(clock.turn, clock.alternate, clock.active + wait);
     const [tx, ty] = evalTrack(tTrack, share, 0, 0);
     const [sx, sy] = evalTrack(sTrack, share, 1, 1);
-    return { x: origin.originX + tx, y: origin.originY + ty, originX: origin.originX, originY: origin.originY, scaleX: sx, scaleY: sy };
+    return {
+      x: origin.originX + tx,
+      y: origin.originY + ty,
+      originX: origin.originX,
+      originY: origin.originY,
+      scaleX: sx,
+      scaleY: sy,
+    };
   };
 }
 
 // ---------- 交接 ----------
 
 type LaneTiming = { arrives: number[]; leaves: number[]; fade: number };
-type LoaderState = { motion: WaitLoaderMotion; handOvers: number; outputting: boolean; lastHandOverAt: number; pending: number | null };
+type LoaderState = {
+  motion: WaitLoaderMotion;
+  handOvers: number;
+  outputting: boolean;
+  lastHandOverAt: number;
+  pending: number | null;
+};
 
 const loaders = new WeakMap<HTMLElement, LoaderState>();
 
@@ -229,7 +242,13 @@ function swirlCost(from: Pose, to: Pose, c: { x: number; y: number }): number {
   return Math.abs(ccwDelta(a.theta, b.theta) - TARGET_SWIRL) + Math.abs(b.r - a.r) * 0.08;
 }
 
-function swirlAt(from: { r: number; theta: number }, to: { r: number; theta: number }, delta: number, c: { x: number; y: number }, u: number) {
+function swirlAt(
+  from: { r: number; theta: number },
+  to: { r: number; theta: number },
+  delta: number,
+  c: { x: number; y: number },
+  u: number,
+) {
   const eTheta = motionEaseAt("--dsh-claude-ease-dot-swirl", u);
   const eR = motionEaseAt("--dsh-claude-ease-harmonic", u);
   const r = from.r + (to.r - from.r) * eR;
@@ -291,7 +310,12 @@ function dropHandOver(loader: HTMLElement) {
   }
 }
 
-function handOverAnimation(dot: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions, start: number): Animation {
+function handOverAnimation(
+  dot: Element,
+  keyframes: Keyframe[],
+  options: KeyframeAnimationOptions,
+  start: number,
+): Animation {
   const a = dot.animate(keyframes, { ...options, id: HAND_OVER });
   const animations = dotAnimations.get(dot);
   if (animations) animations.push(a);
@@ -301,7 +325,12 @@ function handOverAnimation(dot: Element, keyframes: Keyframe[], options: Keyfram
 }
 
 function switchDot(dot: Element, shown: boolean, wait: number, start: number): Animation {
-  return handOverAnimation(dot, shown ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 0, delay: wait, fill: "both" }, start);
+  return handOverAnimation(
+    dot,
+    shown ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+    { duration: 0, delay: wait, fill: "both" },
+    start,
+  );
 }
 
 /** 开场：道进页面从头走，每颗点在它下一次走到「入场点」时，用一段腿长淡入。 */
@@ -339,7 +368,15 @@ function open(loader: HTMLElement, to: WaitLoaderMotion) {
   paint(start);
 }
 
-function arrivingSwirlKeyframes(sample: DotSampler, fromPos: Pose, toPos: Pose, c: { x: number; y: number }, wait: number, swirlEnd: number, landEnd: number): Keyframe[] {
+function arrivingSwirlKeyframes(
+  sample: DotSampler,
+  fromPos: Pose,
+  toPos: Pose,
+  c: { x: number; y: number },
+  wait: number,
+  swirlEnd: number,
+  landEnd: number,
+): Keyframe[] {
   const fromP = polarOf(fromPos, c);
   const toP = polarOf(toPos, c);
   const delta = ccwDelta(fromP.theta, toP.theta);
@@ -353,7 +390,10 @@ function arrivingSwirlKeyframes(sample: DotSampler, fromPos: Pose, toPos: Pose, 
     const here = sample(t);
     frames.push({
       offset: (t - wait) / total,
-      translate: step === SWIRL_STEPS && landEnd <= swirlEnd ? "0px 0px" : `${(target.x - here.x).toFixed(2)}px ${(target.y - here.y).toFixed(2)}px`,
+      translate:
+        step === SWIRL_STEPS && landEnd <= swirlEnd
+          ? "0px 0px"
+          : `${(target.x - here.x).toFixed(2)}px ${(target.y - here.y).toFixed(2)}px`,
     });
   }
   if (landEnd > swirlEnd) {
@@ -366,7 +406,10 @@ function arrivingSwirlKeyframes(sample: DotSampler, fromPos: Pose, toPos: Pose, 
         continue;
       }
       const here = sample(t);
-      frames.push({ offset: (t - wait) / total, translate: `${(toPos.x - here.x).toFixed(2)}px ${(toPos.y - here.y).toFixed(2)}px` });
+      frames.push({
+        offset: (t - wait) / total,
+        translate: `${(toPos.x - here.x).toFixed(2)}px ${(toPos.y - here.y).toFixed(2)}px`,
+      });
     }
   }
   return frames;
@@ -436,11 +479,19 @@ function morph(loader: HTMLElement, from: WaitLoaderMotion, to: WaitLoaderMotion
   });
   const pairTargets = arrivingSamplers.map((sample, at) => sample(landEnds[at]));
   const pairs = pairDots(leaving.length, arriving.length, (one, two) => {
-    const target = toEntry.sync || waveSyncArrival || lineWalkArrival ? pairTargets[two] : arrivingSamplers[two](moments[one] + travel);
+    const target =
+      toEntry.sync || waveSyncArrival || lineWalkArrival
+        ? pairTargets[two]
+        : arrivingSamplers[two](moments[one] + travel);
     return swirlCost(stood[one], target, center);
   });
   // 一颗入场点的几位搭档里，最先静止的那颗把位置让给它；其余的随后飞过去会合。
-  const leads = arriving.map((_, at) => pairs.filter((p) => p[1] === at).map((p) => p[0]).reduce((first, one) => (moments[one] < moments[first] ? one : first)));
+  const leads = arriving.map((_, at) =>
+    pairs
+      .filter((p) => p[1] === at)
+      .map((p) => p[0])
+      .reduce((first, one) => (moments[one] < moments[first] ? one : first)),
+  );
   const animations: Animation[] = [];
   for (const [one, dot] of leaving.entries()) {
     if (leads.includes(one)) {
@@ -450,9 +501,17 @@ function morph(loader: HTMLElement, from: WaitLoaderMotion, to: WaitLoaderMotion
     const partner = pairs.find((p) => p[0] === one);
     if (!partner) continue;
     const arrivingAt = partner[1];
-    const endAt = toEntry.sync || waveSyncArrival ? sharedSwirlEnd : lineWalkArrival ? landEnds[arrivingAt] : moments[one] + travel;
+    const endAt =
+      toEntry.sync || waveSyncArrival ? sharedSwirlEnd : lineWalkArrival ? landEnds[arrivingAt] : moments[one] + travel;
     const meet = arrivingSamplers[arrivingAt](waveSyncArrival || lineWalkArrival ? landEnds[arrivingAt] : endAt);
-    animations.push(handOverAnimation(dot, spareSwirlKeyframes(stood[one], meet, center), { duration: Math.max(1, endAt - moments[one]), delay: moments[one], easing: "linear", fill: "forwards" }, start));
+    animations.push(
+      handOverAnimation(
+        dot,
+        spareSwirlKeyframes(stood[one], meet, center),
+        { duration: Math.max(1, endAt - moments[one]), delay: moments[one], easing: "linear", fill: "forwards" },
+        start,
+      ),
+    );
     animations.push(switchDot(dot, false, endAt, start));
   }
   for (const [at, dot] of arriving.entries()) {
@@ -462,12 +521,23 @@ function morph(loader: HTMLElement, from: WaitLoaderMotion, to: WaitLoaderMotion
     const landEnd = toEntry.sync ? sharedSwirlEnd : waveSyncArrival ? landEnds[at] : swirlEnd;
     const landed = arrivingSamplers[at](landEnd);
     animations.push(switchDot(dot, true, wait, start));
-    animations.push(handOverAnimation(dot, arrivingSwirlKeyframes(arrivingSamplers[at], stood[lead], landed, center, wait, swirlEnd, landEnd), { duration: Math.max(1, landEnd - wait), delay: wait, easing: "linear", composite: "add" }, start));
+    animations.push(
+      handOverAnimation(
+        dot,
+        arrivingSwirlKeyframes(arrivingSamplers[at], stood[lead], landed, center, wait, swirlEnd, landEnd),
+        { duration: Math.max(1, landEnd - wait), delay: wait, easing: "linear", composite: "add" },
+        start,
+      ),
+    );
     if (stood[lead].scaleX !== landed.scaleX || stood[lead].scaleY !== landed.scaleY) {
-      animations.push(handOverAnimation(dot, [
-        { scale: `${stood[lead].scaleX} ${stood[lead].scaleY}` },
-        { scale: `${landed.scaleX} ${landed.scaleY}` },
-      ], { duration: Math.max(1, swirlEnd - wait), delay: wait, easing: scaleEase }, start));
+      animations.push(
+        handOverAnimation(
+          dot,
+          [{ scale: `${stood[lead].scaleX} ${stood[lead].scaleY}` }, { scale: `${landed.scaleX} ${landed.scaleY}` }],
+          { duration: Math.max(1, swirlEnd - wait), delay: wait, easing: scaleEase },
+          start,
+        ),
+      );
     }
   }
   return animations;
@@ -529,7 +599,13 @@ export function buildWaitLoader(loader: HTMLElement) {
 export function startWaitLoader(loader: HTMLElement) {
   if (loaders.has(loader)) return;
   const opening = motionReduced() ? STILL_MOTION : LANES[Math.floor(Math.random() * LANES.length)].motion;
-  const state: LoaderState = { motion: opening, handOvers: 0, outputting: false, lastHandOverAt: timelineNow(), pending: null };
+  const state: LoaderState = {
+    motion: opening,
+    handOvers: 0,
+    outputting: false,
+    lastHandOverAt: timelineNow(),
+    pending: null,
+  };
   loaders.set(loader, state);
   handOver(loader, state, null, opening);
 }

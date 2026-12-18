@@ -6,14 +6,18 @@ import { page } from "vitest/browser";
 import { PRIVACY_VERSION } from "../../src/core/privacy-text";
 
 test("设置没读出来时重试握手，不重复注册核心监听", async () => {
-  let reads = 0, listens = 0, starts = 0;
+  let reads = 0,
+    listens = 0,
+    starts = 0;
   fake.on.core_prefs = ({ patch }) => {
     expect(patch).toBeUndefined();
     if (++reads === 1) throw "无法读取核心设置";
     return { ...fake.prefs, privacy: PRIVACY_VERSION };
   };
   fake.on.is_running = () => false;
-  fake.on.start = () => { starts++; };
+  fake.on.start = () => {
+    starts++;
+  };
   const tauri = (window as Window & { __TAURI_INTERNALS__?: { invoke: typeof invoke } }).__TAURI_INTERNALS__!;
   const ipc = tauri.invoke;
   tauri.invoke = (cmd, args, options) => {

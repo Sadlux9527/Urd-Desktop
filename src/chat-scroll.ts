@@ -6,11 +6,14 @@ type RowAnchor = { row: Element; top: number };
 let positions = new Map<string, ReadingPosition>();
 
 export const readingPositions = () => positions;
-export function clearReadingPositions() { positions = new Map(); }
+export function clearReadingPositions() {
+  positions = new Map();
+}
 
 // 每个条目占一行，条目之前只有「加载更早」和加载中、没加载出来的提示。二分查找，不量完整列。
 function topRow(rows: HTMLCollection, top: number, start: number, end: number): number {
-  let lo = start, hi = end;
+  let lo = start,
+    hi = end;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     if (rows[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
@@ -26,7 +29,8 @@ function firstMessage(col: HTMLElement): number {
 }
 
 export function pinRow(box: HTMLElement, col: HTMLElement, count = col.children.length - firstMessage(col)) {
-  const rows = col.children, start = firstMessage(col);
+  const rows = col.children,
+    start = firstMessage(col);
   const end = start + count;
   const top = box.getBoundingClientRect().top;
   const i = topRow(rows, top, start, end);
@@ -60,20 +64,31 @@ export function captureReading(box: HTMLElement, col: HTMLElement, items: Item[]
   const anchor = pinRow(box, col, items.length);
   if (!anchor) return;
   const { index } = anchor;
-  const top = box.getBoundingClientRect().top, start = firstMessage(col);
+  const top = box.getBoundingClientRect().top,
+    start = firstMessage(col);
   const saved: ReadingRow[] = [];
   for (const i of [index, index + 1, index - 1, index + 2, index - 2]) {
-    const item = items[i], row = col.children[start + i];
-    if (item && row) saved.push({ eventId: item.eventId, kind: item.k, index: i, top: i === index ? anchor.top : row.getBoundingClientRect().top - top });
+    const item = items[i],
+      row = col.children[start + i];
+    if (item && row)
+      saved.push({
+        eventId: item.eventId,
+        kind: item.k,
+        index: i,
+        top: i === index ? anchor.top : row.getBoundingClientRect().top - top,
+      });
   }
   return { anchor, saved };
 }
 
 export function restoreReading(box: HTMLElement, col: HTMLElement, items: Item[], saved: ReadingRow[]): boolean {
   const start = firstMessage(col);
-  const locate = (a: ReadingRow) => a.eventId === undefined
-    ? (items[a.index]?.k === a.kind ? a.index : -1)
-    : items.findIndex((it) => it.eventId === a.eventId && it.k === a.kind);
+  const locate = (a: ReadingRow) =>
+    a.eventId === undefined
+      ? items[a.index]?.k === a.kind
+        ? a.index
+        : -1
+      : items.findIndex((it) => it.eventId === a.eventId && it.k === a.kind);
   const place = (index: number, top: number) => {
     if (index < 0) return false;
     const row = col.children[start + index];
@@ -90,10 +105,14 @@ export function restoreReading(box: HTMLElement, col: HTMLElement, items: Item[]
   const id = saved.find((a) => a.eventId !== undefined)?.eventId;
   if (id !== undefined) {
     // 附近几行都不在这一页时，退到当前已加载的最近一条历史记录。
-    let nearest = -1, gap = Infinity;
+    let nearest = -1,
+      gap = Infinity;
     for (let i = 0; i < items.length; i++) {
       const key = items[i].eventId;
-      if (key !== undefined && Math.abs(key - id) < gap) { nearest = i; gap = Math.abs(key - id); }
+      if (key !== undefined && Math.abs(key - id) < gap) {
+        nearest = i;
+        gap = Math.abs(key - id);
+      }
     }
     return place(nearest, 0);
   }

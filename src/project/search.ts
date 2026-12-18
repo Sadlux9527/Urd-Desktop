@@ -10,11 +10,16 @@ export interface Doc {
   source: string; // 文件名，显示用
   path: string; // 原文件路径
 }
-export interface Hit { doc: Doc; score: number; rel: number }
+export interface Hit {
+  doc: Doc;
+  score: number;
+  rel: number;
+}
 
 const CJK = /[㐀-鿿豈-﫿]/;
 const UNI_W = 0.3; // 单字的权重
-const K1 = 1.2, B = 0.75;
+const K1 = 1.2,
+  B = 0.75;
 
 /** 切词。单字以 1 个字符表示，两字、英文词都至少 2 个字符，互不冲突。 */
 export function tokenize(s: string): string[] {
@@ -29,19 +34,34 @@ export function tokenize(s: string): string[] {
     run = "";
   };
   let word = "";
-  const flushWord = () => { if (word.length >= 2 || /^\d$/.test(word)) out.push(word); word = ""; };
+  const flushWord = () => {
+    if (word.length >= 2 || /^\d$/.test(word)) out.push(word);
+    word = "";
+  };
   for (const ch of t) {
-    if (CJK.test(ch)) { flushWord(); run += ch; }
-    else if (/[a-z0-9_]/.test(ch)) { flushCjk(); word += ch; }
-    else { flushCjk(); flushWord(); }
+    if (CJK.test(ch)) {
+      flushWord();
+      run += ch;
+    } else if (/[a-z0-9_]/.test(ch)) {
+      flushCjk();
+      word += ch;
+    } else {
+      flushCjk();
+      flushWord();
+    }
   }
-  flushCjk(); flushWord();
+  flushCjk();
+  flushWord();
   return out;
 }
 
 const weight = (tok: string) => (tok.length === 1 && CJK.test(tok) ? UNI_W : 1);
 
-interface Entry { doc: Doc; tf: Map<string, number>; len: number }
+interface Entry {
+  doc: Doc;
+  tf: Map<string, number>;
+  len: number;
+}
 
 export class Index {
   private bySource = new Map<string, Entry[]>();
@@ -49,8 +69,12 @@ export class Index {
   private total = 0;
   private lenSum = 0;
 
-  get size() { return this.total; }
-  has(sid: string) { return this.bySource.has(sid); }
+  get size() {
+    return this.total;
+  }
+  has(sid: string) {
+    return this.bySource.has(sid);
+  }
 
   /** 换掉一份资料的全部块。 */
   setSource(sid: string, docs: Doc[]) {
@@ -73,7 +97,8 @@ export class Index {
     for (const e of list) {
       for (const k of e.tf.keys()) {
         const n = (this.df.get(k) ?? 1) - 1;
-        if (n > 0) this.df.set(k, n); else this.df.delete(k);
+        if (n > 0) this.df.set(k, n);
+        else this.df.delete(k);
       }
       this.total--;
       this.lenSum -= e.len;
@@ -98,12 +123,13 @@ export class Index {
     const hits: Hit[] = [];
     for (const list of this.bySource.values()) {
       for (const e of list) {
-        let score = 0, strong = false;
+        let score = 0,
+          strong = false;
         for (const tok of qt) {
           const f = e.tf.get(tok);
           if (!f) continue;
           if (weight(tok) === 1) strong = true;
-          score += weight(tok) * idf(tok) * (f * (K1 + 1)) / (f + K1 * (1 - B + (B * e.len) / avg));
+          score += (weight(tok) * idf(tok) * (f * (K1 + 1))) / (f + K1 * (1 - B + (B * e.len) / avg));
         }
         if (!strong || score <= 0) continue;
         const rel = Math.min(1, score / full);
@@ -118,16 +144,26 @@ export class Index {
 // ---- 切块：把提取好的文字按段落拼成不超过 max 字的块 ----
 
 export function pack(text: string, max = 1500): string[] {
-  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const paras = text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   const out: string[] = [];
   let cur = "";
   for (let p of paras) {
-    while (p.length > max) { // 一段就超长：硬切
-      if (cur) { out.push(cur); cur = ""; }
+    while (p.length > max) {
+      // 一段就超长：硬切
+      if (cur) {
+        out.push(cur);
+        cur = "";
+      }
       out.push(p.slice(0, max));
       p = p.slice(max);
     }
-    if (cur && cur.length + p.length + 2 > max) { out.push(cur); cur = ""; }
+    if (cur && cur.length + p.length + 2 > max) {
+      out.push(cur);
+      cur = "";
+    }
     cur = cur ? cur + "\n\n" + p : p;
   }
   if (cur) out.push(cur);

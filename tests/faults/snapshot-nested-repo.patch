@@ -3,9 +3,18 @@ bug：快照恢复漏掉了后来建的嵌套 Git 仓库里的同名文件
 变红：快照里的文件现在落在里面的 Git 仓库里：那里有同名文件就拦，不盖掉那个仓库的文件
 
 diff --git a/src/rewind/restore.ts b/src/rewind/restore.ts
+index 2b6a8d6..6b45265 100644
 --- a/src/rewind/restore.ts
 +++ b/src/rewind/restore.ts
-@@ -186,2 +186,2 @@
--    const conflicts = await findProtectedConflicts(ctx.real, env, target.tree, cap.skippedLarge, cap.ignoredList, cap.skippedRepos);
+@@ -209,10 +209,3 @@ export async function restoreToSnapshot(
+ 
+-    const conflicts = await findProtectedConflicts(
+-      ctx.real,
+-      env,
+-      target.tree,
+-      cap.skippedLarge,
+-      cap.ignoredList,
+-      cap.skippedRepos,
+-    );
 +    const conflicts = await findProtectedConflicts(ctx.real, env, target.tree, cap.skippedLarge, cap.ignoredList, []);
      if (conflicts.length) {

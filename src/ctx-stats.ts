@@ -4,14 +4,24 @@
 
 import type { SessionStats } from "./timeline";
 
-const load = <T,>(key: string): [string, T][] => {
-  try { const v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+const load = <T>(key: string): [string, T][] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 };
 /** 最近用过的排最后，只留最后 max 个。 */
 function keep<T>(key: string, map: Map<string, T>, id: string, v: T, max: number) {
-  map.delete(id); map.set(id, v);
+  map.delete(id);
+  map.set(id, v);
   while (map.size > max) map.delete(map.keys().next().value!);
-  try { localStorage.setItem(key, JSON.stringify([...map])); } catch { /* 存不下就只留内存 */ }
+  try {
+    localStorage.setItem(key, JSON.stringify([...map]));
+  } catch {
+    /* 存不下就只留内存 */
+  }
 }
 
 // ---- 首 token ----
@@ -45,12 +55,18 @@ export function roughTokens(text: string): number {
  * 第一轮结束时报的用量 → 固定部分的上界，两种算法取小的：
  * 一轮末的上下文减掉模型写的和我们看得见的；每次请求的平均输入（越往后越大，平均值不会小于第一次）减掉用户发的。
  */
-export function noteFirstTurn(session: string, s: { context: number; sent: number; output: number; requests: number }, seen: { user: number; results: number }) {
+export function noteFirstTurn(
+  session: string,
+  s: { context: number; sent: number; output: number; requests: number },
+  seen: { user: number; results: number },
+) {
   if (!s.context || bases.has(session)) return;
-  const bound = Math.round(Math.min(
-    s.context - s.output - seen.user - seen.results,
-    s.requests > 1 ? s.sent / (s.requests - 1) - seen.user : Infinity,
-  ));
+  const bound = Math.round(
+    Math.min(
+      s.context - s.output - seen.user - seen.results,
+      s.requests > 1 ? s.sent / (s.requests - 1) - seen.user : Infinity,
+    ),
+  );
   if (bound > 5_000 && bound < BASE_LOOSE) keep(BASE_KEY, bases, session, bound, 20);
 }
 
@@ -73,43 +89,85 @@ export function contextScale(context: number, cc: Record<string, any> | null) {
   const picked = Number(cc?.autoCompactWindow) || 0;
   const limit = !auto ? MODEL_WINDOW : picked ? Math.min(picked, MODEL_WINDOW) - COMPACT_RESERVE : SERVER_DEFAULT;
   const pct = Math.min(100, Math.round((context / limit) * 100));
-  const note = !cc ? "还没读到自动压缩的设置，先按模型窗口 1M 算。"
-    : !auto ? "自动压缩已关闭，按模型窗口 1M 算。"
-      : context >= limit ? "已到自动压缩的位置，接下来随时会压缩。"
+  const note = !cc
+    ? "还没读到自动压缩的设置，先按模型窗口 1M 算。"
+    : !auto
+      ? "自动压缩已关闭，按模型窗口 1M 算。"
+      : context >= limit
+        ? "已到自动压缩的位置，接下来随时会压缩。"
         : `到 ${tok(limit)} 左右自动压缩（${picked ? `阈值选的是 ${tok(picked)}` : "服务器默认"}）。`;
-  const color = pct >= 85 ? "var(--dsh-claude-tone-red)"
-    : pct >= 65 ? "var(--dsh-claude-tone-orange)"
-      : pct >= 45 ? "var(--dsh-claude-tone-yellow)"
-        : "var(--dsh-claude-tone-green)";
-  return { limit, auto, pct, note, color, left: Math.max(0, limit - context), leftLabel: auto ? "离自动压缩还有" : "剩余" };
+  const color =
+    pct >= 85
+      ? "var(--dsh-claude-tone-red)"
+      : pct >= 65
+        ? "var(--dsh-claude-tone-orange)"
+        : pct >= 45
+          ? "var(--dsh-claude-tone-yellow)"
+          : "var(--dsh-claude-tone-green)";
+  return {
+    limit,
+    auto,
+    pct,
+    note,
+    color,
+    left: Math.max(0, limit - context),
+    leftLabel: auto ? "离自动压缩还有" : "剩余",
+  };
 }
 
 // ---- 卡片和「详情」面板共用的几行；没有数据的不给 ----
 export const tok = (n: number) =>
-  n >= 1_000_000 ? (n / 1_000_000).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(n));
+  n >= 1_000_000
+    ? (n / 1_000_000).toFixed(1) + "M"
+    : n >= 1000
+      ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+      : String(Math.round(n));
 
 export function dur(ms: number): string {
   const s = ms / 1000;
   if (s < 10) return `${+s.toFixed(1)}秒`;
-  const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60);
+  const t = Math.round(s),
+    h = Math.floor(t / 3600),
+    m = Math.floor((t % 3600) / 60);
   return h ? `${h}小时${m}分` : m ? `${m}分${t % 60}秒` : `${t}秒`;
 }
 
 export type StatRow = { k: string; v: string; tip: string };
 export function timeRows(s: SessionStats, session: string | null): StatRow[] {
-  const first = avgTtft(session), tps = s.modelMs > 0 ? s.output / (s.modelMs / 1000) : 0;
+  const first = avgTtft(session),
+    tps = s.modelMs > 0 ? s.output / (s.modelMs / 1000) : 0;
   return [
     ...(s.modelMs ? [{ k: "模型用时", v: dur(s.modelMs), tip: "等模型思考和输出的时间，按每一步的先后时间算" }] : []),
-    ...(s.toolMs ? [{ k: "工具调用用时", v: dur(s.toolMs), tip: "等命令、读写文件、子任务返回的时间；等你确认或回答的时间不算" }] : []),
-    ...(first ? [{ k: "首 token 平均（TTFT）", v: dur(first), tip: "发出后到出第一个字的平均时间，只算在这个客户端里实时看着跑的几轮" }] : []),
-    ...(tps >= 0.5 ? [{ k: "输出速度（TPS）", v: `${Math.round(tps)} tok/s`, tip: "输出 token ÷ 模型用时，等第一个字的时间也算在内，所以比纯生成速度低" }] : []),
+    ...(s.toolMs
+      ? [{ k: "工具调用用时", v: dur(s.toolMs), tip: "等命令、读写文件、子任务返回的时间；等你确认或回答的时间不算" }]
+      : []),
+    ...(first
+      ? [
+          {
+            k: "首 token 平均（TTFT）",
+            v: dur(first),
+            tip: "发出后到出第一个字的平均时间，只算在这个客户端里实时看着跑的几轮",
+          },
+        ]
+      : []),
+    ...(tps >= 0.5
+      ? [
+          {
+            k: "输出速度（TPS）",
+            v: `${Math.round(tps)} tok/s`,
+            tip: "输出 token ÷ 模型用时，等第一个字的时间也算在内，所以比纯生成速度低",
+          },
+        ]
+      : []),
   ];
 }
 export function tokenRows(s: SessionStats): StatRow[] {
   const sent = s.input + s.cacheRead + s.cacheWrite;
   if (!sent && !s.output) return [];
   return [
-    ...(sent ? [{ k: "缓存命中", v: `${Math.round((s.cacheRead / sent) * 100)}%`, tip: "缓存读取占全部输入的比例" }] : []),
+    ...(sent
+      ? [{ k: "缓存命中", v: `${Math.round((s.cacheRead / sent) * 100)}%`, tip: "缓存读取占全部输入的比例" }]
+      : []),
     { k: "未缓存输入", v: `${tok(s.input)} tok`, tip: "没走缓存、按原价算的输入" },
     { k: "缓存读取", v: `${tok(s.cacheRead)} tok`, tip: "从缓存里读的输入" },
     ...(s.cacheWrite ? [{ k: "缓存写入", v: `${tok(s.cacheWrite)} tok`, tip: "这次新写进缓存的输入" }] : []),

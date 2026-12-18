@@ -51,4 +51,6 @@ export function watchNetworkBack(isCloud: () => boolean) {
   };
 }
 
-export function resetNet() { proxyFails = 0; }
+export function resetNet() {
+  proxyFails = 0;
+}

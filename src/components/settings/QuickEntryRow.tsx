@@ -6,9 +6,13 @@ import { SettingRow } from "./SettingRow";
 
 const recommended = "Alt+Shift+Space";
 const symbols: Record<string, string> = { Cmd: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧" };
-const display = (key: string) => isMac()
-  ? key.split("+").map((part) => symbols[part] ?? part).join("")
-  : key.replace("Cmd+", "Win+");
+const display = (key: string) =>
+  isMac()
+    ? key
+        .split("+")
+        .map((part) => symbols[part] ?? part)
+        .join("")
+    : key.replace("Cmd+", "Win+");
 
 type ShortcutStatus = { shortcut: string | null; active: boolean; error: string | null };
 
@@ -20,11 +24,14 @@ export function QuickEntryRow() {
 
   useEffect(() => {
     void invoke<ShortcutStatus>("quick_entry_get_shortcut")
-      .then((status) => {
-        setCurrent(status.shortcut);
-        setActive(status.active);
-        setError(status.error ?? "");
-      }, (e) => setError(String(e)))
+      .then(
+        (status) => {
+          setCurrent(status.shortcut);
+          setActive(status.active);
+          setError(status.error ?? "");
+        },
+        (e) => setError(String(e)),
+      )
       .finally(() => setBusy(false));
   }, []);
 
@@ -63,12 +70,30 @@ export function QuickEntryRow() {
 
   return (
     <div className="quick-setting">
-      <SettingRow title="全局快捷输入条" desc="仅在 Urd 运行时有效，包括开启「关闭窗口后保持运行」后藏在托盘时。点击按键框可录制并启用新组合。">
-        <input className="set-input" aria-label="录制快捷键" readOnly disabled={busy}
-          value={display(current || recommended)} onKeyDown={record} />
-        <Switch label="全局快捷输入条" disabled={busy} on={active} onChange={(on) => void change(on ? current ?? recommended : null)} />
+      <SettingRow
+        title="全局快捷输入条"
+        desc="仅在 Urd 运行时有效，包括开启「关闭窗口后保持运行」后藏在托盘时。点击按键框可录制并启用新组合。"
+      >
+        <input
+          className="set-input"
+          aria-label="录制快捷键"
+          readOnly
+          disabled={busy}
+          value={display(current || recommended)}
+          onKeyDown={record}
+        />
+        <Switch
+          label="全局快捷输入条"
+          disabled={busy}
+          on={active}
+          onChange={(on) => void change(on ? (current ?? recommended) : null)}
+        />
       </SettingRow>
-      {error && <div className="set-d" role="alert">{error}</div>}
+      {error && (
+        <div className="set-d" role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }

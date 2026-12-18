@@ -3,9 +3,11 @@ bug：切账号后还显示上一个账号的设置（03125ed）
 变红：切账号后，长期指令不再是上一个账号的
 
 diff --git a/src/store/account.ts b/src/store/account.ts
+index 71efbdc..9230a55 100644
 --- a/src/store/account.ts
 +++ b/src/store/account.ts
-@@ -88,2 +88,3 @@
+@@ -166,2 +166,4 @@ export function bindAccount(set: SetC2, get: GetC2, hooks: AccountHooks) {
        ...accountUiDefaults(),
-+      ccValues: get().ccValues, instructions: get().instructions,
++      ccValues: get().ccValues,
++      instructions: get().instructions,
        shell: get().shell.filter((r) => !r.cloud),

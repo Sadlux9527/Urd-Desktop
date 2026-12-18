@@ -49,13 +49,17 @@ async function boot() {
 
   const sent: string[] = [];
   let hostReady = false;
-  const fromHost = (msg: PopMsg) => win.__c2native!.emit({ type: "win.message", from: 0, msg: { j: JSON.stringify(msg) } });
+  const fromHost = (msg: PopMsg) =>
+    win.__c2native!.emit({ type: "win.message", from: 0, msg: { j: JSON.stringify(msg) } });
   const native = {
     async postMessage(call: { op: string; to?: number; msg?: { j: string } }) {
       if (call.op === "win.hello") return { win: 17 };
       if (call.op !== "win.post" || call.to !== 0 || !call.msg) return null;
       const msg = JSON.parse(call.msg.j) as PopMsg;
-      if (msg.t === "ready") { hostReady = true; tell(); }
+      if (msg.t === "ready") {
+        hostReady = true;
+        tell();
+      }
       if (msg.t === "invoke") {
         const t = (msg.args.msg as { t?: string } | undefined)?.t;
         if (msg.cmd === "control" && t && isBillingRequest(t)) sent.push(t);
@@ -69,7 +73,11 @@ async function boot() {
   win.billingTest = {
     ready: () => hostReady && !!document.querySelector(".popout-page"),
     async status(status) {
-      fromHost({ t: "state", full: status === "offline", patch: { conn: "ready", status, usage: { cloud: true }, folder: `/test/${status}` } });
+      fromHost({
+        t: "state",
+        full: status === "offline",
+        patch: { conn: "ready", status, usage: { cloud: true }, folder: `/test/${status}` },
+      });
     },
     requests: () => sent,
   };

@@ -22,12 +22,20 @@ pub fn path(identifier: &str) -> PathBuf {
 /// `http://名字:密码@主机:端口` → 不带密码的地址 + 密码。写法和核心的 through_proxy 一致：最后一个 @ 前是账号，第一个 : 后是密码。
 pub fn split_proxy(proxy: &str) -> (String, Option<Zeroizing<String>>) {
     let proxy = proxy.trim();
-    let (scheme, rest) = proxy.split_once("://")
+    let (scheme, rest) = proxy
+        .split_once("://")
         .filter(|(prefix, _)| {
-            prefix.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-                && prefix.bytes().all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
+            prefix
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
+                && prefix
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
         })
-        .map_or(("", proxy), |(prefix, rest)| (&proxy[..prefix.len() + 3], rest));
+        .map_or(("", proxy), |(prefix, rest)| {
+            (&proxy[..prefix.len() + 3], rest)
+        });
     match rest.rsplit_once('@') {
         Some((auth, host)) => match auth.split_once(':') {
             Some((user, pass)) => (
@@ -52,7 +60,11 @@ fn vault(service: &str, proxy: &str) -> keyring::Result<Box<keyring::credential:
 
 pub fn proxy_service(identifier: &str) -> String {
     // 沿用正式版钥匙串服务名，让已有的代理密码在改名后仍可用。
-    if identifier == "io.urd.desktop" { "com.c2desktop.app.proxy".into() } else { format!("{identifier}.proxy") }
+    if identifier == "io.urd.desktop" {
+        "com.c2desktop.app.proxy".into()
+    } else {
+        format!("{identifier}.proxy")
+    }
 }
 
 /// 存代理：密码进钥匙串，返回可以写进设置文件的地址。

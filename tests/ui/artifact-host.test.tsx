@@ -2,13 +2,16 @@ import { fake } from "./mount";
 import { afterEach, expect, test } from "vitest";
 import { hostBinary } from "../../src/artifacts/install";
 
-afterEach(() => { delete fake.on.native; });
+afterEach(() => {
+  delete fake.on.native;
+});
 
 test("artifact host compiles and caches separately for Intel and Apple Silicon", async () => {
   let arch = "x86_64";
   const targets: string[] = [];
   fake.on.native = ({ op, args }) => {
-    if (op === "hello") return { platform: "mac", bundleId: "test", dataDir: "/tmp/test", ops: ["proc.run", "fs.stat", "fs.write"] };
+    if (op === "hello")
+      return { platform: "mac", bundleId: "test", dataDir: "/tmp/test", ops: ["proc.run", "fs.stat", "fs.write"] };
     if (op === "fs.stat") return { exists: args.path === "/usr/bin/swiftc" };
     if (op === "fs.write") return {};
     if (op === "proc.run") {

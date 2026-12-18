@@ -12,8 +12,8 @@ mod kernel;
 mod native;
 mod notify;
 mod open_intent;
-mod quick_entry;
 mod quick_capture;
+mod quick_entry;
 #[cfg(unix)]
 mod shell_path;
 mod tray;
@@ -44,10 +44,7 @@ fn kernel_info() -> Value {
 
 /// 打开 / 叫出窗口 / 重启官方内核：action = open | window | hide | restart | quit
 #[tauri::command]
-async fn kernel_ctl(
-    action: String,
-    exe: Option<String>,
-) -> Result<Value, String> {
+async fn kernel_ctl(action: String, exe: Option<String>) -> Result<Value, String> {
     let id = kernel::kernel_id();
     tauri::async_runtime::spawn_blocking(move || kernel::ctl(&id, &action, exe))
         .await
@@ -93,7 +90,13 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     cli_install::mac::handle_launch(&ctx.config().identifier);
     // 先隐藏再按启动意图显示，避免成品冷启动闪一下主窗口（含平台配置覆盖）。
-    if let Some(main) = ctx.config_mut().app.windows.iter_mut().find(|w| w.label == "main") {
+    if let Some(main) = ctx
+        .config_mut()
+        .app
+        .windows
+        .iter_mut()
+        .find(|w| w.label == "main")
+    {
         main.visible = false;
     }
     // 开发用：C2DESK_START=tests/smoke/index.html 让主窗口直接打开某个页面（冒烟测试）。
@@ -118,21 +121,30 @@ pub fn run() {
     });
     let built = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            launch(app, open_intent::parse_launch(&args, cwd.as_ref()).unwrap_or(LaunchAction::ShowMain));
+            launch(
+                app,
+                open_intent::parse_launch(&args, cwd.as_ref()).unwrap_or(LaunchAction::ShowMain),
+            );
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| {
-            if event.state == ShortcutState::Pressed {
-                quick_entry::quick_entry_toggle(app.clone());
-            }
-        }).build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        quick_entry::quick_entry_toggle(app.clone());
+                    }
+                })
+                .build(),
+        )
         // 只记 Urd 自己写的（都经过 crash::scrub 打码），依赖库的日志不进文件，免得网址里带的凭据落盘
         .plugin(
             tauri_plugin_log::Builder::new()
                 .clear_targets()
-                .target(tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
-                    file_name: Some("urd".into()),
-                }))
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("urd".into()),
+                    },
+                ))
                 .level(log::LevelFilter::Off)
                 .level_for("urd_desktop_lib", log::LevelFilter::Warn)
                 .max_file_size(1_000_000)
@@ -168,18 +180,25 @@ pub fn run() {
             let startup = app.state::<Startup>();
             let mut pending = startup.0.lock().unwrap();
             let mut actions = pending.take().unwrap();
-            if let Some(action) = open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd) {
+            if let Some(action) =
+                open_intent::parse_launch(&std::env::args().collect::<Vec<_>>(), &cwd)
+            {
                 actions.push(action);
             }
             let only_artifacts = !actions.is_empty()
-                && actions.iter().all(|a| matches!(a, LaunchAction::Artifact(_)));
+                && actions
+                    .iter()
+                    .all(|a| matches!(a, LaunchAction::Artifact(_)));
             c2::set_artifact_only(app.handle(), only_artifacts);
             drop(pending);
             if actions.is_empty() {
                 show_main(app.handle());
             } else {
                 // 小窗可能在主页面推送设置之前就被关掉。
-                if actions.iter().any(|a| matches!(a, LaunchAction::Artifact(_))) {
+                if actions
+                    .iter()
+                    .any(|a| matches!(a, LaunchAction::Artifact(_)))
+                {
                     if let Ok(prefs) = c2::core_prefs(app.handle().clone(), app.state(), None) {
                         c2::set_keep_running(app.state(), prefs["keepRunning"] == true);
                     }
@@ -195,7 +214,9 @@ pub fn run() {
             }
             // Claude 每用一步鼠标键盘，窗口都知道（顶上的「Claude 正在操控这台电脑」）
             let seen = app.handle().clone();
-            c2ly_core::desktop::set_watcher(Box::new(move |tool, what| c2::desktop_step(&seen, tool, what)));
+            c2ly_core::desktop::set_watcher(Box::new(move |tool, what| {
+                c2::desktop_step(&seen, tool, what)
+            }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -331,22 +352,24 @@ pub fn run() {
         }
     });
     app.run(|app, event| match event {
-            tauri::RunEvent::ExitRequested { code: Some(0), api, .. } => {
-                if exit_guard::request_quit(app) {
-                    api.prevent_exit();
-                }
+        tauri::RunEvent::ExitRequested {
+            code: Some(0), api, ..
+        } => {
+            if exit_guard::request_quit(app) {
+                api.prevent_exit();
             }
-            tauri::RunEvent::Exit => {
-                quick_capture::clear(app);
-                let _ = app.global_shortcut().unregister_all();
-                app.state::<keepawake::KeepAwake>().shutdown();
-                c2ly_core::browser::shutdown();
-                native::shutdown();
-            }
-            #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => show_main(app),
-            _ => {
-                let _ = app;
-            }
-        });
+        }
+        tauri::RunEvent::Exit => {
+            quick_capture::clear(app);
+            let _ = app.global_shortcut().unregister_all();
+            app.state::<keepawake::KeepAwake>().shutdown();
+            c2ly_core::browser::shutdown();
+            native::shutdown();
+        }
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => show_main(app),
+        _ => {
+            let _ = app;
+        }
+    });
 }

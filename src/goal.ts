@@ -13,19 +13,30 @@ export const GOAL_MAX = 4000; // 官方文档：条件最多 4000 字
 const KEY = "c2-refresh-goal";
 const CLEAR = new Set(["clear", "stop", "off", "reset", "none", "cancel"]);
 
-export interface Goal { session: string; cond: string; since: number }
+export interface Goal {
+  session: string;
+  cond: string;
+  since: number;
+}
 
 type G = { goal: Goal | null; set(g: Goal | null): void };
 const load = (): Goal | null => {
   try {
     const g = JSON.parse(localStorage.getItem(KEY) || "null");
     return g?.session && g.session !== "__new__" ? g : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 };
 export const useGoal = create<G>((set) => ({
   goal: load(),
   set(g) {
-    try { if (g) localStorage.setItem(KEY, JSON.stringify(g)); else localStorage.removeItem(KEY); } catch { /* 存不下就只留在内存里 */ }
+    try {
+      if (g) localStorage.setItem(KEY, JSON.stringify(g));
+      else localStorage.removeItem(KEY);
+    } catch {
+      /* 存不下就只留在内存里 */
+    }
     set({ goal: g });
   },
 }));
@@ -57,35 +68,59 @@ export async function runGoal(arg: string): Promise<boolean> {
   // /goal clear（及别名）：清本地记录，并让 Claude Code 也清掉
   if (CLEAR.has(cond.toLowerCase())) {
     if (g && g.session === cur) useGoal.getState().set(null);
-    if (!cur) { c2.localNote("这个新对话还没有目标。"); return false; }
+    if (!cur) {
+      c2.localNote("这个新对话还没有目标。");
+      return false;
+    }
     await c2.send("/goal clear", []);
     return true;
   }
 
   // /goal：看状态。新对话里没什么可看的，在已有对话里交给 Claude Code 回答
   if (!cond) {
-    if (!cur) { c2.localNote(g ? `目标在对话「${titleOf(g.session)}」里：${g.cond}` : "现在没有目标。用法：/goal <完成条件>，/goal clear 取消。"); return false; }
+    if (!cur) {
+      c2.localNote(
+        g
+          ? `目标在对话「${titleOf(g.session)}」里：${g.cond}`
+          : "现在没有目标。用法：/goal <完成条件>，/goal clear 取消。",
+      );
+      return false;
+    }
     await c2.send("/goal", []);
     return true;
   }
 
   // /goal <条件>：设目标
-  if (cond.length > GOAL_MAX) { c2.localNote(`条件太长：${cond.length} 字，最多 ${GOAL_MAX} 字。`, "warn"); return false; }
+  if (cond.length > GOAL_MAX) {
+    c2.localNote(`条件太长：${cond.length} 字，最多 ${GOAL_MAX} 字。`, "warn");
+    return false;
+  }
   const busy = c2.sessions.find((c) => c.running && c.id !== cur);
   if (busy) {
-    c2.localNote(`对话「${listTitle(busy.title, busy.id)}」正在运行。账号同一时间只能跑一个对话，等它结束或停掉后再设目标。`, "warn");
+    c2.localNote(
+      `对话「${listTitle(busy.title, busy.id)}」正在运行。账号同一时间只能跑一个对话，等它结束或停掉后再设目标。`,
+      "warn",
+    );
     return false;
   }
   if (g && g.session !== cur) {
-    c2.localNote(`对话「${titleOf(g.session)}」里还有一个目标，同一时间只跑一个。先到那个对话里发 /goal clear，或点输入框上方 ◎ 条里的「清除」。`, "warn");
+    c2.localNote(
+      `对话「${titleOf(g.session)}」里还有一个目标，同一时间只跑一个。先到那个对话里发 /goal clear，或点输入框上方 ◎ 条里的「清除」。`,
+      "warn",
+    );
     return false;
   }
-  const account = accountWorkSignal(), since = Date.now();
-  let sent = false, destination: string | undefined;
+  const account = accountWorkSignal(),
+    since = Date.now();
+  let sent = false,
+    destination: string | undefined;
   const apply = () => {
     if (sent && destination && !account.aborted) useGoal.getState().set({ session: destination, cond, since });
   };
-  await c2.send("/goal " + cond, [], cur, undefined, (session) => { destination = session; apply(); });
+  await c2.send("/goal " + cond, [], cur, undefined, (session) => {
+    destination = session;
+    apply();
+  });
   sent = true;
   apply();
   return true;
@@ -97,7 +132,13 @@ export async function clearGoal() {
   if (!g) return;
   const c2 = useC2.getState();
   const busy = c2.sessions.find((c) => c.running && c.id !== g.session);
-  if (busy) { c2.localNote(`对话「${listTitle(busy.title, busy.id)}」正在运行，现在发不出 /goal clear（同一时间只能跑一个对话），等它结束再清。`, "warn"); return; }
+  if (busy) {
+    c2.localNote(
+      `对话「${listTitle(busy.title, busy.id)}」正在运行，现在发不出 /goal clear（同一时间只能跑一个对话），等它结束再清。`,
+      "warn",
+    );
+    return;
+  }
   useGoal.getState().set(null);
   if (g.session === c2.current) await c2.send("/goal clear", []);
   else await c2.sendToSession(g.session, "/goal clear");

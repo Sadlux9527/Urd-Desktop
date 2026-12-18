@@ -94,7 +94,14 @@ const CODE_FONTS: Record<CodeFont, string | null> = {
 /** 这两项的默认值后来换过。老用户（存过主题设置但里面没有这两项，或者从没存过）照当时的默认来 */
 const DEFAULT_WHEN_SAVED: Pick<Theme, "palette" | "proseFont"> = { palette: "claude", proseFont: "serif" };
 /** 0.4.2 及以前平时用着就会留下的记录。有这些、却没有主题记录的，是从没动过主题设置的老用户 */
-const OLD_TRACES = ["c2-refresh-sessions-v1", "c2-refresh-usage", "c2-refresh", "c2-refresh-side", "c2desk-login-day", "c2-refresh-attention"];
+const OLD_TRACES = [
+  "c2-refresh-sessions-v1",
+  "c2-refresh-usage",
+  "c2-refresh",
+  "c2-refresh-side",
+  "c2desk-login-day",
+  "c2-refresh-attention",
+];
 
 export function loadTheme(): Theme {
   try {
@@ -103,7 +110,11 @@ export function loadTheme(): Theme {
       // 第一次读主题：按新装还是老用户定下这两项并存下来。不存的话，新装的用过一阵也会留下上面那些记录，下次就被当成老用户
       const old = OLD_TRACES.some((k) => localStorage.getItem(k) !== null);
       saved = JSON.stringify(old ? DEFAULT_WHEN_SAVED : { palette: DEFAULT.palette, proseFont: DEFAULT.proseFont });
-      try { localStorage.setItem(KEY, saved); } catch { /* 存不下就只管这次 */ }
+      try {
+        localStorage.setItem(KEY, saved);
+      } catch {
+        /* 存不下就只管这次 */
+      }
     }
     const raw = JSON.parse(saved);
     // 剔除已下架的壁纸大字段，避免旧配置中的 base64 data URL 反复序列化占用配额
@@ -122,9 +133,22 @@ let flipSweep = 0;
 
 // 换配色时会变的绘制属性；只取消这些过渡，transform / opacity 的悬停反馈照常跑。
 const FLIP_PROPS = new Set([
-  "border-color", "border", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
-  "box-shadow", "color", "background-color", "background", "background-image", "outline-color",
-  "fill", "stroke", "text-decoration-color", "caret-color",
+  "border-color",
+  "border",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "box-shadow",
+  "color",
+  "background-color",
+  "background",
+  "background-image",
+  "outline-color",
+  "fill",
+  "stroke",
+  "text-decoration-color",
+  "caret-color",
 ]);
 
 function cancelFlipTransitions() {
@@ -139,7 +163,12 @@ function beginThemeFlip(root: HTMLElement) {
   root.dataset.themeFlip = "1";
   clearTimeout(flipTimer);
   cancelAnimationFrame(flipSweep);
-  flipTimer = window.setTimeout(() => { delete root.dataset.themeFlip; }, motionMs("--dsh-claude-duration-fade", 300));
+  flipTimer = window.setTimeout(
+    () => {
+      delete root.dataset.themeFlip;
+    },
+    motionMs("--dsh-claude-duration-fade", 300),
+  );
 }
 
 function finishThemeFlip(root: HTMLElement) {
@@ -157,7 +186,11 @@ const themeListeners = new Set<(t: Theme) => void>();
 export function applyTheme(t: Theme, withFlip = false, persist = true) {
   currentTheme = t;
   if (persist) {
-    try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* 存不下就保留在内存 */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(t));
+    } catch {
+      /* 存不下就保留在内存 */
+    }
   }
   const root = document.documentElement;
   const palette = PALETTES.some((p) => p.id === t.palette) ? t.palette : DEFAULT.palette;
@@ -192,7 +225,8 @@ export function applyTheme(t: Theme, withFlip = false, persist = true) {
   setOrDel("--on-accent", onWhite === null ? undefined : onWhite >= 3 ? "#ffffff" : "#141413");
   // 强调色当文字的那一档跟着自定义的强调色走
   setOrDel("--accent-ink", c.accent ? `color-mix(in oklch, ${c.accent} 80%, var(--ink))` : undefined);
-  if (c.accent) root.dataset.customAccent = ""; else delete root.dataset.customAccent;
+  if (c.accent) root.dataset.customAccent = "";
+  else delete root.dataset.customAccent;
   setOrDel("--canvas", c.canvas);
   setOrDel("--ink", c.ink);
   setOrDel("--code-ink", c.codeInk);
@@ -211,7 +245,11 @@ export function applyTheme(t: Theme, withFlip = false, persist = true) {
 
 /** 单一写入入口：基于最新主题增量合并并广播，Footer / Settings / Sidebar 不再各自保存旧状态互相覆盖 */
 export function updateTheme(patch: Partial<Theme>, withFlip = false): Theme {
-  const next: Theme = { ...currentTheme, ...patch, custom: patch.custom ? { ...patch.custom } : { ...currentTheme.custom } };
+  const next: Theme = {
+    ...currentTheme,
+    ...patch,
+    custom: patch.custom ? { ...patch.custom } : { ...currentTheme.custom },
+  };
   applyTheme(next, withFlip);
   return next;
 }
@@ -268,13 +306,15 @@ function luminance([r, g, b]: [number, number, number]): number {
 
 /** 计算两个颜色之间的 WCAG 对比度（1 ～ 21），半透明背景自动按 baseBg（默认画布）混合。 */
 export function contrastRatio(fg: string, bg: string, baseBg?: string): number | null {
-  const a = parseRgbCss(fg), b = parseRgbCss(bg);
+  const a = parseRgbCss(fg),
+    b = parseRgbCss(bg);
   if (!a || !b) return null;
   const baseRaw = baseBg ? parseRgbCss(baseBg) : null;
   const base: [number, number, number] = baseRaw ? [baseRaw[0], baseRaw[1], baseRaw[2]] : [255, 255, 255];
   const bgRgb = b[3] < 1 ? compositeOver(b, base) : ([b[0], b[1], b[2]] as [number, number, number]);
   const fgRgb = a[3] < 1 ? compositeOver(a, bgRgb) : ([a[0], a[1], a[2]] as [number, number, number]);
-  const la = luminance(fgRgb), lb = luminance(bgRgb);
+  const la = luminance(fgRgb),
+    lb = luminance(bgRgb);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
@@ -293,7 +333,10 @@ export function resolveCssColor(varName: string): string {
 export function resolveCssHex(varName: string, fallback = "#d97757"): string {
   const p = parseRgbCss(resolveCssColor(varName));
   if (!p) return fallback;
-  const hex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  const hex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, "0");
   return `#${hex(p[0])}${hex(p[1])}${hex(p[2])}`;
 }
 

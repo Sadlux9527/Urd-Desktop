@@ -29,16 +29,21 @@ function select(el: Element, from: string, to = from) {
   // 高亮会把一行字拆进好几个节点：在连起来的字里找，再换回节点和偏移
   const all = nodes.map((n) => n.data).join("");
   const at = (i: number): [Text, number] => {
-    for (const n of nodes) { if (i <= n.data.length) return [n, i]; i -= n.data.length; }
+    for (const n of nodes) {
+      if (i <= n.data.length) return [n, i];
+      i -= n.data.length;
+    }
     throw new Error("超出范围");
   };
-  const start = all.indexOf(from), end = all.indexOf(to, start) + to.length;
+  const start = all.indexOf(from),
+    end = all.indexOf(to, start) + to.length;
   if (start < 0 || end < to.length) throw new Error(`找不到「${from}」到「${to}」`);
   const r = document.createRange();
   r.setStart(...at(start));
   r.setEnd(...at(end));
   const sel = getSelection()!;
-  sel.removeAllRanges(); sel.addRange(r);
+  sel.removeAllRanges();
+  sel.addRange(r);
   return r;
 }
 const answer = () => [...document.querySelectorAll(".chat .m.ai .prose")].at(-1)!;
@@ -55,7 +60,13 @@ afterEach(() => {
   useC2.setState({ splitSession: null, panelOpen: false });
 });
 
-const both = () => show(<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}><Chat /><Composer /></div>);
+const both = () =>
+  show(
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <Chat />
+      <Composer />
+    </div>,
+  );
 
 test("点引用只聚焦，保留输入框的文字和光标选区", async () => {
   await both();
@@ -92,7 +103,9 @@ test("回答里选中一段，点「引用」：输入框上方多一张卡，�
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1));
   const q = "第二段讲重试的次数";
-  expect(got("chat_send")[0].text).toBe(`<c2-attachment name="引用" type="quote" range="回答里的 1 行" chars="${q.length}">\n${q}\n</c2-attachment>\n\n这里为什么是三次？`);
+  expect(got("chat_send")[0].text).toBe(
+    `<c2-attachment name="引用" type="quote" range="回答里的 1 行" chars="${q.length}">\n${q}\n</c2-attachment>\n\n这里为什么是三次？`,
+  );
 });
 
 test("引一大段没有换行的字：卡上只放头一段，不把整行塞进去", async () => {
@@ -109,14 +122,25 @@ test("引一大段没有换行的字：卡上只放头一段，不把整行塞�
 
 test("工具条上的「记到项目」：草稿是选中的那段，代码块可以附上当样本", async () => {
   // 单独一个对话：同一个对话、同样编号的历史，store 会当成已经加载过
-  await list(conv("a", "甲", { folder: "/work", on_computer: true }), conv("c", "丙", { folder: "/work", on_computer: true }));
+  await list(
+    conv("a", "甲", { folder: "/work", on_computer: true }),
+    conv("c", "丙", { folder: "/work", on_computer: true }),
+  );
   st().open("c");
-  await show(<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}><Chat /><Composer /><DecisionDialog /></div>);
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <Chat />
+      <Composer />
+      <DecisionDialog />
+    </div>,
+  );
   await history("c", seal([user("问"), text("以后都用 pnpm，不用 npm。\n\n```sh\npnpm i\n```"), stats()]));
   await vi.waitFor(() => expect(answer().textContent).toContain("以后都用"));
   select(answer(), "以后都用 pnpm", "不用 npm");
   await userEvent.click(btn("记到项目"));
-  await expect.element(page.getByRole("dialog", { name: "记到项目" }).getByRole("textbox")).toHaveValue("以后都用 pnpm，不用 npm");
+  await expect
+    .element(page.getByRole("dialog", { name: "记到项目" }).getByRole("textbox"))
+    .toHaveValue("以后都用 pnpm，不用 npm");
   expect(useProject.getState().draft?.samples).toEqual([{ lang: "sh", code: "pnpm i" }]);
   useProject.getState().setDraft(null);
 });
@@ -128,7 +152,8 @@ test("工具条在选中的字上面，不挡字，靠窗口边也看得全；Es
 
   const r = select(answer(), "开头");
   await expect.element(bar).toBeVisible();
-  const b = bar.element().getBoundingClientRect(), s = r.getBoundingClientRect();
+  const b = bar.element().getBoundingClientRect(),
+    s = r.getBoundingClientRect();
   expect(b.bottom <= s.top || b.top >= s.bottom, "工具条和选中的字重叠了").toBe(true);
   expect(b.left).toBeGreaterThanOrEqual(0);
   expect(b.right).toBeLessThanOrEqual(innerWidth);
@@ -164,7 +189,9 @@ test("正在输出的回答里选中不出工具条，输出完再选就有", as
   await new Promise(requestAnimationFrame);
   expect(bar.query()).toBeNull();
 
-  await live("text", "正在写的第一句话"); await live("mark", "m2"); await live("status", "idle");
+  await live("text", "正在写的第一句话");
+  await live("mark", "m2");
+  await live("status", "idle");
   await vi.waitFor(() => expect(document.querySelector(".chat .m.ai.streaming")).toBeNull());
   select(answer(), "第一句");
   await expect.element(bar).toBeVisible();
@@ -190,7 +217,8 @@ test("引用的卡片切到别的对话再回来还在，点 × 能去掉", asyn
 
 test("从这里重来：发过的引用卡带回来；重来前后新引用的不被清掉，取消只去掉带回来的", async () => {
   await both();
-  const sent = '<c2-attachment name="引用" type="quote" range="回答里的 1 行" chars="4">\n旧的引用\n</c2-attachment>\n\n照这个改';
+  const sent =
+    '<c2-attachment name="引用" type="quote" range="回答里的 1 行" chars="4">\n旧的引用\n</c2-attachment>\n\n照这个改';
   await history("a", seal([user(sent), mark("m1"), text("新的回答里有一句话"), mark("m2"), stats()]));
   /** 输入框上方的卡（不算历史里那条消息的） */
   const names = () => [...document.querySelectorAll(".composer .att-tray .att-open")].map((x) => x.textContent!);
@@ -219,8 +247,17 @@ test("从这里重来：发过的引用卡带回来；重来前后新引用的�
 
 test("文件页选中几行：卡片写着路径和行号，发出去是那几行原样", async () => {
   put("/work/src/a.ts", "const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;\n");
-  st().setPanel(true); st().setPanelTab("files");
-  await show(<div style={{ display: "flex", flex: 1, minHeight: 0 }}><div className="main" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}><Chat /><Composer /></div><RightPanel /></div>);
+  st().setPanel(true);
+  st().setPanelTab("files");
+  await show(
+    <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div className="main" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <Chat />
+        <Composer />
+      </div>
+      <RightPanel />
+    </div>,
+  );
   await history("a", seal([user("问"), text("答"), stats()]));
   await st().openPanelFile("src/a.ts");
   const code = page.getByRole("complementary", { name: "工作区侧栏" }).element();
@@ -231,7 +268,11 @@ test("文件页选中几行：卡片写着路径和行号，发出去是那几�
   expect(btn("记到项目").query()).toBeNull();
   await userEvent.click(btn("引用"));
   await vi.waitFor(() => expect(card(/^src\/a ?\.ts:2-3/).element().textContent).toContain("const b = 2;"));
-  expect(card(/^src\/a ?\.ts:2-3/).element().getAttribute("title")).toMatch(/^第 2-3 行 · /);
+  expect(
+    card(/^src\/a ?\.ts:2-3/)
+      .element()
+      .getAttribute("title"),
+  ).toMatch(/^第 2-3 行 · /);
   await userEvent.fill(box, "看看");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1));
@@ -240,14 +281,34 @@ test("文件页选中几行：卡片写着路径和行号，发出去是那几�
 });
 
 test("改动页选中几行：带改后的行号；拖着选不会打开评论框", async () => {
-  st().setPanel(true); st().setPanelTab("changes");
+  st().setPanel(true);
+  st().setPanelTab("changes");
   useC2.setState({ activities: [], panelTabs: ["changes", "files"] });
-  await show(<div style={{ display: "flex", flex: 1, minHeight: 0 }}><div className="main" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}><Chat /><Composer /></div><RightPanel /></div>);
+  await show(
+    <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div className="main" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <Chat />
+        <Composer />
+      </div>
+      <RightPanel />
+    </div>,
+  );
   await history("a", seal([user("问"), text("答"), stats()]));
-  await push("c2ly-activity", { id: "e1", tool: "fs_edit", path: "src/b.ts", old: "一\n二\n", new: "一\n新二\n新三\n", ok: true, at: Date.now(), root: "/work", conv: "a" });
+  await push("c2ly-activity", {
+    id: "e1",
+    tool: "fs_edit",
+    path: "src/b.ts",
+    old: "一\n二\n",
+    new: "一\n新二\n新三\n",
+    ok: true,
+    at: Date.now(),
+    root: "/work",
+    conv: "a",
+  });
   const panel = page.getByRole("complementary", { name: "工作区侧栏" });
   await vi.waitFor(async () => {
-    if (!panel.element().querySelector(".p-diff")) await userEvent.click(panel.getByRole("button", { name: /src\/b\.ts/ }).first());
+    if (!panel.element().querySelector(".p-diff"))
+      await userEvent.click(panel.getByRole("button", { name: /src\/b\.ts/ }).first());
     expect(panel.element().querySelector(".p-diff")?.textContent).toContain("新三");
   });
   const diff = panel.element().querySelector(".p-diff")!;

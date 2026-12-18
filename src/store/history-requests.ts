@@ -25,7 +25,10 @@ export function createHistoryRequests(open: () => (Timeline | null)[]) {
       const waiting = targets.filter((t): t is Timeline => !!t);
       const request: HistoryRequest = { before, local, failed, timer: 0 };
       if (waiting.length) request.timer = window.setTimeout(() => failed("等待历史回包超时"), HISTORY_TIMEOUT_MS);
-      for (const t of waiting) { clear(t); pending.set(t, request); }
+      for (const t of waiting) {
+        clear(t);
+        pending.set(t, request);
+      }
       return request;
     },
     owns: (t: Timeline, request: HistoryRequest) => pending.get(t) === request,
@@ -58,6 +61,8 @@ export function createHistoryRequests(open: () => (Timeline | null)[]) {
       if (first && first !== before) stalled.delete(t);
       else if (stalled.get(t) !== null) stalled.set(t, before);
     },
-    olderFailed(t: Timeline) { stalled.set(t, null); },
+    olderFailed(t: Timeline) {
+      stalled.set(t, null);
+    },
   };
 }

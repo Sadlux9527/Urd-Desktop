@@ -15,12 +15,16 @@ async function pngBytes(file: File) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
     if (!blob) throw new Error("无法转换图片");
     return new Uint8Array(await blob.arrayBuffer());
-  } finally { bmp.close(); }
+  } finally {
+    bmp.close();
+  }
 }
 
 async function makeShot(file?: File): Promise<Shot | null> {
-  const pasted = file && await pngBytes(file);
-  const path = pasted ? await invoke<string>("quick_entry_save", pasted) : await invoke<string | null>("quick_entry_capture");
+  const pasted = file && (await pngBytes(file));
+  const path = pasted
+    ? await invoke<string>("quick_entry_save", pasted)
+    : await invoke<string | null>("quick_entry_capture");
   if (!path) return null;
   try {
     const bytes = pasted ?? new Uint8Array(await invoke<ArrayBuffer>("quick_entry_read", { path }));
@@ -113,7 +117,12 @@ export function QuickEntry() {
 
   return (
     <div className="quick-entry" ref={bar}>
-      <textarea ref={input} aria-label="快速输入" autoFocus rows={1} readOnly={busy}
+      <textarea
+        ref={input}
+        aria-label="快速输入"
+        autoFocus
+        rows={1}
+        readOnly={busy}
         placeholder="想在新对话里聊什么？"
         onPaste={(e) => {
           const files = clipboardFiles(e.clipboardData).filter((file) => file.type.startsWith("image/"));
@@ -135,22 +144,49 @@ export function QuickEntry() {
             e.preventDefault();
             void submit(e.currentTarget);
           }
-        }} />
-      {shots.length > 0 && <div className="quick-shots">
-        {shots.map(({ path, url }, i) => <div className="thumb" key={path}>
-          <img src={url} alt={`图片 ${i + 1}`} />
-          <button disabled={busy} aria-label="去掉这张图" onClick={() => void remove(path)}>×</button>
-        </div>)}
-      </div>}
-      {error && <div className="quick-error" role="alert">
-        {error === "screen-permission" ? <>
-          请到「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Urd。
-          <button onClick={() => void invoke("quick_entry_settings").catch(() => setError("请手动打开系统设置，在屏幕与系统音频录制中允许 Urd"))}>前往系统设置</button>
-        </> : error}
-      </div>}
+        }}
+      />
+      {shots.length > 0 && (
+        <div className="quick-shots">
+          {shots.map(({ path, url }, i) => (
+            <div className="thumb" key={path}>
+              <img src={url} alt={`图片 ${i + 1}`} />
+              <button disabled={busy} aria-label="去掉这张图" onClick={() => void remove(path)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {error && (
+        <div className="quick-error" role="alert">
+          {error === "screen-permission" ? (
+            <>
+              请到「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Urd。
+              <button
+                onClick={() =>
+                  void invoke("quick_entry_settings").catch(() =>
+                    setError("请手动打开系统设置，在屏幕与系统音频录制中允许 Urd"),
+                  )
+                }
+              >
+                前往系统设置
+              </button>
+            </>
+          ) : (
+            error
+          )}
+        </div>
+      )}
       <div className="quick-hint">
         <strong>Urd</strong>
-        <button disabled={busy || shots.length >= IMAGE_LIMIT} title={shots.length >= IMAGE_LIMIT ? limit : "截图"} onClick={() => void attach()}>截图</button>
+        <button
+          disabled={busy || shots.length >= IMAGE_LIMIT}
+          title={shots.length >= IMAGE_LIMIT ? limit : "截图"}
+          onClick={() => void attach()}
+        >
+          截图
+        </button>
         <span>Enter 填入新对话草稿 · Shift+Enter 换行 · Esc 隐藏</span>
       </div>
     </div>

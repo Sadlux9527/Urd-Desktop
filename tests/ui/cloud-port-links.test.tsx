@@ -15,9 +15,14 @@ const routes: object[] = [];
 beforeEach(() => {
   handlers = { ...fake.on };
   routes.length = 0;
-  fake.on.port_forward = (args) => { routes.push(args); return 43123; };
+  fake.on.port_forward = (args) => {
+    routes.push(args);
+    return 43123;
+  };
   fake.on.port_list = () => [];
-  fake.on["plugin:opener|open_url"] = (args) => { routes.push(args); };
+  fake.on["plugin:opener|open_url"] = (args) => {
+    routes.push(args);
+  };
   state().setPanel(false);
 });
 

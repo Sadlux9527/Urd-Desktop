@@ -1,7 +1,7 @@
 //! pty.*：本机交互终端，底层是 WezTerm 的 portable-pty（macOS/Linux 伪终端，Windows ConPTY）。
 //! 每个会话一个读线程，输出推 pty.data 事件给订阅的窗口，同时留最近 64KB 给页面刷新后 pty.attach 回放。
 
-use super::{b64, emit_to, expand, home, proc, s, shown, R, PTY_RING};
+use super::{b64, emit_to, expand, home, proc, s, shown, PTY_RING, R};
 use base64::Engine;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde_json::{json, Value};
@@ -52,7 +52,10 @@ fn with<T>(f: impl FnOnce(&mut HashMap<u32, Pty>) -> T) -> T {
 }
 
 fn retain_recent_exited<T>(m: &mut HashMap<u32, T>, is_exited: impl Fn(&T) -> bool, limit: usize) {
-    let mut exited: Vec<u32> = m.iter().filter_map(|(id, p)| is_exited(p).then_some(*id)).collect();
+    let mut exited: Vec<u32> = m
+        .iter()
+        .filter_map(|(id, p)| is_exited(p).then_some(*id))
+        .collect();
     exited.sort_unstable();
     let excess = exited.len().saturating_sub(limit);
     for id in exited.into_iter().take(excess) {
@@ -65,24 +68,52 @@ fn default_argv() -> Vec<String> {
     {
         // 全新的 Windows 默认不许跑任何 .ps1，npm / pnpm 敲下去就报错（PowerShell 优先选 npm.ps1）。
         // 只给这个终端进程放开本地脚本，不改系统设置；公司组策略另有规定时以组策略为准
-        ["powershell.exe", "-NoLogo", "-ExecutionPolicy", "RemoteSigned"].map(String::from).to_vec()
+        [
+            "powershell.exe",
+            "-NoLogo",
+            "-ExecutionPolicy",
+            "RemoteSigned",
+        ]
+        .map(String::from)
+        .to_vec()
     }
     #[cfg(not(windows))]
     {
-        let sh = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".into());
+        let sh = std::env::var("SHELL")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "/bin/zsh".into());
         vec![sh, "-l".into()]
     }
 }
 
 fn size(a: &Value) -> PtySize {
     let n = |k: &str, d: u16| a[k].as_u64().map(|v| v.clamp(1, 1000) as u16).unwrap_or(d);
-    PtySize { rows: n("rows", 24), cols: n("cols", 80), pixel_width: 0, pixel_height: 0 }
+    PtySize {
+        rows: n("rows", 24),
+        cols: n("cols", 80),
+        pixel_width: 0,
+        pixel_height: 0,
+    }
 }
 
 fn open(app: &AppHandle, w: &WebviewWindow, a: &Value) -> R {
-    let argv: Vec<String> = a["argv"].as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).filter(|v: &Vec<String>| !v.is_empty()).unwrap_or_else(default_argv);
-    let cwd = s(a, "cwd").filter(|c| !c.is_empty()).map(|c| expand(c, &home())).unwrap_or_else(home);
-    let pair = native_pty_system().openpty(size(a)).map_err(|e| e.to_string())?;
+    let argv: Vec<String> = a["argv"]
+        .as_array()
+        .map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(default_argv);
+    let cwd = s(a, "cwd")
+        .filter(|c| !c.is_empty())
+        .map(|c| expand(c, &home()))
+        .unwrap_or_else(home);
+    let pair = native_pty_system()
+        .openpty(size(a))
+        .map_err(|e| e.to_string())?;
     let mut cmd = CommandBuilder::new(proc::resolve(&argv[0]).unwrap_or_else(|| (&argv[0]).into()));
     cmd.args(&argv[1..]);
     cmd.cwd(&cwd);
@@ -99,22 +130,41 @@ fn open(app: &AppHandle, w: &WebviewWindow, a: &Value) -> R {
             }
         }
     }
-    let child = pair.slave.spawn_command(cmd).map_err(|e| format!("启动失败：{e}"))?;
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("启动失败：{e}"))?;
     drop(pair.slave);
     let pid = child.process_id().unwrap_or(0);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
     let killer = child.clone_killer();
 
-    let id = { let mut n = NEXT.lock().unwrap_or_else(|e| e.into_inner()); *n += 1; *n };
+    let id = {
+        let mut n = NEXT.lock().unwrap_or_else(|e| e.into_inner());
+        *n += 1;
+        *n
+    };
     let owner = Arc::new(Mutex::new(w.label().to_string()));
     let ring = Arc::new(Mutex::new(VecDeque::with_capacity(PTY_RING)));
     let exit = Arc::new(Mutex::new(None));
     let writer = writer_queue(writer);
-    with(|m| m.insert(id, Pty {
-        pid, argv0: argv[0].clone(), cwd: shown(&cwd), master: Some(pair.master),
-        writer: Some(writer.clone()), killer, owner: owner.clone(), ring: ring.clone(), exit: exit.clone(),
-    }));
+    with(|m| {
+        m.insert(
+            id,
+            Pty {
+                pid,
+                argv0: argv[0].clone(),
+                cwd: shown(&cwd),
+                master: Some(pair.master),
+                writer: Some(writer.clone()),
+                killer,
+                owner: owner.clone(),
+                ring: ring.clone(),
+                exit: exit.clone(),
+            },
+        )
+    });
 
     let app = app.clone();
     let wait = wait_exit(id, child);
@@ -145,7 +195,11 @@ fn open(app: &AppHandle, w: &WebviewWindow, a: &Value) -> R {
                         r.drain(..over);
                     }
                     let to = owner.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                    emit_to(&app, &to, json!({ "type": "pty.data", "id": id, "b64": b64().encode(&out) }));
+                    emit_to(
+                        &app,
+                        &to,
+                        json!({ "type": "pty.data", "id": id, "b64": b64().encode(&out) }),
+                    );
                 }
             }
         }
@@ -165,7 +219,11 @@ fn open(app: &AppHandle, w: &WebviewWindow, a: &Value) -> R {
         drop(master);
         drop(writer);
         let to = owner.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        emit_to(&app, &to, json!({ "type": "pty.exit", "id": id, "code": code }));
+        emit_to(
+            &app,
+            &to,
+            json!({ "type": "pty.exit", "id": id, "code": code }),
+        );
     });
     Ok(json!({ "id": id, "pid": pid }))
 }
@@ -189,12 +247,20 @@ fn wait_exit(_id: u32, mut child: Box<dyn Child + Send + Sync>) -> impl FnOnce()
 }
 
 fn exited(p: &Pty) -> (bool, i64) {
-    match *p.exit.lock().unwrap_or_else(|e| e.into_inner()) { Some(c) => (true, c), None => (false, 0) }
+    match *p.exit.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(c) => (true, c),
+        None => (false, 0),
+    }
 }
 
 #[cfg(unix)]
 fn signal(p: &mut Pty, sig: i64) -> bool {
-    let sig = match sig { 2 => libc::SIGINT, 9 => libc::SIGKILL, 15 => libc::SIGTERM, _ => libc::SIGHUP };
+    let sig = match sig {
+        2 => libc::SIGINT,
+        9 => libc::SIGKILL,
+        15 => libc::SIGTERM,
+        _ => libc::SIGHUP,
+    };
     let pid = p.pid as libc::pid_t;
     let r1 = unsafe { libc::kill(-pid, sig) };
     let r2 = unsafe { libc::kill(pid, sig) };
@@ -239,12 +305,24 @@ pub fn handle(app: &AppHandle, w: &WebviewWindow, op: &str, a: &Value) -> R {
                     .map_err(|_| "pty 写入线程已结束")?;
                 Ok(json!({ "written": n }))
             }
-            "pty.resize" => Ok(json!({ "ok": !ex && p.master.as_ref().is_some_and(|x| x.resize(size(a)).is_ok()) })),
-            "pty.kill" => Ok(json!({ "ok": !ex && signal(p, a["sig"].as_i64().or(a["signal"].as_i64()).unwrap_or(1)) })),
+            "pty.resize" => Ok(
+                json!({ "ok": !ex && p.master.as_ref().is_some_and(|x| x.resize(size(a)).is_ok()) }),
+            ),
+            "pty.kill" => Ok(
+                json!({ "ok": !ex && signal(p, a["sig"].as_i64().or(a["signal"].as_i64()).unwrap_or(1)) }),
+            ),
             "pty.attach" => {
                 *p.owner.lock().unwrap_or_else(|e| e.into_inner()) = w.label().to_string();
-                let replay: Vec<u8> = p.ring.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
-                Ok(json!({ "id": id, "pid": p.pid, "exited": ex, "code": code, "replay": b64().encode(replay) }))
+                let replay: Vec<u8> = p
+                    .ring
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .iter()
+                    .copied()
+                    .collect();
+                Ok(
+                    json!({ "id": id, "pid": p.pid, "exited": ex, "code": code, "replay": b64().encode(replay) }),
+                )
             }
             _ => Err(format!("unknown op {op}")),
         }

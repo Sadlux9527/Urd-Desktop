@@ -114,19 +114,26 @@ async function resolveRunner(): Promise<{ nodeBin: string; runnerPath: string; d
 }
 
 /** 用 node 直接跑 runner（不经过 shell），取输出最后一行的 JSON。 */
-async function runRunner(
-  subArgs: string[],
-  timeoutMs = 30_000,
-): Promise<any> {
+async function runRunner(subArgs: string[], timeoutMs = 30_000): Promise<any> {
   const { nodeBin, runnerPath, dataDir } = await resolveRunner();
-  const r = await native.runProc(nodeBin, [runnerPath, ...subArgs], { cwd: dataDir, timeoutMs, maxOutput: 8 * 1024 * 1024 });
+  const r = await native.runProc(nodeBin, [runnerPath, ...subArgs], {
+    cwd: dataDir,
+    timeoutMs,
+    maxOutput: 8 * 1024 * 1024,
+  });
   if (r.timedOut) return { ok: false, error: `操作超时（${timeoutMs}ms）` };
-  const text = (r.stdout.trim() || r.stderr.trim());
-  const lastLine = text.split("\n").filter((l) => l.trim()).pop() || "";
+  const text = r.stdout.trim() || r.stderr.trim();
+  const lastLine =
+    text
+      .split("\n")
+      .filter((l) => l.trim())
+      .pop() || "";
   try {
     return JSON.parse(lastLine);
   } catch {
-    try { return JSON.parse(text); } catch {
+    try {
+      return JSON.parse(text);
+    } catch {
       return { ok: false, error: text || `runner 退出码 ${r.code}` };
     }
   }
@@ -138,10 +145,15 @@ export async function mcpbServerCommand(extId: string): Promise<string> {
 }
 
 /** 判断某条 C2 MCP 注册项是否归属本 MCPB 扩展（防止安装覆盖或卸载误删用户手工注册的同名 MCP）。 */
-export function isMcpbOwnedServer(cfg: { command?: string; args?: string[] } | null | undefined, extId: string): boolean {
+export function isMcpbOwnedServer(
+  cfg: { command?: string; args?: string[] } | null | undefined,
+  extId: string,
+): boolean {
   if (!cfg) return false;
   const full = [cfg.command || "", ...(cfg.args || [])].join(" ");
-  return full.includes("mcpb-runner/runner.mjs") && (full.includes(` run "${extId}"`) || full.endsWith(` run ${extId}`));
+  return (
+    full.includes("mcpb-runner/runner.mjs") && (full.includes(` run "${extId}"`) || full.endsWith(` run ${extId}`))
+  );
 }
 
 async function readInstalledMeta(dataDir: string, extId: string): Promise<McpbInstalledExt | null> {
@@ -160,7 +172,9 @@ export async function listInstalledMcpb(): Promise<McpbInstalledExt[]> {
   const h = await native.hello();
   if (!h?.dataDir) return [];
   const dataDir = h.dataDir.replace(/\/+$/, "");
-  const list = await native.call<{ entries: { name: string; type: string }[] }>("fs.list", { path: "extensions" }).catch(() => null);
+  const list = await native
+    .call<{ entries: { name: string; type: string }[] }>("fs.list", { path: "extensions" })
+    .catch(() => null);
   if (!list?.entries) return [];
   const out: McpbInstalledExt[] = [];
   for (const e of list.entries) {
@@ -275,10 +289,20 @@ export async function installMcpb(
   // 读取旧激活版本的 0600 密钥（升级时如果用户没有重新输入已保存的敏感项，沿用旧值；绝不改动旧版本的 secrets.json！）
   let oldSecrets: Record<string, string> = {};
   if (existing) {
-    const verSecTxt = await native.readText(`${dataDir}/extensions/${extId}/versions/${existing.activeVersion}/secrets.json`, 256 * 1024).catch(() => "");
-    const legacySecTxt = verSecTxt ? "" : await native.readText(`${dataDir}/extensions/${extId}/secrets.json`, 256 * 1024).catch(() => "");
+    const verSecTxt = await native
+      .readText(`${dataDir}/extensions/${extId}/versions/${existing.activeVersion}/secrets.json`, 256 * 1024)
+      .catch(() => "");
+    const legacySecTxt = verSecTxt
+      ? ""
+      : await native.readText(`${dataDir}/extensions/${extId}/secrets.json`, 256 * 1024).catch(() => "");
     const raw = verSecTxt || legacySecTxt;
-    if (raw) { try { oldSecrets = JSON.parse(raw); } catch { /* */ } }
+    if (raw) {
+      try {
+        oldSecrets = JSON.parse(raw);
+      } catch {
+        /* */
+      }
+    }
   }
 
   const nonSensitive: Record<string, string> = {};
@@ -366,7 +390,7 @@ export async function installMcpb(
 /** 刷新已安装扩展的实时工具列表（由 runner 直接读 0600 secrets.json，不经前端）。 */
 export async function probeInstalledMcpb(extId: string): Promise<McpbProbeResult> {
   const { dataDir } = await resolveRunner();
-  const res = await runRunner(["probe-installed", extId], 20_000) as McpbProbeResult;
+  const res = (await runRunner(["probe-installed", extId], 20_000)) as McpbProbeResult;
   if (res?.ok && Array.isArray(res.tools)) {
     const meta = await readInstalledMeta(dataDir, extId);
     if (meta) {

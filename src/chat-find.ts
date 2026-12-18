@@ -16,7 +16,9 @@ function* textNodes(root: Node): Generator<Text> {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       return node instanceof Element
-        ? (node.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP)
+        ? node.matches(skip)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP
         : NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -38,27 +40,39 @@ type Entry = Omit<FindHit, "item" | "row">;
 type Source = [FindPart, step?: number];
 const projections = new WeakMap<Item, Source[]>();
 
-export function timelineFinder(
-  term: string,
-  steps?: (item: Extract<Item, { k: "steps" }>) => Iterable<Source>,
-) {
+export function timelineFinder(term: string, steps?: (item: Extract<Item, { k: "steps" }>) => Iterable<Source>) {
   const pattern = findPattern(term);
   const cached = new WeakMap<Item, Entry[]>();
   // 正在输出的回答每个查询词只取一次，答完再重建，不跟着每段新字重算；改了查询词会取到最新的字。
   const inFlight = new Map<number, Entry[]>();
   function* sources(item: Item): Generator<Source> {
     switch (item.k) {
-      case "user": yield [{ text: splitMessage(item.text).rest, selector: ".bubble" }]; break;
-      case "ai": yield [{ text: markdownFindText(item.text, item.streaming), selector: ".prose" }]; break;
-      case "note": yield [{ text: item.text }]; break;
-      case "resume": if (!item.canceled) yield [{ text: item.text }]; break;
-      case "guest": if (item.state === "done") yield [{ text: markdownFindText(item.text), selector: ".prose" }]; break;
+      case "user":
+        yield [{ text: splitMessage(item.text).rest, selector: ".bubble" }];
+        break;
+      case "ai":
+        yield [{ text: markdownFindText(item.text, item.streaming), selector: ".prose" }];
+        break;
+      case "note":
+        yield [{ text: item.text }];
+        break;
+      case "resume":
+        if (!item.canceled) yield [{ text: item.text }];
+        break;
+      case "guest":
+        if (item.state === "done") yield [{ text: markdownFindText(item.text), selector: ".prose" }];
+        break;
       case "file":
         yield [{ text: item.name, selector: ".cloud-file-name" }];
         yield [{ text: item.note, selector: ".cloud-file-note" }];
         break;
-      case "card": if (item.kind === "plan") yield [{ text: markdownFindText(String(item.data?.plan ?? "")), selector: ".prose.plan" }]; break;
-      case "steps": if (steps) yield* steps(item); break;
+      case "card":
+        if (item.kind === "plan")
+          yield [{ text: markdownFindText(String(item.data?.plan ?? "")), selector: ".prose.plan" }];
+        break;
+      case "steps":
+        if (steps) yield* steps(item);
+        break;
     }
   }
   function entries(item: Item): Entry[] {
@@ -87,9 +101,10 @@ export function timelineFinder(
   }
   return (items: Item[]): FindHit[] => {
     const hits: FindHit[] = [];
-    if (term) items.forEach((item, row) => {
-      for (const entry of entries(item)) hits.push({ ...entry, item, row });
-    });
+    if (term)
+      items.forEach((item, row) => {
+        for (const entry of entries(item)) hits.push({ ...entry, item, row });
+      });
     return hits;
   };
 }
@@ -122,14 +137,17 @@ export function centerFindHit(box: HTMLElement, row: Element, range?: Range) {
   for (let el = range?.startContainer.parentElement; el && el !== box; el = el.parentElement) {
     if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) continue;
     const style = getComputedStyle(el);
-    const view = el.getBoundingClientRect(), hit = rect();
+    const view = el.getBoundingClientRect(),
+      hit = rect();
     const zoom = view.height / el.offsetHeight || 1;
-    if (/auto|scroll/.test(style.overflowY)) el.scrollTop += (hit.top + hit.bottom - view.top - view.bottom) / (2 * zoom);
+    if (/auto|scroll/.test(style.overflowY))
+      el.scrollTop += (hit.top + hit.bottom - view.top - view.bottom) / (2 * zoom);
     if (/auto|scroll/.test(style.overflowX) && (hit.left < view.left || hit.right > view.right)) {
       el.scrollLeft += (hit.left + hit.right - view.left - view.right) / (2 * zoom);
     }
   }
-  const view = box.getBoundingClientRect(), hit = rect();
+  const view = box.getBoundingClientRect(),
+    hit = rect();
   const scale = view.height / box.offsetHeight || 1;
   box.scrollTop += (hit.top + hit.bottom - view.top - view.bottom) / (2 * scale);
 }
@@ -156,7 +174,8 @@ export function olderHits(items: Item[]) {
 /** 视口顶边往下第一行是第几个条目。rows 是消息列的全部子元素，前 leading 个不是条目，条目共 count 个 */
 export function firstRowInView(box: HTMLElement, rows: ArrayLike<Element>, leading: number, count: number): number {
   const top = box.getBoundingClientRect().top;
-  let lo = leading, hi = Math.min(rows.length, leading + count);
+  let lo = leading,
+    hi = Math.min(rows.length, leading + count);
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     if (rows[mid].getBoundingClientRect().bottom > top) hi = mid;

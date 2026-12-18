@@ -3,17 +3,102 @@
 // 例外：Brand.tsx 的标识、天鹅、上下文圆环，和顶栏两个收起按钮（里面那条线自己会动）。
 import {
   Inbox,
-  AppWindow, Archive, ArchiveRestore, ArrowUp, AtSign, CodeXml, FolderSearch, Bookmark, Bot, Box, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, Circle, ClipboardList, Clock,
-  Cloud, Copy, CornerDownLeft, CreditCard, Ellipsis, ExternalLink, Eye, EyeOff, File, FileArchive, FileCode, FileImage, FilePen, FileSpreadsheet, FileText, FileDiff, Files, Folder, FolderOpen, FolderPlus, FolderTree, GitFork, Globe, History, Info,
-  Keyboard, Laptop, List, Loader, MessageCircle, MessageCirclePlus, MessageSquare, Monitor, NotebookText, Palette, PencilLine, Plug, Plus, RefreshCw, RotateCcw,
-  Search, Settings, Shield, SlidersHorizontal, Sparkles, SquareTerminal, Star, Target, Terminal, TextQuote, Trash2, ArrowLeftRight, CircleUserRound, LifeBuoy, X, Zap, type LucideIcon,
+  AppWindow,
+  Archive,
+  ArchiveRestore,
+  ArrowUp,
+  AtSign,
+  CodeXml,
+  FolderSearch,
+  Bookmark,
+  Bot,
+  Box,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  ChevronUp,
+  Circle,
+  ClipboardList,
+  Clock,
+  Cloud,
+  Copy,
+  CornerDownLeft,
+  CreditCard,
+  Ellipsis,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  File,
+  FileArchive,
+  FileCode,
+  FileImage,
+  FilePen,
+  FileSpreadsheet,
+  FileText,
+  FileDiff,
+  Files,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderTree,
+  GitFork,
+  Globe,
+  History,
+  Info,
+  Keyboard,
+  Laptop,
+  List,
+  Loader,
+  MessageCircle,
+  MessageCirclePlus,
+  MessageSquare,
+  Monitor,
+  NotebookText,
+  Palette,
+  PencilLine,
+  Plug,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  SquareTerminal,
+  Star,
+  Target,
+  Terminal,
+  TextQuote,
+  Trash2,
+  ArrowLeftRight,
+  CircleUserRound,
+  LifeBuoy,
+  X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 
-export interface IconProps { size?: number; className?: string }
+export interface IconProps {
+  size?: number;
+  className?: string;
+}
 export type Icon = (p: IconProps) => React.JSX.Element;
 
-const icon = (Glyph: LucideIcon, base = 16, name = ""): Icon => ({ size = base, className = "" }) =>
-  <Glyph size={size} strokeWidth={1.25} absoluteStrokeWidth className={(name + " " + className).trim()} aria-hidden="true" />;
+const icon =
+  (Glyph: LucideIcon, base = 16, name = ""): Icon =>
+  ({ size = base, className = "" }) => (
+    <Glyph
+      size={size}
+      strokeWidth={1.25}
+      absoluteStrokeWidth
+      className={(name + " " + className).trim()}
+      aria-hidden="true"
+    />
+  );
 
 export const AgentIcon = icon(Bot);
 export const InboxIcon = icon(Inbox);
@@ -94,14 +179,20 @@ const KINDS: [RegExp, Icon][] = [
   [/\.(xlsx?|csv|tsv|numbers)$/i, icon(FileSpreadsheet)],
   [/\.(zip|t?gz|tar|7z|rar|xz|bz2|dmg)$/i, icon(FileArchive)],
   [/\.(md|mdx|txt|pdf|docx?|pptx?|pages|key|rtf|log)$/i, FileIcon],
-  [/\.(tsx?|jsx?|mjs|cjs|rs|py|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|sh|zsh|ps1|sql|html?|css|scss|less|vue|svelte|json|jsonc|ya?ml|toml|xml|lua|dart)$/i, icon(FileCode)],
+  [
+    /\.(tsx?|jsx?|mjs|cjs|rs|py|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|sh|zsh|ps1|sql|html?|css|scss|less|vue|svelte|json|jsonc|ya?ml|toml|xml|lua|dart)$/i,
+    icon(FileCode),
+  ],
 ];
-const PlainFile = icon(File), PlainDir = icon(Folder);
+const PlainFile = icon(File),
+  PlainDir = icon(Folder);
 /** 文件列表行首：按扩展名分几类 */
 export const FileKindIcon = ({ name, dir, size = 14 }: { name: string; dir?: boolean; size?: number }) => {
-  const I = dir ? PlainDir : KINDS.find(([re]) => re.test(name))?.[1] ?? PlainFile;
+  const I = dir ? PlainDir : (KINDS.find(([re]) => re.test(name))?.[1] ?? PlainFile);
   return <I size={size} className="p-fico" />;
 };
 
 /** 展开箭头：收着朝右，打开转到朝下 */
-export const Caret = ({ open, size = 12 }: { open: boolean; size?: number }) => <ChevronRightIcon size={size} className={open ? "caret is-open" : "caret"} />;
+export const Caret = ({ open, size = 12 }: { open: boolean; size?: number }) => (
+  <ChevronRightIcon size={size} className={open ? "caret is-open" : "caret"} />
+);

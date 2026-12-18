@@ -41,7 +41,15 @@ test("提问卡片的「其他回答」：选字的回车不会把半句话发�
 test("改动页的审查意见：选字的回车不保存也不发送，Esc 不丢字", async () => {
   st().setPanel(true);
   await show(<RightPanel />);
-  await push("c2ly-activity", { tool: "fs_edit", path: "a.ts", old: "旧的一行", new: "新的一行", ok: true, at: Date.now(), root: "/work" });
+  await push("c2ly-activity", {
+    tool: "fs_edit",
+    path: "a.ts",
+    old: "旧的一行",
+    new: "新的一行",
+    ok: true,
+    at: Date.now(),
+    root: "/work",
+  });
   await userEvent.click(page.getByText("新的一行"));
   const box = page.getByPlaceholder(/的修改意见/);
   await userEvent.fill(box, "换个名");
@@ -59,7 +67,12 @@ test("改动页的审查意见：选字的回车不保存也不发送，Esc 不�
 test("弹窗里选字时按 Esc 不关窗口", async () => {
   st().openSettings("general");
   st().setBtwOpen(true);
-  await show(<><SettingsModal /><BtwModal /></>);
+  await show(
+    <>
+      <SettingsModal />
+      <BtwModal />
+    </>,
+  );
   const box = page.getByPlaceholder(/顺便问一句/);
   await userEvent.fill(box, "写到一半");
   await choosing(box, "Escape");
@@ -83,8 +96,12 @@ test("弹窗里选字时按 Esc 不关窗口", async () => {
 
 test("输出页的命令框：选字的回车不会提前运行", async () => {
   const ran: string[] = [];
-  fake.on.run_shell = ({ command }) => { ran.push(command); return { code: 0, out: "" }; };
-  st().setPanel(true); st().setPanelTab("output");
+  fake.on.run_shell = ({ command }) => {
+    ran.push(command);
+    return { code: 0, out: "" };
+  };
+  st().setPanel(true);
+  st().setPanelTab("output");
   await show(<RightPanel />);
   const box = page.getByPlaceholder(/中运行命令/);
   await userEvent.fill(box, "echo 你好");

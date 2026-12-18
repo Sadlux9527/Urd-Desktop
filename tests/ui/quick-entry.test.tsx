@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 test("组字回车不提交，Shift+Enter 换行，Enter 原样填草稿", async () => {
-  const submit = fake.on.quick_entry_submit = vi.fn();
+  const submit = (fake.on.quick_entry_submit = vi.fn());
   await show(<QuickEntry />);
   const field = page.getByRole("textbox", { name: "快速输入" });
   await field.fill("第一行");
@@ -24,8 +24,8 @@ test("组字回车不提交，Shift+Enter 换行，Enter 原样填草稿", async
 });
 
 test("空白不提交，Esc 隐藏", async () => {
-  const submit = fake.on.quick_entry_submit = vi.fn();
-  const hide = fake.on.quick_entry_hide = vi.fn();
+  const submit = (fake.on.quick_entry_submit = vi.fn());
+  const hide = (fake.on.quick_entry_hide = vi.fn());
   await show(<QuickEntry />);
   await page.getByRole("textbox", { name: "快速输入" }).fill("   ");
   await userEvent.keyboard("{Enter}{Escape}");
@@ -43,8 +43,8 @@ async function png() {
 test("连截两张，删除第一张，只有图片也能提交", async () => {
   fake.on.quick_entry_capture = vi.fn().mockResolvedValueOnce("a.png").mockResolvedValueOnce("b.png");
   fake.on.quick_entry_read = vi.fn(png);
-  const deleted = fake.on.quick_entry_delete = vi.fn();
-  const submit = fake.on.quick_entry_submit = vi.fn();
+  const deleted = (fake.on.quick_entry_delete = vi.fn());
+  const submit = (fake.on.quick_entry_submit = vi.fn());
   await show(<QuickEntry />);
   await capture().click();
   await expect.element(page.getByRole("img")).toBeVisible();
@@ -54,8 +54,9 @@ test("连截两张，删除第一张，只有图片也能提交", async () => {
     await expect.poll(() => remove().all().length).toBe(2);
   } catch (e) {
     const calls = (name: string) => vi.mocked(fake.on[name]).mock.calls.length;
-    const state = `截图调用 ${calls("quick_entry_capture")} 次、读图 ${calls("quick_entry_read")} 次、删除 ${JSON.stringify(deleted.mock.calls)}；`
-      + `截图按钮${capture().element().hasAttribute("disabled") ? "不可点（还在处理）" : "可点"}；提示：${page.getByRole("alert").query()?.textContent ?? "无"}`;
+    const state =
+      `截图调用 ${calls("quick_entry_capture")} 次、读图 ${calls("quick_entry_read")} 次、删除 ${JSON.stringify(deleted.mock.calls)}；` +
+      `截图按钮${capture().element().hasAttribute("disabled") ? "不可点（还在处理）" : "可点"}；提示：${page.getByRole("alert").query()?.textContent ?? "无"}`;
     throw Object.assign(e as Error, { message: `${(e as Error).message}\n${state}` });
   }
   await remove().first().click();
@@ -67,8 +68,11 @@ test("连截两张，删除第一张，只有图片也能提交", async () => {
 });
 
 test("取消截图静默恢复，权限失败能打开设置", async () => {
-  const shot = fake.on.quick_entry_capture = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce("screen-permission");
-  const settings = fake.on.quick_entry_settings = vi.fn();
+  const shot = (fake.on.quick_entry_capture = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce("screen-permission"));
+  const settings = (fake.on.quick_entry_settings = vi.fn());
   await show(<QuickEntry />);
   await capture().click();
   await expect.poll(() => shot.mock.calls.length).toBe(1);
@@ -76,7 +80,9 @@ test("取消截图静默恢复，权限失败能打开设置", async () => {
   expect(page.getByRole("alert").query()).toBeNull();
   expect(remove().query()).toBeNull();
   await capture().click();
-  await expect.element(page.getByRole("alert")).toHaveTextContent("请到「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Urd。前往系统设置");
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("请到「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Urd。前往系统设置");
   await page.getByRole("button", { name: "前往系统设置" }).click();
   await expect.poll(() => settings.mock.calls.length).toBe(1);
 });
@@ -95,11 +101,14 @@ test.each([
 
 test("粘贴图片生成临时文件和缩略图", async () => {
   const bytes = await png();
-  const save = fake.on.quick_entry_save = vi.fn(() => "paste.png");
+  const save = (fake.on.quick_entry_save = vi.fn(() => "paste.png"));
   await show(<QuickEntry />);
   const data = new DataTransfer();
   data.items.add(new File([bytes], "clip.png", { type: "image/png" }));
-  page.getByRole("textbox").element().dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  page
+    .getByRole("textbox")
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   await expect.element(page.getByRole("img")).toBeVisible();
   expect(save).toHaveBeenCalledWith(new Uint8Array(bytes));
 });
@@ -108,7 +117,7 @@ const toggle = () => page.getByRole("switch", { name: "全局快捷输入条" })
 const recorder = () => page.getByRole("textbox", { name: "录制快捷键" });
 
 test("仅按修饰键等待主键，Shift 加字母不能注册", async () => {
-  const set = fake.on.quick_entry_set_shortcut = vi.fn();
+  const set = (fake.on.quick_entry_set_shortcut = vi.fn());
   await show(<GeneralTab />);
   await recorder().click();
   await userEvent.keyboard("{Control>}{/Control}{Shift>}");
@@ -121,7 +130,7 @@ test("仅按修饰键等待主键，Shift 加字母不能注册", async () => {
 test("启动冲突显示已存键和原因，开关关闭，重试用原键", async () => {
   const error = "快捷键无法注册，可能已被占用";
   fake.on.quick_entry_get_shortcut = () => ({ shortcut: "Ctrl+Shift+K", active: false, error });
-  const set = fake.on.quick_entry_set_shortcut = vi.fn();
+  const set = (fake.on.quick_entry_set_shortcut = vi.fn());
   await show(<GeneralTab />);
   await expect.element(recorder()).toHaveValue(isMac() ? "⌃⇧K" : "Ctrl+Shift+K");
   await expect.element(page.getByRole("alert")).toHaveTextContent(error);
@@ -133,7 +142,7 @@ test("启动冲突显示已存键和原因，开关关闭，重试用原键", as
 
 test("新键保存成功，旧键注销失败只记原生日志，界面显示新键", async () => {
   fake.on.quick_entry_get_shortcut = () => ({ shortcut: "Alt+J", active: true, error: null });
-  const set = fake.on.quick_entry_set_shortcut = vi.fn();
+  const set = (fake.on.quick_entry_set_shortcut = vi.fn());
   await show(<GeneralTab />);
   await expect.element(recorder()).toHaveValue(isMac() ? "⌥J" : "Alt+J");
   await recorder().click();
@@ -144,7 +153,7 @@ test("新键保存成功，旧键注销失败只记原生日志，界面显示�
 });
 
 test("默认关闭，开启注册推荐键，无修饰键提示，关闭注销", async () => {
-  const set = fake.on.quick_entry_set_shortcut = vi.fn();
+  const set = (fake.on.quick_entry_set_shortcut = vi.fn());
   await show(<GeneralTab />);
   await expect.element(toggle()).toHaveAttribute("aria-checked", "false");
   await toggle().click();

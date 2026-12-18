@@ -14,7 +14,8 @@ import { png, pptx } from "./samples";
 beforeEach(async () => {
   useDisk();
   for (const rel of draftRels("/work")) setDraft("/work", rel, null);
-  await list(conv("files", "Files", { folder: "/work", on_computer: true })); useC2.getState().open("files");
+  await list(conv("files", "Files", { folder: "/work", on_computer: true }));
+  useC2.getState().open("files");
 });
 afterEach(() => {
   hide();
@@ -30,9 +31,19 @@ test("M26: saved draft remains editable when the file is missing or exceeds the 
 test("M26: edits made while save is pending remain as a draft after save completes", async () => {
   put("/work/a.txt", "base");
   let release!: (v: { path: string; length: number }) => void;
-  useDisk({ "fs.write": (a: any) => new Promise((resolve) => { release = (v) => { put(a.path, a.text); resolve(v); }; }) });
+  useDisk({
+    "fs.write": (a: any) =>
+      new Promise((resolve) => {
+        release = (v) => {
+          put(a.path, a.text);
+          resolve(v);
+        };
+      }),
+  });
   put("/work/a.txt", "base");
-  await show(<FileEditor root="/work" rel="a.txt" base="base" onBack={() => {}} onSaved={() => {}} onDone={() => {}} />);
+  await show(
+    <FileEditor root="/work" rel="a.txt" base="base" onBack={() => {}} onSaved={() => {}} onDone={() => {}} />,
+  );
   const area = page.getByRole("textbox", { name: "编辑 a.txt" });
   await userEvent.fill(area, "saving version");
   await userEvent.click(page.getByRole("button", { name: "保存" }));
@@ -48,7 +59,15 @@ test("M27: path references quote spaces for workspace-relative and absolute expo
 });
 
 test("L16: deleting an existing comment then Cmd+Enter does not send the deleted text", async () => {
-  const rec: ActivityRecord = { id: "change", tool: "fs_write", path: "a.txt", old: "old", new: "new", ok: true, at: 1 };
+  const rec: ActivityRecord = {
+    id: "change",
+    tool: "fs_write",
+    path: "a.txt",
+    old: "old",
+    new: "new",
+    ok: true,
+    at: 1,
+  };
   await show(<ChangesTab root="/work" items={[rec]} />);
   await userEvent.click(page.getByText("new", { exact: true }));
   await userEvent.fill(page.getByPlaceholder(/针对 a.txt/), "keep me");
@@ -73,5 +92,7 @@ test("L16: Office object URLs are created and revoked with the committed view", 
     const url = host.querySelector<HTMLImageElement>(".fv-slide img")!.src;
     hide();
     expect(revoke).toHaveBeenCalledWith(url);
-  } finally { revoke.mockRestore(); }
+  } finally {
+    revoke.mockRestore();
+  }
 });

@@ -8,6 +8,11 @@ export default defineConfig({
     emptyOutDir: false,
     copyPublicDir: false,
     target: "safari16",
-    lib: { entry: "src/artifacts/vendor/react-entry.ts", formats: ["iife"], name: "C2ReactBundle", fileName: () => "react.iife.js" },
+    lib: {
+      entry: "src/artifacts/vendor/react-entry.ts",
+      formats: ["iife"],
+      name: "C2ReactBundle",
+      fileName: () => "react.iife.js",
+    },
   },
 });

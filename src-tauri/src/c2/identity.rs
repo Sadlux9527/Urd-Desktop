@@ -62,8 +62,11 @@ pub(super) fn check_backend() -> Result<(), &'static str> {
 pub(super) fn entry(service: &str, account: &str) -> keyring::Result<Box<Credential>> {
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("C2DESK_TEST_KEYS") {
-        let name = format!("{service}.{account}").replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_");
-        return Ok(Box::new(FileEntry(std::path::PathBuf::from(dir).join(name))));
+        let name = format!("{service}.{account}")
+            .replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_");
+        return Ok(Box::new(FileEntry(
+            std::path::PathBuf::from(dir).join(name),
+        )));
     }
     keyring::default::default_credential_builder().build(None, service, account)
 }

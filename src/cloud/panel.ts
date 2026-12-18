@@ -8,9 +8,11 @@ import type { CloudStep } from "./steps";
 import { newId } from "./files";
 
 export interface CloudRecord extends ActivityRecord {
-  cloud: true; conv: string;
+  cloud: true;
+  conv: string;
   /** 步骤自己报的行数（多处编辑不带全文） */
-  added?: number; removed?: number;
+  added?: number;
+  removed?: number;
   /** Write：整个文件写一遍 */
   whole?: boolean;
   /** 没收到结束、这一轮已经停了 */
@@ -24,21 +26,41 @@ export interface CloudRecord extends ActivityRecord {
 const EDIT = /^(Write|Edit|MultiEdit|NotebookEdit)$/;
 
 function fromStep(st: CloudStep, conv: string, undone: Record<string, true>): CloudRecord | null {
-  const base = { cloud: true as const, conv, id: st.id, at: st.at ?? Date.now(), ok: true, running: st.running, halted: !st.running && !st.done };
+  const base = {
+    cloud: true as const,
+    conv,
+    id: st.id,
+    at: st.at ?? Date.now(),
+    ok: true,
+    running: st.running,
+    halted: !st.running && !st.done,
+  };
   if (st.name === "Bash") {
     const stdout = st.text || "";
     return {
-      ...base, tool: "exec", command: st.command || "", cut: true,
+      ...base,
+      tool: "exec",
+      command: st.command || "",
+      cut: true,
       ...(st.done ? { stdout, bad: st.err, more: Math.max(0, st.lines || 0) } : {}),
     };
   }
   if (!EDIT.test(st.name) || !st.path) return null;
   const r: CloudRecord = {
-    ...base, tool: st.name === "Write" ? "fs_write" : "fs_edit", path: st.path,
-    old: st.old ?? "", new: st.new ?? "", added: st.added, removed: st.removed, whole: st.name === "Write",
+    ...base,
+    tool: st.name === "Write" ? "fs_write" : "fs_edit",
+    path: st.path,
+    old: st.old ?? "",
+    new: st.new ?? "",
+    added: st.added,
+    removed: st.removed,
+    whole: st.name === "Write",
     undone: !!undone[`${conv}:${st.id}`],
   };
-  if (st.done && st.err) { r.ok = false; r.error = st.text || st.summary || ""; }
+  if (st.done && st.err) {
+    r.ok = false;
+    r.error = st.text || st.summary || "";
+  }
   return r;
 }
 
@@ -61,7 +83,8 @@ export function cloudSignature(items: Item[]): string {
   let sig = "";
   for (const it of items) {
     if (it.k !== "steps") continue;
-    for (const st of it.steps) if (st.k === "cc") sig += `${st.id}${st.running ? "r" : ""}${st.done ? "d" : ""}${st.err ? "e" : ""};`;
+    for (const st of it.steps)
+      if (st.k === "cc") sig += `${st.id}${st.running ? "r" : ""}${st.done ? "d" : ""}${st.err ? "e" : ""};`;
   }
   return sig;
 }
@@ -74,9 +97,17 @@ export const undoable = (a: CloudRecord) => isCloudChange(a) && !!a.ok && !a.und
 const waits = new Map<string, (err: string | null) => void>();
 export const isUndoEvent = (kind: string) => kind === "undo_done" || kind === "undo_error";
 export function onUndoAnswer(kind: string, text: string) {
-  let v: any = {}; try { v = JSON.parse(text); } catch { /* */ }
+  let v: any = {};
+  try {
+    v = JSON.parse(text);
+  } catch {
+    /* */
+  }
   const w = waits.get(v?.id);
-  if (w) { waits.delete(v.id); w(kind === "undo_done" ? null : String(v.error || "")); }
+  if (w) {
+    waits.delete(v.id);
+    w(kind === "undo_done" ? null : String(v.error || ""));
+  }
 }
 
 export function resetCloudUndo() {
@@ -88,10 +119,19 @@ export function resetCloudUndo() {
 export function cloudUndo(conv: string, step: string): Promise<string | null> {
   const id = newId("u");
   return new Promise((resolve) => {
-    const timer = setTimeout(() => { waits.delete(id); resolve("服务器没有回应。"); }, 30_000);
-    waits.set(id, (e) => { clearTimeout(timer); resolve(e); });
-    transport.invoke("control", { msg: { t: "cloud_undo", id, session: conv, step } })
-      .catch((e) => { clearTimeout(timer); waits.delete(id); resolve(e instanceof Error ? e.message : String(e)); });
+    const timer = setTimeout(() => {
+      waits.delete(id);
+      resolve("服务器没有回应。");
+    }, 30_000);
+    waits.set(id, (e) => {
+      clearTimeout(timer);
+      resolve(e);
+    });
+    transport.invoke("control", { msg: { t: "cloud_undo", id, session: conv, step } }).catch((e) => {
+      clearTimeout(timer);
+      waits.delete(id);
+      resolve(e instanceof Error ? e.message : String(e));
+    });
   });
 }
 

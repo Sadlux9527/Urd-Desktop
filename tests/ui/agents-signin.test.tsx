@@ -13,12 +13,22 @@ import { flushDrafts, useDrafts } from "../../src/drafts";
 import { useC2 } from "../../src/store";
 
 const codex: AgentInfo = {
-  id: "codex", signed_in: false,
-  models: { current: "standard", options: [
-    { value: "standard", name: "GPT Standard" },
-    { value: "advanced", name: "GPT Advanced", description: "适合复杂任务" },
-  ] },
-  efforts: { current: "medium", options: [{ value: "medium", name: "中等" }, { value: "high", name: "深入" }] },
+  id: "codex",
+  signed_in: false,
+  models: {
+    current: "standard",
+    options: [
+      { value: "standard", name: "GPT Standard" },
+      { value: "advanced", name: "GPT Advanced", description: "适合复杂任务" },
+    ],
+  },
+  efforts: {
+    current: "medium",
+    options: [
+      { value: "medium", name: "中等" },
+      { value: "high", name: "深入" },
+    ],
+  },
 };
 const gemini: AgentInfo = { id: "gemini", signed_in: false };
 const signedCodex = { ...codex, signed_in: true };
@@ -28,8 +38,22 @@ const expires = () => Math.floor(Date.now() / 1000) + 600;
 const agents = (items: AgentInfo[], on = true) => chat({ t: "agents", state: { on, agents: items } });
 const event = (session: string, kind: string, text = "") => chat({ t: "event", session, kind, text });
 const state = useC2.getState;
-const home = () => show(<><Chat /><Composer home /><AgentLoginDialog /></>);
-const settings = () => show(<><CloudTab /><Composer home /><AgentLoginDialog /></>);
+const home = () =>
+  show(
+    <>
+      <Chat />
+      <Composer home />
+      <AgentLoginDialog />
+    </>,
+  );
+const settings = () =>
+  show(
+    <>
+      <CloudTab />
+      <Composer home />
+      <AgentLoginDialog />
+    </>,
+  );
 const section = page.getByRole("region", { name: "其他助手" });
 const chip = page.getByTitle(/^新对话用 .*点一下换助手。$/);
 const place = page.getByRole("button", { name: /^(本机|云端)$/ });
@@ -89,7 +113,12 @@ afterEach(async () => {
 test("服务器开关同时控制云端与登录设置和首页助手按钮", async () => {
   resetAgents();
   state().openSettings("general");
-  await show(<><Composer home /><SettingsModal /></>);
+  await show(
+    <>
+      <Composer home />
+      <SettingsModal />
+    </>,
+  );
   await page.getByRole("button", { name: "云端与登录" }).click();
   await expect.element(page.getByText("正在查询…", { exact: true })).toBeVisible();
   expect(got("agents_get")).toEqual([{ t: "agents_get" }]);
@@ -147,7 +176,9 @@ test("ChatGPT 登录显示一次性码和链接，成功后新对话用 ChatGPT�
   await agents([{ ...codex, login: { url: loginUrl, code: "ABCD-1234", expires_at: expires() } }]);
   await expect.element(dialog.getByText("ABCD-1234", { exact: true })).toBeVisible();
   const links: string[] = [];
-  fake.on["plugin:opener|open_url"] = ({ url }) => { links.push(url); };
+  fake.on["plugin:opener|open_url"] = ({ url }) => {
+    links.push(url);
+  };
   await dialog.getByRole("link", { name: loginUrl }).click();
   await dialog.getByRole("button", { name: "打开登录页" }).click();
   await expect.poll(() => links).toEqual([loginUrl, loginUrl]);
@@ -191,7 +222,12 @@ test("全局提示和登录弹窗各自保留", async () => {
 
 test("Esc 和点外面只关闭登录弹窗，设置页仍开着", async () => {
   state().openSettings("cloud");
-  await show(<><SettingsModal /><AgentLoginDialog /></>);
+  await show(
+    <>
+      <SettingsModal />
+      <AgentLoginDialog />
+    </>,
+  );
   await agents([codex]);
   const button = row("ChatGPT").getByRole("button", { name: "登录", exact: true });
   await expect.element(button).toBeVisible();
@@ -241,7 +277,12 @@ test("切账号清除已选助手和等待中的登录", async () => {
 
 test("新账号还没查询时丢掉旧账号晚到的助手状态", async () => {
   state().openSettings("general");
-  await show(<><Composer home /><SettingsModal /></>);
+  await show(
+    <>
+      <Composer home />
+      <SettingsModal />
+    </>,
+  );
   await agents([signedCodex]);
   await expect.element(chip).toHaveTextContent("Claude");
   await state().switchAccount("c2");
@@ -299,7 +340,12 @@ test("新对话发送所选模型和强度，已移除的模型按默认发送",
 });
 
 test("已开始的 ChatGPT 对话接着发：带它自己的模型和强度，Claude 的对话照旧带 Claude 的", async () => {
-  await show(<><Chat /><Composer /></>);
+  await show(
+    <>
+      <Chat />
+      <Composer />
+    </>,
+  );
   await agents([signedCodex]);
   setAgentPick("model", "codex", "advanced");
   setAgentPick("effort", "codex", "high");
@@ -309,7 +355,9 @@ test("已开始的 ChatGPT 对话接着发：带它自己的模型和强度，Cl
     state().open("codex-conv");
     await history("codex-conv", []);
     await send("接着问 ChatGPT");
-    await expect.poll(() => sent("接着问 ChatGPT")).toMatchObject({ session: "codex-conv", model: "advanced", effort: "high" });
+    await expect
+      .poll(() => sent("接着问 ChatGPT"))
+      .toMatchObject({ session: "codex-conv", model: "advanced", effort: "high" });
     await event("", "accepted", sent("接着问 ChatGPT")!.id);
 
     await state().sendToSession("codex-conv", "从别处发给 ChatGPT");
@@ -319,7 +367,9 @@ test("已开始的 ChatGPT 对话接着发：带它自己的模型和强度，Cl
     state().open("claude-conv");
     await history("claude-conv", []);
     await send("接着问 Claude");
-    await expect.poll(() => sent("接着问 Claude")).toMatchObject({ session: "claude-conv", model: "opus", effort: "max" });
+    await expect
+      .poll(() => sent("接着问 Claude"))
+      .toMatchObject({ session: "claude-conv", model: "opus", effort: "max" });
     await event("", "accepted", sent("接着问 Claude")!.id);
   } finally {
     state().setPick({ model: "", effort: "" });
@@ -360,9 +410,13 @@ test("Gemini 回车提交的授权码不进入本机存储、草稿或控制台"
   flushDrafts();
   expect(Object.values(localStorage).some((value) => String(value).includes(code))).toBe(false);
   expect(JSON.stringify(useDrafts.getState().buckets).includes(code)).toBe(false);
-  expect(consoleOutput.some((spy) => spy.mock.calls.some((args) =>
-    args.some((arg) => String(arg).includes(code)) || JSON.stringify(args).includes(code),
-  ))).toBe(false);
+  expect(
+    consoleOutput.some((spy) =>
+      spy.mock.calls.some(
+        (args) => args.some((arg) => String(arg).includes(code)) || JSON.stringify(args).includes(code),
+      ),
+    ),
+  ).toBe(false);
 });
 
 test.each([
@@ -378,9 +432,13 @@ test.each([
     await page.getByRole("menuitemradio", { name: new RegExp(`^${where}`) }).click();
     await expect.element(chip).toHaveTextContent("ChatGPT");
     await send(`在${where}用 ChatGPT`);
-    await expect.poll(() => sent(`在${where}用 ChatGPT`)).toMatchObject({ agent: "codex", place: p, session: null, ...(folder ? { folder } : {}) });
+    await expect
+      .poll(() => sent(`在${where}用 ChatGPT`))
+      .toMatchObject({ agent: "codex", place: p, session: null, ...(folder ? { folder } : {}) });
     await finish(`在${where}用 ChatGPT`, `codex-${p}`);
-  } finally { useC2.setState({ folder: "" }); }
+  } finally {
+    useC2.setState({ folder: "" });
+  }
 });
 
 test("新对话收到 created 后显示正在启动对应助手", async () => {
@@ -487,7 +545,10 @@ test("停在已有对话时登录成功：提示到新对话里选，不改这�
 test("切账号后，上一个账号的登录请求晚到失败，不关新账号的登录弹窗", async () => {
   let fail: (e: unknown) => void = () => {};
   fake.on.control = ({ msg }) => {
-    if (msg.t === "agent_login" && msg.agent === "codex") return new Promise((_, reject) => { fail = reject; });
+    if (msg.t === "agent_login" && msg.agent === "codex")
+      return new Promise((_, reject) => {
+        fail = reject;
+      });
     fake.sent.push(msg);
     return null;
   };

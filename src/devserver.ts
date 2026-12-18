@@ -14,7 +14,15 @@ import * as native from "./native";
 import { ensureScripts } from "./scripts";
 import { extractLocalUrls } from "./devflow";
 import { IS_WIN, baseName, joinPath, parentDir, trimSlash } from "./paths";
-import { initTerminals, newTerminal, onTerminalExit, onTerminalOutput, terminalDebug, terminalStatus, writeTerminal } from "./terminal";
+import {
+  initTerminals,
+  newTerminal,
+  onTerminalExit,
+  onTerminalOutput,
+  terminalDebug,
+  terminalStatus,
+  writeTerminal,
+} from "./terminal";
 import { openPreview } from "./preview";
 
 export interface LaunchCfg {
@@ -58,7 +66,12 @@ export interface DevServer {
   startedAt: number;
 }
 
-export interface PortOwner { port: number; pid: number; command: string; cwd: string }
+export interface PortOwner {
+  port: number;
+  pid: number;
+  command: string;
+  cwd: string;
+}
 
 // ---------------------------------------------------------------- 启动配置
 
@@ -93,13 +106,26 @@ export function shq(s: string): string {
 }
 
 /** 取程序名：去掉目录，Windows 上再去掉 .exe / .cmd */
-const exeName = (exe: string) => (IS_WIN ? baseName(exe).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "") : baseName(exe));
+const exeName = (exe: string) =>
+  IS_WIN
+    ? baseName(exe)
+        .toLowerCase()
+        .replace(/\.(exe|cmd|bat|ps1)$/, "")
+    : baseName(exe);
 
 export async function readMaybe(path: string, max = 256 * 1024): Promise<string | null> {
-  try { return await native.readText(path, max); } catch { return null; }
+  try {
+    return await native.readText(path, max);
+  } catch {
+    return null;
+  }
 }
 export async function exists(path: string): Promise<boolean> {
-  try { return (await native.stat(path)).exists; } catch { return false; }
+  try {
+    return (await native.stat(path)).exists;
+  } catch {
+    return false;
+  }
 }
 
 function portOf(v: unknown): number | undefined {
@@ -137,7 +163,7 @@ function extractConfigFromArgs(args: string[]): string | undefined {
 /** 从 package.json script 文本里提取 --config / -c（支持双引号、单引号与普通路径）。 */
 function extractConfigFromScript(text: string): string | undefined {
   const m = text.match(/(?:--config|-c)(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/);
-  return m ? (m[1] || m[2] || m[3]) : undefined;
+  return m ? m[1] || m[2] || m[3] : undefined;
 }
 
 /** 向上查工作区锁文件，兼容 monorepo 子包。 */
@@ -156,9 +182,17 @@ export async function detectPackageManager(folder: string): Promise<"pnpm" | "ya
   return "npm";
 }
 
-function detectLaunchVite(exe: string, args: string[], cwd: string): { vite: true; viteCwd: string; vitePm: LaunchCfg["vitePm"]; viteOrigConfig?: string } | null {
+function detectLaunchVite(
+  exe: string,
+  args: string[],
+  cwd: string,
+): { vite: true; viteCwd: string; vitePm: LaunchCfg["vitePm"]; viteOrigConfig?: string } | null {
   const base = exeName(exe);
-  if (base === "vite" || (["npx", "pnpx", "bunx"].includes(base) && args[0] === "vite") || (base === "node" && /(?:^|[\\/])vite(?:\.js|\.mjs)?$/.test(args[0] || ""))) {
+  if (
+    base === "vite" ||
+    (["npx", "pnpx", "bunx"].includes(base) && args[0] === "vite") ||
+    (base === "node" && /(?:^|[\\/])vite(?:\.js|\.mjs)?$/.test(args[0] || ""))
+  ) {
     if (args.includes("build") || args.includes("preview")) return null;
     return { vite: true, viteCwd: cwd, vitePm: "direct", viteOrigConfig: extractConfigFromArgs(args) };
   }
@@ -180,11 +214,15 @@ export async function loadLaunch(folder: string): Promise<LaunchInfo> {
         const args = Array.isArray(c.runtimeArgs) ? c.runtimeArgs.map(String) : [];
         const quoted = [exe, ...args].map(shq).join(" ");
         const rawCmd = IS_WIN && quoted.startsWith('"') ? `& ${quoted}` : quoted; // 终端是 PowerShell，带引号的程序路径前要加 &
-        const envEntries = c.env && typeof c.env === "object"
-          ? Object.entries(c.env as Record<string, unknown>).filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && !k.startsWith("DYLD_"))
-          : [];
+        const envEntries =
+          c.env && typeof c.env === "object"
+            ? Object.entries(c.env as Record<string, unknown>).filter(
+                ([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && !k.startsWith("DYLD_"),
+              )
+            : [];
         const envObj = envEntries.length ? Object.fromEntries(envEntries.map(([k, v]) => [k, String(v)])) : undefined;
-        const effCwd = typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
+        const effCwd =
+          typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
         const displayCmd = effCwd !== folder ? `cd ${shq(effCwd)} && ${rawCmd}` : rawCmd;
         let viteMeta = detectLaunchVite(exe, args, effCwd);
         const exeBase = exeName(exe);
@@ -202,7 +240,9 @@ export async function loadLaunch(folder: string): Promise<LaunchInfo> {
                   viteOrigConfig: extractConfigFromArgs(args) || extractConfigFromScript(sc),
                 };
               }
-            } catch { /* */ }
+            } catch {
+              /* */
+            }
           }
         }
         configs.push({
@@ -225,9 +265,14 @@ export async function loadLaunch(folder: string): Promise<LaunchInfo> {
   const pkgRaw = await readMaybe(joinPath(folder, "package.json"));
   if (pkgRaw == null) return { configs: [], error: "" };
   let scripts: Record<string, string> = {};
-  try { scripts = JSON.parse(pkgRaw)?.scripts || {}; } catch { return { configs: [], error: "package.json 读不懂" }; }
+  try {
+    scripts = JSON.parse(pkgRaw)?.scripts || {};
+  } catch {
+    return { configs: [], error: "package.json 读不懂" };
+  }
   const pm = await detectPackageManager(folder);
-  const run = (s: string) => (pm === "pnpm" ? `pnpm ${s}` : pm === "yarn" ? `yarn ${s}` : pm === "bun" ? `bun run ${s}` : `npm run ${s}`);
+  const run = (s: string) =>
+    pm === "pnpm" ? `pnpm ${s}` : pm === "yarn" ? `yarn ${s}` : pm === "bun" ? `bun run ${s}` : `npm run ${s}`;
   const configs: LaunchCfg[] = [];
   for (const s of ["dev", "start", "serve", "preview"]) {
     if (typeof scripts[s] !== "string") continue;
@@ -248,7 +293,10 @@ export async function loadLaunch(folder: string): Promise<LaunchInfo> {
 }
 
 /** 启动 Vite 时自动接上 C2Refresh/vite-wrapper/vite.config.mjs（经结构化 env 和 cwd，不拼 cd 正则也不泄露敏感 env）。 */
-export async function buildLaunchSpawn(folder: string, cfg: LaunchCfg): Promise<{ run: string; cwd: string; env?: Record<string, string> }> {
+export async function buildLaunchSpawn(
+  folder: string,
+  cfg: LaunchCfg,
+): Promise<{ run: string; cwd: string; env?: Record<string, string> }> {
   const cwd = cfg.cwd || folder;
   const baseCmd = cfg.rawCommand || cfg.command;
   const env: Record<string, string> = { ...(cfg.env || {}) };
@@ -304,9 +352,16 @@ async function shOncePty(script: string, timeoutMs: number): Promise<{ code: num
     if (!a) chunks.set(ev.id, (a = []));
     a.push(native.b64ToBytes(ev.b64));
   });
-  const offExit = native.on("pty.exit", (ev) => { exits.set(ev.id, ev.code); finish(); });
+  const offExit = native.on("pty.exit", (ev) => {
+    exits.set(ev.id, ev.code);
+    finish();
+  });
   try {
-    const r = await native.call<{ id: number }>("pty.open", { argv: ["/bin/zsh", "-f", "-c", script], rows: 50, cols: 400 });
+    const r = await native.call<{ id: number }>("pty.open", {
+      argv: ["/bin/zsh", "-f", "-c", script],
+      rows: 50,
+      cols: 400,
+    });
     want = r.id;
     return await new Promise((resolve, reject) => {
       done = resolve;
@@ -328,7 +383,9 @@ async function shOncePty(script: string, timeoutMs: number): Promise<{ code: num
 
 /** 跑一段 PowerShell，收齐输出（Urd 壳的 proc.run 不限程序）。 */
 async function psOnce(script: string, timeoutMs = 8000): Promise<{ code: number; out: string }> {
-  const r = await native.runProc("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { timeoutMs });
+  const r = await native.runProc("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
+    timeoutMs,
+  });
   if (r.timedOut) throw new Error("查询超时");
   return { code: r.code, out: r.stdout.replace(/\r\n/g, "\n") };
 }
@@ -373,7 +430,8 @@ export async function portOwner(port: number): Promise<PortOwner | null> {
 
 /** 端口占用的说明，给用户看（ps 不可用时降级显示 PID 和目录）。 */
 export function describeOwner(o: PortOwner, folder: string): string {
-  const prog = (o.command.match(/^"([^"]+)"/)?.[1] || o.command.split(/\s+/)[0] || "").split(/[\\/]/).pop() || "一个进程";
+  const prog =
+    (o.command.match(/^"([^"]+)"/)?.[1] || o.command.split(/\s+/)[0] || "").split(/[\\/]/).pop() || "一个进程";
   const where = !o.cwd ? "" : o.cwd === folder ? "，就在这个项目里" : `，目录 ${o.cwd.replace(/^\/Users\/[^/]+/, "~")}`;
   const cmd = o.command.length > 120 ? o.command.slice(0, 120) + "…" : o.command;
   return `端口 ${o.port} 已经被 ${prog}（pid ${o.pid}${where}）占着${cmd ? `：${cmd}` : ""}`;
@@ -381,12 +439,17 @@ export function describeOwner(o: PortOwner, folder: string): string {
 
 /** 核对 childPid 是否在 ancestorPid 的进程树下（防「仍然启动」时把旧占用进程误认成新服务）。 */
 async function isDescendantPid(childPid: number, ancestorPid: number): Promise<boolean> {
-  const c = Math.floor(childPid), a = Math.floor(ancestorPid);
+  const c = Math.floor(childPid),
+    a = Math.floor(ancestorPid);
   if (c <= 1 || a <= 1) return false;
   if (c === a) return true;
   if (IS_WIN) {
     const ps = `$cur=${c}; for ($i=0; $i -lt 16 -and $cur -gt 4; $i++) { $pp = (Get-CimInstance Win32_Process -Filter "ProcessId=$cur" -ErrorAction SilentlyContinue).ParentProcessId; if (-not $pp) { exit 1 }; if ($pp -eq ${a}) { exit 0 }; $cur = $pp }; exit 1`;
-    try { return (await psOnce(ps, 6000)).code === 0; } catch { return false; }
+    try {
+      return (await psOnce(ps, 6000)).code === 0;
+    } catch {
+      return false;
+    }
   }
   const script = `cur=${c}; i=0; while [ "$cur" -gt 1 ] && [ "$i" -lt 16 ]; do pp=$(/bin/ps -o ppid= -p "$cur" 2>/dev/null | tr -d ' '); [ -z "$pp" ] && exit 1; [ "$pp" = "${a}" ] && exit 0; cur="$pp"; i=$((i+1)); done; exit 1`;
   try {
@@ -400,7 +463,10 @@ async function isDescendantPid(childPid: number, ancestorPid: number): Promise<b
 async function hasChildren(pid: number): Promise<boolean> {
   if (!pid) return false;
   if (IS_WIN) {
-    const r = await psOnce(`if (Get-CimInstance Win32_Process -Filter "ParentProcessId=${Math.floor(pid)}" -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }`, 6000);
+    const r = await psOnce(
+      `if (Get-CimInstance Win32_Process -Filter "ParentProcessId=${Math.floor(pid)}" -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }`,
+      6000,
+    );
     return r.code === 0;
   }
   const r = await shOnce(`/usr/bin/pgrep -P ${Math.floor(pid)} >/dev/null`, 4000);
@@ -419,13 +485,25 @@ let seq = 0;
 
 function changed() {
   snap = [...servers.values()].map((s) => ({ ...s }));
-  try { localStorage.setItem(LS, JSON.stringify(snap.filter((s) => s.state === "starting" || s.state === "running"))); } catch { /* */ }
+  try {
+    localStorage.setItem(LS, JSON.stringify(snap.filter((s) => s.state === "starting" || s.state === "running")));
+  } catch {
+    /* */
+  }
   subs.forEach((f) => f());
   schedulePoll();
 }
 export const devServerSnapshot = () => snap;
 export function useDevServers() {
-  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => snap);
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+    () => snap,
+  );
 }
 
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b[=>]/g;
@@ -437,10 +515,20 @@ export function pickUrl(text: string, port?: number): string {
   const urls = extractLocalUrls(plain);
   if (!urls.length) {
     // 只说了端口没给地址的：「listening on port 3000」「server running at :8080」
-    const m = plain.match(/\b(?:listening|running|started|serving|ready)\b[^\n]{0,40}?\b(?:port\s*:?\s*|:)(\d{2,5})\b/i);
+    const m = plain.match(
+      /\b(?:listening|running|started|serving|ready)\b[^\n]{0,40}?\b(?:port\s*:?\s*|:)(\d{2,5})\b/i,
+    );
     return m && portOf(m[1]) ? `http://localhost:${m[1]}/` : "";
   }
-  const hit = port ? urls.find((u) => { try { return Number(new URL(u).port) === port; } catch { return false; } }) : undefined;
+  const hit = port
+    ? urls.find((u) => {
+        try {
+          return Number(new URL(u).port) === port;
+        } catch {
+          return false;
+        }
+      })
+    : undefined;
   return hit || urls[0];
 }
 
@@ -448,7 +536,11 @@ function markRunning(s: DevServer, url: string) {
   s.url = url;
   s.state = "running";
   s.error = "";
-  try { s.port = Number(new URL(url).port) || s.port; } catch { /* */ }
+  try {
+    s.port = Number(new URL(url).port) || s.port;
+  } catch {
+    /* */
+  }
   openPreview(s.folder, url, { server: s.id });
   changed();
 }
@@ -462,39 +554,61 @@ function watch(s: DevServer) {
     if (!cur) return;
     if (!cur.url) {
       const url = pickUrl(tail, cur.port);
-      if (url) { markRunning(cur, url); return; }
+      if (url) {
+        markRunning(cur, url);
+        return;
+      }
     }
     const plain = stripAnsi(chunk);
-    const inUse = plain.match(/EADDRINUSE[^\n]*?:(\d{2,5})\b/) || plain.match(/[Pp]ort (\d{2,5}) is (?:already )?in use/);
+    const inUse =
+      plain.match(/EADDRINUSE[^\n]*?:(\d{2,5})\b/) || plain.match(/[Pp]ort (\d{2,5}) is (?:already )?in use/);
     if (inUse && cur.state === "starting" && !/trying another/i.test(plain)) {
       const port = Number(inUse[1]);
       cur.error = `端口 ${port} 被占用`;
-      void portOwner(port).then((o) => { if (o && servers.get(cur.id) === cur) { cur.error = describeOwner(o, cur.folder); changed(); } }).catch(() => {});
+      void portOwner(port)
+        .then((o) => {
+          if (o && servers.get(cur.id) === cur) {
+            cur.error = describeOwner(o, cur.folder);
+            changed();
+          }
+        })
+        .catch(() => {});
       changed();
     }
   });
   const offExit = onTerminalExit(s.term, () => {
     const cur = servers.get(s.id);
-    if (cur && (cur.state === "starting" || cur.state === "running")) { cur.state = "stopped"; changed(); }
+    if (cur && (cur.state === "starting" || cur.state === "running")) {
+      cur.state = "stopped";
+      changed();
+    }
   });
-  unsubs.set(s.id, () => { offOut(); offExit(); });
+  unsubs.set(s.id, () => {
+    offOut();
+    offExit();
+  });
 }
 
 let restoreP: Promise<void> | null = null;
 async function restore() {
-  if (!restoreP) restoreP = (async () => {
-    await initTerminals();
-    let saved: DevServer[] = [];
-    try { saved = JSON.parse(localStorage.getItem(LS) || "[]"); } catch { /* */ }
-    for (const s of Array.isArray(saved) ? saved : []) {
-      if (!s || typeof s.id !== "string" || typeof s.term !== "string") continue;
-      if (terminalStatus(s.term) !== "live") continue;
-      const srv: DevServer = { ...s, error: "" };
-      servers.set(srv.id, srv);
-      watch(srv);
-    }
-    changed();
-  })();
+  if (!restoreP)
+    restoreP = (async () => {
+      await initTerminals();
+      let saved: DevServer[] = [];
+      try {
+        saved = JSON.parse(localStorage.getItem(LS) || "[]");
+      } catch {
+        /* */
+      }
+      for (const s of Array.isArray(saved) ? saved : []) {
+        if (!s || typeof s.id !== "string" || typeof s.term !== "string") continue;
+        if (terminalStatus(s.term) !== "live") continue;
+        const srv: DevServer = { ...s, error: "" };
+        servers.set(srv.id, srv);
+        watch(srv);
+      }
+      changed();
+    })();
   return restoreP;
 }
 export const initDevServers = restore;
@@ -507,20 +621,32 @@ export type StartResult = { ok: string } | { busy: PortOwner; message: string } 
  */
 export async function startServer(folder: string, cfg: LaunchCfg, force = false): Promise<StartResult> {
   await restore();
-  const running = [...servers.values()].find((s) => s.folder === folder && s.command === cfg.command && (s.state === "starting" || s.state === "running"));
+  const running = [...servers.values()].find(
+    (s) => s.folder === folder && s.command === cfg.command && (s.state === "starting" || s.state === "running"),
+  );
   if (running) return { ok: running.id };
   if (cfg.port && !force) {
     try {
       const o = await portOwner(cfg.port);
       if (o) return { busy: o, message: describeOwner(o, folder) };
-    } catch { /* 查不了就照常启动，服务器自己会报 */ }
+    } catch {
+      /* 查不了就照常启动，服务器自己会报 */
+    }
   }
   try {
     const sp = await buildLaunchSpawn(folder, cfg);
     const term = await newTerminal(folder, { run: sp.run, cwd: sp.cwd, env: sp.env, label: cfg.name, focus: false });
     const s: DevServer = {
-      id: `s${Date.now().toString(36)}${++seq}`, folder, name: cfg.name, command: cfg.command, term,
-      port: cfg.port, url: "", state: "starting", error: "", startedAt: Date.now(),
+      id: `s${Date.now().toString(36)}${++seq}`,
+      folder,
+      name: cfg.name,
+      command: cfg.command,
+      term,
+      port: cfg.port,
+      url: "",
+      state: "starting",
+      error: "",
+      startedAt: Date.now(),
     };
     servers.set(s.id, s);
     watch(s);
@@ -558,7 +684,10 @@ let pollTimer = 0;
 let polling = false;
 function schedulePoll() {
   if (pollTimer || ![...servers.values()].some((s) => s.state === "starting" || s.state === "running")) return;
-  pollTimer = window.setTimeout(() => { pollTimer = 0; void poll(); }, 5000);
+  pollTimer = window.setTimeout(() => {
+    pollTimer = 0;
+    void poll();
+  }, 5000);
 }
 async function poll() {
   if (polling) return;
@@ -569,24 +698,40 @@ async function poll() {
       for (const s of servers.values()) {
         if (s.state !== "starting" && s.state !== "running") continue;
         const st = terminalStatus(s.term);
-        if (st !== "live") { s.state = "stopped"; dirty = true; continue; }
+        if (st !== "live") {
+          s.state = "stopped";
+          dirty = true;
+          continue;
+        }
         // 刚启动的头 15 秒 shell 可能还在读配置、还没把命令跑起来，不算停
         const pid = terminalDebug(s.term)?.pid ?? 0;
         // 日志里没认出地址、但配置写了端口：只有确认监听进程属于这个终端的进程树才算起来了
         if (s.state === "starting" && s.port && !s.error && pid > 0) {
           try {
             const o = await portOwner(s.port);
-            if (o && (await isDescendantPid(o.pid, pid))) { markRunning(s, `http://localhost:${s.port}/`); continue; }
-          } catch { /* */ }
+            if (o && (await isDescendantPid(o.pid, pid))) {
+              markRunning(s, `http://localhost:${s.port}/`);
+              continue;
+            }
+          } catch {
+            /* */
+          }
         }
         if (s.state === "starting" && Date.now() - s.startedAt < 15000) continue;
         try {
-          if (!(await hasChildren(pid))) { s.state = s.state === "starting" && !s.url ? "failed" : "stopped"; if (s.state === "failed" && !s.error) s.error = "命令已经结束，没有认出地址，看看终端里的日志"; dirty = true; }
-        } catch { /* 这次查不了，下次再查 */ }
+          if (!(await hasChildren(pid))) {
+            s.state = s.state === "starting" && !s.url ? "failed" : "stopped";
+            if (s.state === "failed" && !s.error) s.error = "命令已经结束，没有认出地址，看看终端里的日志";
+            dirty = true;
+          }
+        } catch {
+          /* 这次查不了，下次再查 */
+        }
       }
     }
   } finally {
     polling = false;
   }
-  if (dirty) changed(); else schedulePoll();
+  if (dirty) changed();
+  else schedulePoll();
 }

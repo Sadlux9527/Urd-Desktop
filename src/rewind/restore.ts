@@ -1,11 +1,26 @@
 import * as native from "../native";
 import {
-  DEFAULT_MAX_FILE_BYTES, DEFAULT_MIN_FREE_BYTES, type SnapshotRecord, type RestoreDiffItem,
-  type RestorePreview, type RestoreJournal, type RestoreResult, type RestoreOptions,
+  DEFAULT_MAX_FILE_BYTES,
+  DEFAULT_MIN_FREE_BYTES,
+  type SnapshotRecord,
+  type RestoreDiffItem,
+  type RestorePreview,
+  type RestoreJournal,
+  type RestoreResult,
+  type RestoreOptions,
 } from "./types";
 import {
-  withSnapLock, gitEnv, resolveWorkTree, readMeta, writeMeta, writeJournal, clearJournal,
-  ensureBareRepo, checkDiskAndRepoSize, findProtectedConflicts, captureWorktree,
+  withSnapLock,
+  gitEnv,
+  resolveWorkTree,
+  readMeta,
+  writeMeta,
+  writeJournal,
+  clearJournal,
+  ensureBareRepo,
+  checkDiskAndRepoSize,
+  findProtectedConflicts,
+  captureWorktree,
 } from "./repository";
 import { createSnapshotRef } from "./snapshots";
 
@@ -57,10 +72,11 @@ export async function previewRestore(
     const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, maxFileBytes);
     const env = gitEnv(repoDir, ctx.real);
 
-    const diffRes = await native.runGit(
-      ["diff", "--name-status", "-M", "-z", target.tree, cap.tree],
-      { cwd: ctx.real, env, maxOutput: 4 * 1024 * 1024 },
-    );
+    const diffRes = await native.runGit(["diff", "--name-status", "-M", "-z", target.tree, cap.tree], {
+      cwd: ctx.real,
+      env,
+      maxOutput: 4 * 1024 * 1024,
+    });
     if (diffRes.code !== 0) {
       throw new Error(`计算恢复差异失败：${diffRes.stderr.trim() || `exit ${diffRes.code}`}`);
     }
@@ -74,10 +90,11 @@ export async function previewRestore(
       .sort((a, b) => (b.afterTurnAtMs || 0) - (a.afterTurnAtMs || 0));
     const latestAfter = afterCandidates[0]?.afterTurnTree;
     if (latestAfter) {
-      const mRes = await native.runGit(
-        ["diff", "--name-status", "-M", "-z", latestAfter, cap.tree],
-        { cwd: ctx.real, env, maxOutput: 4 * 1024 * 1024 },
-      );
+      const mRes = await native.runGit(["diff", "--name-status", "-M", "-z", latestAfter, cap.tree], {
+        cwd: ctx.real,
+        env,
+        maxOutput: 4 * 1024 * 1024,
+      });
       if (mRes.code === 0) {
         for (const item of parseDiffNameStatusZ(mRes.stdout)) {
           manualSet.add(item.path);
@@ -100,7 +117,14 @@ export async function previewRestore(
       manual: manualSet.has(d.path) || (!!d.oldPath && manualSet.has(d.oldPath)),
       otherSession: otherSet.has(d.path) || (!!d.oldPath && otherSet.has(d.oldPath)),
     }));
-    const protectedConflicts = await findProtectedConflicts(ctx.real, env, target.tree, cap.skippedLarge, cap.ignoredList, cap.skippedRepos);
+    const protectedConflicts = await findProtectedConflicts(
+      ctx.real,
+      env,
+      target.tree,
+      cap.skippedLarge,
+      cap.ignoredList,
+      cap.skippedRepos,
+    );
 
     return {
       target,
@@ -183,11 +207,21 @@ export async function restoreToSnapshot(
       };
     }
 
-    const conflicts = await findProtectedConflicts(ctx.real, env, target.tree, cap.skippedLarge, cap.ignoredList, cap.skippedRepos);
+    const conflicts = await findProtectedConflicts(
+      ctx.real,
+      env,
+      target.tree,
+      cap.skippedLarge,
+      cap.ignoredList,
+      cap.skippedRepos,
+    );
     if (conflicts.length) {
       const sample = conflicts
         .slice(0, 5)
-        .map((c) => `${c.protectedPath}（${c.reason === "large" ? "当前已超体积上限未入备份" : c.reason === "repo" ? "在里面的 Git 仓库里，未入备份" : "当前被忽略未入备份"}，与目标路径 ${c.path} 冲突）`)
+        .map(
+          (c) =>
+            `${c.protectedPath}（${c.reason === "large" ? "当前已超体积上限未入备份" : c.reason === "repo" ? "在里面的 Git 仓库里，未入备份" : "当前被忽略未入备份"}，与目标路径 ${c.path} 冲突）`,
+        )
         .join("；");
       return {
         ok: false,
@@ -213,7 +247,13 @@ export async function restoreToSnapshot(
     try {
       const now = Date.now();
       preRestoreId = `pre-${now}-${Math.random().toString(36).slice(2, 7)}`;
-      const commit = await createSnapshotRef(ctx.real, repoDir, preRestoreId, cap.tree, `c2 pre-restore before ${target.id}`);
+      const commit = await createSnapshotRef(
+        ctx.real,
+        repoDir,
+        preRestoreId,
+        cap.tree,
+        `c2 pre-restore before ${target.id}`,
+      );
       const rec: SnapshotRecord = {
         id: preRestoreId,
         projectId: ctx.projectId,
@@ -254,7 +294,13 @@ export async function restoreToSnapshot(
       { cwd: ctx.real, env, maxOutput: 4 * 1024 * 1024 },
     );
     if (addedRes.code !== 0) {
-      return { ok: false, stage: "checkout", targetId, preRestoreId, error: `计算新增文件清单失败：${addedRes.stderr.trim()}` };
+      return {
+        ok: false,
+        stage: "checkout",
+        targetId,
+        preRestoreId,
+        error: `计算新增文件清单失败：${addedRes.stderr.trim()}`,
+      };
     }
     const addedFiles = addedRes.stdout ? addedRes.stdout.split("\0").filter(Boolean) : [];
 
@@ -263,7 +309,8 @@ export async function restoreToSnapshot(
       ["diff", "--name-only", "--no-renames", "--diff-filter=MDT", "-z", target.tree, currentTree],
       { cwd: ctx.real, env, maxOutput: 4 * 1024 * 1024 },
     );
-    const restoredCount = changedRes.code === 0 && changedRes.stdout ? changedRes.stdout.split("\0").filter(Boolean).length : 0;
+    const restoredCount =
+      changedRes.code === 0 && changedRes.stdout ? changedRes.stdout.split("\0").filter(Boolean).length : 0;
 
     // Step 3: 先 read-tree 目标树，再按需清理快照后新增的非忽略文件（并清理空父目录，避免文件改名成同名目录阻塞 checkout），
     // 最后 checkout-index -a -f 写回目标树全部文件、权限和符号链接。

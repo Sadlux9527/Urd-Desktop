@@ -25,8 +25,10 @@ export async function applyOpenIntent({ folder, prompt, warning, target, images 
     const s = useC2.getState();
     if (target.account !== s.prefs.active) return;
     switch (target.kind) {
-      case "focusSession": return openInboxChat(target.session);
-      case "openInbox": return focusInbox(target.consent ? `consent:${target.consent}` : "");
+      case "focusSession":
+        return openInboxChat(target.session);
+      case "openInbox":
+        return focusInbox(target.consent ? `consent:${target.consent}` : "");
       case "openSettings":
         closeChatOverlays();
         return s.openSettings(target.tab);
@@ -71,13 +73,18 @@ export async function applyOpenIntent({ folder, prompt, warning, target, images 
   }
   requestAnimationFrame(() => {
     const el = document.querySelector<HTMLTextAreaElement>(".primary-pane .input-box textarea");
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
   });
 }
 
 export function watchOpenIntents() {
   const pending: OpenIntent[] = [];
-  let active = true, ready = false, draining = false;
+  let active = true,
+    ready = false,
+    draining = false;
   const drain = async () => {
     if (!ready || draining || !useC2.getState().prefsLoaded) return;
     draining = true;
@@ -94,14 +101,16 @@ export function watchOpenIntents() {
     pending.push(payload);
     void drain();
   });
-  void listener.then(async () => {
-    if (!active) return;
-    // 取队列的 IPC 回来之前，热启动事件可能已经到了；冷启动的仍要排在前面。
-    const initial = await invoke<OpenIntent[]>("take_open_intents");
-    if (Array.isArray(initial)) pending.unshift(...initial);
-    ready = true;
-    await drain();
-  }).catch(() => console.warn("无法读取打开请求"));
+  void listener
+    .then(async () => {
+      if (!active) return;
+      // 取队列的 IPC 回来之前，热启动事件可能已经到了；冷启动的仍要排在前面。
+      const initial = await invoke<OpenIntent[]>("take_open_intents");
+      if (Array.isArray(initial)) pending.unshift(...initial);
+      ready = true;
+      await drain();
+    })
+    .catch(() => console.warn("无法读取打开请求"));
   return () => {
     active = false;
     unsubscribe();

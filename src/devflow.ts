@@ -21,13 +21,17 @@ export interface PrInfo {
 }
 
 const prCache = new Map<string, { info: PrInfo | null; at: number }>();
-export function clearPrCacheForTest() { prCache.clear(); }
+export function clearPrCacheForTest() {
+  prCache.clear();
+}
 const PR_TTL = 60_000;
 const prSubs = new Set<() => void>();
 
 function subscribePr(fn: () => void) {
   prSubs.add(fn);
-  return () => { prSubs.delete(fn); };
+  return () => {
+    prSubs.delete(fn);
+  };
 }
 
 export function usePrInfo(folder: string) {
@@ -36,7 +40,7 @@ export function usePrInfo(folder: string) {
 
 function savePr(root: string, info: PrInfo | null) {
   prCache.set(root, { info, at: Date.now() });
-  prSubs.forEach(fn => fn());
+  prSubs.forEach((fn) => fn());
   return info;
 }
 
@@ -64,7 +68,8 @@ export async function fetchPrInfo(root: string, force = false): Promise<PrInfo |
     let summary: PrInfo["summary"] = "none";
     if (checks.length) {
       if (checks.some((c) => /FAIL|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED/.test(c.conclusion))) summary = "fail";
-      else if (checks.some((c) => /PENDING|IN_PROGRESS|QUEUED|EXPECTED/.test(c.status) || !c.conclusion)) summary = "pending";
+      else if (checks.some((c) => /PENDING|IN_PROGRESS|QUEUED|EXPECTED/.test(c.status) || !c.conclusion))
+        summary = "pending";
       else summary = "pass";
     }
     const info: PrInfo = {
@@ -91,7 +96,10 @@ export function extractLocalUrls(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(rx)) {
     const clean = m[0].replace(/[.,;:!?)]+$/, "");
-    if (!seen.has(clean)) { seen.add(clean); out.push(clean); }
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
   }
   return out;
 }
@@ -129,7 +137,8 @@ export function parseReviewFindings(markdown: string): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
   const lines = markdown.split("\n");
   // 匹配列表行：可选 [严重|警告|建议|提示|高|中|低]，接着 `path:line` 或 path:line，再接 — / - / : 和问题描述
-  const rx = /^\s*(?:[-*+]|\d+\.)\s+(?:\[([^\]]+)\]\s*)?(\*\*)?(`)?((?:[A-Za-z]:[\\/])?[^`:\n]+):(\d+)\3\2\s*(?:—|–|--|:|-)\s*(.+)$/;
+  const rx =
+    /^\s*(?:[-*+]|\d+\.)\s+(?:\[([^\]]+)\]\s*)?(\*\*)?(`)?((?:[A-Za-z]:[\\/])?[^`:\n]+):(\d+)\3\2\s*(?:—|–|--|:|-)\s*(.+)$/;
   for (const raw of lines) {
     const m = raw.match(rx);
     if (!m) continue;
@@ -137,16 +146,30 @@ export function parseReviewFindings(markdown: string): ReviewFinding[] {
     const file = m[4].trim();
     const line = Number(m[5]);
     const message = m[6].trim();
-    if (m[1] && !/^(严重|警告|建议|提示|高|中|低|bug|error|critical|high|warning|medium|info|nit|low)$/i.test(rawSev)) continue;
+    if (m[1] && !/^(严重|警告|建议|提示|高|中|低|bug|error|critical|high|warning|medium|info|nit|low)$/i.test(rawSev))
+      continue;
     // 反引号允许目录带空格，但命令、地址和版本号仍不是文件名。
     if (file.includes("://") || /\s--/.test(file) || (!m[3] && /\s/.test(file))) continue;
-    if (/^[a-z][\w.-]*\s/i.test(file) || /^[\w.-]+\.(com|org|net|io|cn|dev|app|local|localhost|co|ai|me|xyz|cloud)$/i.test(file)) continue;
-    if (!/\.\p{L}[\p{L}\p{N}]*$/u.test(file) && !/(^|[\\/])(Makefile|Dockerfile|Jenkinsfile|Gemfile|Rakefile|LICENSE|README)$/i.test(file)) continue;
+    if (
+      /^[a-z][\w.-]*\s/i.test(file) ||
+      /^[\w.-]+\.(com|org|net|io|cn|dev|app|local|localhost|co|ai|me|xyz|cloud)$/i.test(file)
+    )
+      continue;
+    if (
+      !/\.\p{L}[\p{L}\p{N}]*$/u.test(file) &&
+      !/(^|[\\/])(Makefile|Dockerfile|Jenkinsfile|Gemfile|Rakefile|LICENSE|README)$/i.test(file)
+    )
+      continue;
     if (!Number.isSafeInteger(line) || line < 1 || !message) continue;
     let severity: ReviewFinding["severity"] = "medium";
     let severityLabel = rawSev || "建议";
-    if (/严重|高|bug|error|critical|high/i.test(rawSev)) { severity = "high"; severityLabel = rawSev || "严重"; }
-    else if (/提示|低|info|nit|low/i.test(rawSev)) { severity = "info"; severityLabel = rawSev || "提示"; }
+    if (/严重|高|bug|error|critical|high/i.test(rawSev)) {
+      severity = "high";
+      severityLabel = rawSev || "严重";
+    } else if (/提示|低|info|nit|low/i.test(rawSev)) {
+      severity = "info";
+      severityLabel = rawSev || "提示";
+    }
     findings.push({ severity, severityLabel, file, line, message });
   }
   return findings;

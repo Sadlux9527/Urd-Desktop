@@ -18,7 +18,12 @@ export interface AgentChoice {
   options: { value: string; name?: string; description?: string }[];
 }
 /** 登录进行中：链接、一次性码（ChatGPT）或要用户粘贴授权码（Gemini，paste: true、code 为空） */
-export interface AgentLogin { url: string; code?: string; expires_at?: number; paste?: boolean }
+export interface AgentLogin {
+  url: string;
+  code?: string;
+  expires_at?: number;
+  paste?: boolean;
+}
 /** 用户自己账号在那个助手里的用量（0.1.58 起）。name 和 Claude 的窗口同名；group 是 Gemini 的模型组；resets_at 是 Unix 秒，未知时 0；at 是助手报这些数的时间 */
 export interface AgentUsage {
   windows: { name: string; group?: string; used_pct: number; resets_at: number }[];
@@ -34,7 +39,10 @@ export interface AgentInfo {
   efforts?: AgentChoice;
   usage?: AgentUsage;
 }
-export interface AgentsState { on: boolean; agents: AgentInfo[] }
+export interface AgentsState {
+  on: boolean;
+  agents: AgentInfo[];
+}
 
 interface AgentsStore {
   /** 服务器最近一次说的；null 是这个账号还没收到过 */
@@ -53,7 +61,15 @@ interface AgentsStore {
   replyTo: { conv: string; id: string } | null;
 }
 
-const initial = (): AgentsStore => ({ state: null, asking: false, newAgent: "claude", dialog: null, pickNow: false, wait: "", replyTo: null });
+const initial = (): AgentsStore => ({
+  state: null,
+  asking: false,
+  newAgent: "claude",
+  dialog: null,
+  pickNow: false,
+  wait: "",
+  replyTo: null,
+});
 export const useAgents = create<AgentsStore>(initial);
 const set = useAgents.setState;
 const get = useAgents.getState;
@@ -67,12 +83,14 @@ let askedEpoch = -1;
 /** 照官方 apps/desktop/ui/agents.js 的 AGENT_SHORT（Apache-2.0）：界面上叫的名字 */
 const SHORT: Record<string, string> = { claude: "Claude", codex: "ChatGPT", gemini: "Gemini" };
 
-export const agentName = (id: string, st: AgentsState | null = get().state) => SHORT[id] || st?.agents.find((a) => a.id === id)?.name || id;
+export const agentName = (id: string, st: AgentsState | null = get().state) =>
+  SHORT[id] || st?.agents.find((a) => a.id === id)?.name || id;
 
 /** 用的不是 Claude 的对话 */
 export const isOtherAgent = (c: { agent?: string } | null | undefined) => !!c?.agent && c.agent !== "claude";
 
-export const agentFixedTip = (id: string) => `这个对话用的是 ${agentName(id)}。助手在对话开始时选定，之后不能更改；要换助手，请开一个新对话。`;
+export const agentFixedTip = (id: string) =>
+  `这个对话用的是 ${agentName(id)}。助手在对话开始时选定，之后不能更改；要换助手，请开一个新对话。`;
 
 const find = (st: AgentsState | null | undefined, id: string) => st?.agents.find((a) => a.id === id);
 
@@ -80,11 +98,13 @@ const find = (st: AgentsState | null | undefined, id: string) => st?.agents.find
 export const agentsOn = (st: AgentsState | null = get().state) => !!st?.on && st.agents.length > 0;
 
 /** 这个助手现在能选给新对话 */
-export const canPick = (id: string, st: AgentsState | null = get().state) => id === "claude" || (!!st?.on && !!find(st, id)?.signed_in);
+export const canPick = (id: string, st: AgentsState | null = get().state) =>
+  id === "claude" || (!!st?.on && !!find(st, id)?.signed_in);
 
 /** 其他助手的额度：plan 首字母大写接在名字后（如 ChatGPT Plus）；窗口按 group 分组，没有 group 的是一组；过了重置时间的算 0 */
 export function agentQuota(id: string, st: AgentsState | null, now = Date.now()) {
-  const a = find(st, id), u = a?.usage;
+  const a = find(st, id),
+    u = a?.usage;
   const groups = new Map<string, { name: string; utilization: number; resets_at: number; reset?: boolean }[]>();
   for (const w of u?.windows ?? []) {
     const reset = !!w.resets_at && w.resets_at * 1000 <= now;
@@ -102,10 +122,18 @@ export function agentQuota(id: string, st: AgentsState | null, now = Date.now())
 
 /** 登录了的其他助手各自的额度窗口，交给额度提醒（resets.ts 的 quotaAlerts）。分了组的 label 带组名，照官方 drawAgentQuota */
 export function agentAlertRows(st: AgentsState | null, now = Date.now()) {
-  return (st?.agents ?? []).filter((a) => a.signed_in && a.usage?.windows?.length).map((a) => {
-    const q = agentQuota(a.id, st, now), many = q.groups.length > 1;
-    return { who: agentName(a.id, st), rows: q.groups.flatMap(({ group, rows }) => rows.map((w) => ({ ...w, label: (many && group ? group + " · " : "") + (quotaName(w.name) || w.name) }))) };
-  });
+  return (st?.agents ?? [])
+    .filter((a) => a.signed_in && a.usage?.windows?.length)
+    .map((a) => {
+      const q = agentQuota(a.id, st, now),
+        many = q.groups.length > 1;
+      return {
+        who: agentName(a.id, st),
+        rows: q.groups.flatMap(({ group, rows }) =>
+          rows.map((w) => ({ ...w, label: (many && group ? group + " · " : "") + (quotaName(w.name) || w.name) })),
+        ),
+      };
+    });
 }
 
 /** 新对话真正用哪个其他助手（本机、云端都行）；是 Claude 时 null（chat_send 不带 agent） */
@@ -121,13 +149,19 @@ function readPicks(): Picks {
   try {
     const v = JSON.parse(localStorage.getItem(PICKS_KEY) || "{}");
     return { model: v?.model || {}, effort: v?.effort || {} };
-  } catch { return { model: {}, effort: {} }; }
+  } catch {
+    return { model: {}, effort: {} };
+  }
 }
 /** 记下用户给这个助手选的模型或强度；"" 是用它的默认 */
 export function setAgentPick(kind: "model" | "effort", id: string, value: string) {
   const p = readPicks();
   p[kind] = { ...p[kind], [id]: value };
-  try { localStorage.setItem(PICKS_KEY, JSON.stringify(p)); } catch { /* 存不下就算了，下次用默认 */ }
+  try {
+    localStorage.setItem(PICKS_KEY, JSON.stringify(p));
+  } catch {
+    /* 存不下就算了，下次用默认 */
+  }
   set({}); // 让选择框跟着重画
 }
 /** 选择框显示的值：记下的那个还在助手给的列表里就用它，不然 ""（默认） */
@@ -139,7 +173,12 @@ export function agentPick(kind: "model" | "effort", id: string): string | null {
 
 // ---- 查询、登录、退出 ----
 /** 请求没发出去时的处理，只在还是发请求时那个账号时做（切账号后晚到的失败不算新账号的） */
-const thisAccount = (fn: (e: unknown) => void) => { const at = epoch; return (e: unknown) => { if (at === epoch) fn(e); }; };
+const thisAccount = (fn: (e: unknown) => void) => {
+  const at = epoch;
+  return (e: unknown) => {
+    if (at === epoch) fn(e);
+  };
+};
 /** 问服务器各个助手的状态。连上服务器、打开设置页、点开助手按钮时各问一次 */
 export function fetchAgents() {
   askedEpoch = epoch;
@@ -172,17 +211,26 @@ export function signOut(id: string) {
 }
 
 /** 关登录弹窗。登录本身不停：在浏览器里完成了照样会收到推送、照样提示 */
-export function closeAgentDialog() { set({ dialog: null }); }
+export function closeAgentDialog() {
+  set({ dialog: null });
+}
 
 /** 选下一个新对话的助手（界面调；运行位置由调用方一起改） */
-export function pickNewAgent(id: string) { set({ newAgent: canPick(id) ? id : "claude" }); }
+export function pickNewAgent(id: string) {
+  set({ newAgent: canPick(id) ? id : "claude" });
+}
 
 /** 这个对话的下一条谁来答：选了另一个助手就是它的 id，否则 null（对话自己的助手） */
-export const replyFor = (conv: string | null, s: Pick<AgentsStore, "replyTo"> = get()) => (conv && s.replyTo?.conv === conv ? s.replyTo.id : null);
+export const replyFor = (conv: string | null, s: Pick<AgentsStore, "replyTo"> = get()) =>
+  conv && s.replyTo?.conv === conv ? s.replyTo.id : null;
 /** 选谁来答这个对话的下一条；id 是对话自己的助手或 null 时回到它 */
-export function pickReply(conv: string, id: string | null, own: string) { set({ replyTo: id && id !== own ? { conv, id } : null }); }
+export function pickReply(conv: string, id: string | null, own: string) {
+  set({ replyTo: id && id !== own ? { conv, id } : null });
+}
 /** 这一条发出去了：选择只管这一条，回到对话自己的助手（和官方一样） */
-export function replySent(conv: string | null) { if (conv && get().replyTo?.conv === conv) set({ replyTo: null }); }
+export function replySent(conv: string | null) {
+  if (conv && get().replyTo?.conv === conv) set({ replyTo: null });
+}
 
 /** 服务器认的点名：消息开头 @ 或全角 ＠ 加助手名，名字不分大小写（上游 docs/chat.md 第 8 节） */
 const MENTION = /^\s*[@＠](claude|chatgpt|gemini)(?=\s|$)\s*/i;
@@ -196,10 +244,16 @@ export function mentionOf(text: string): { id: string; rest: string } | null {
 export const withMention = (id: string, text: string) => `@${agentName(id)} ${text}`;
 
 /** 让新对话的助手按钮打开，等用户选 */
-export function askAgentPick() { set({ pickNow: true }); }
-export function pickAsked() { set({ pickNow: false }); }
+export function askAgentPick() {
+  set({ pickNow: true });
+}
+export function pickAsked() {
+  set({ pickNow: false });
+}
 
-const say = (body: string) => { void tell({ title: "其他助手", body }); };
+const say = (body: string) => {
+  void tell({ title: "其他助手", body });
+};
 
 /**
  * 服务器的 agents（store.ts 的 onChat 交过来）。照官方 onAgents 处理一次登录或退出的五种结局。
@@ -208,19 +262,25 @@ const say = (body: string) => { void tell({ title: "其他助手", body }); };
 export function onAgents(raw: any, hooks: { isNew(): boolean }) {
   if (askedEpoch !== epoch) return; // 切账号后还没问过：上一个账号晚到的
   const next: AgentsState = { on: !!raw?.on, agents: Array.isArray(raw?.agents) ? raw.agents : [] };
-  const s = get(), before = s.state, id = s.wait;
+  const s = get(),
+    before = s.state,
+    id = s.wait;
   const patch: Partial<AgentsStore> = { state: next, asking: false };
   let msg = "";
   if (id) {
-    const a = find(next, id), was = find(before, id);
+    const a = find(next, id),
+      was = find(before, id);
     const n = agentName(id, next);
     if (a?.signed_in && !was?.signed_in) {
       pasted = "";
       Object.assign(patch, { wait: "", dialog: null });
-      if (hooks.isNew()) { patch.newAgent = id; msg = `${n} 已登录。新对话已切换到 ${n}。`; }
-      else msg = `${n} 已登录。开新对话时，在输入框旁的助手按钮里选它。`;
+      if (hooks.isNew()) {
+        patch.newAgent = id;
+        msg = `${n} 已登录。新对话已切换到 ${n}。`;
+      } else msg = `${n} 已登录。开新对话时，在输入框旁的助手按钮里选它。`;
     } else if (a && !a.signed_in && was?.signed_in) {
-      patch.wait = ""; msg = `已退出 ${n} 登录。`;
+      patch.wait = "";
+      msg = `已退出 ${n} 登录。`;
     } else if (a && !a.signed_in && !a.login && pasted === id) {
       pasted = "";
       Object.assign(patch, { wait: "", dialog: s.dialog?.id === id ? null : s.dialog });
@@ -251,7 +311,9 @@ export function agentErr(text: string): boolean {
 }
 
 /** 新对话回到 Claude（store.ts 的 newChat 调） */
-export function resetNewAgent() { if (get().newAgent !== "claude") set({ newAgent: "claude" }); }
+export function resetNewAgent() {
+  if (get().newAgent !== "claude") set({ newAgent: "claude" });
+}
 
 /** 断线：还在准备、在等结果的登录和退出不会有下文了。链接已经给出来的不动：在浏览器里登好，连上后问到了照样提示 */
 export function offlineAgents() {

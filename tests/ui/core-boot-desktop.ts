@@ -12,12 +12,15 @@ export async function bootWithDesktop(platform: string, stored: boolean | undefi
   fake.on.core_prefs = ({ patch }) => {
     if (patch) fake.prefs = { ...fake.prefs, ...patch };
     const prefs: Record<string, unknown> = { ...fake.prefs, privacy: PRIVACY_VERSION };
-    if (stored === undefined) delete prefs.desktop; else prefs.desktop = stored;
+    if (stored === undefined) delete prefs.desktop;
+    else prefs.desktop = stored;
     return prefs;
   };
   fake.on.is_running = () => false;
   fake.on.start = () => {};
-  fake.on.set_desktop = (args) => { pushed.push(args); };
+  fake.on.set_desktop = (args) => {
+    pushed.push(args);
+  };
   try {
     const { initCore } = await import("../../src/core/conn");
     void initCore(() => {});
@@ -26,6 +29,7 @@ export async function bootWithDesktop(platform: string, stored: boolean | undefi
     return pushed[0];
   } finally {
     for (const k of ["core_prefs", "is_running", "start", "set_desktop"]) delete fake.on[k];
-    if (was) Object.defineProperty(navigator, "platform", was); else delete (navigator as { platform?: string }).platform;
+    if (was) Object.defineProperty(navigator, "platform", was);
+    else delete (navigator as { platform?: string }).platform;
   }
 }

@@ -15,7 +15,9 @@ const BY_GPT = "(A task handed to you by ChatGPT, from another conversation ";
 const rows = () => [...document.querySelectorAll(".conv .t")].map((x) => x.textContent);
 const fold = () => page.getByRole("button", { name: /^子任务（/ });
 // 昨天中午：按日期分组时全落在同一组，不随跑测试的时刻变
-const noon = new Date(); noon.setDate(noon.getDate() - 1); noon.setHours(12, 0, 0, 0);
+const noon = new Date();
+noon.setDate(noon.getDate() - 1);
+noon.setHours(12, 0, 0, 0);
 const now = Math.floor(noon.getTime() / 1000);
 
 beforeEach(async () => {
@@ -23,11 +25,18 @@ beforeEach(async () => {
     conv("m1", "主会话一", { folder: "/work", updated_at: now - 300 }),
     conv("m2", "主会话二", { folder: "/work", updated_at: now - 400 }),
     conv("mine", "我自己开的 Gemini", { folder: "/work", agent: "gemini", updated_at: now - 500 }),
-    ...Array.from({ length: 8 }, (_, i) => conv(`t${i}`, TASK, { folder: "/work", agent: "codex", updated_at: now - i })),
+    ...Array.from({ length: 8 }, (_, i) =>
+      conv(`t${i}`, TASK, { folder: "/work", agent: "codex", updated_at: now - i }),
+    ),
     conv("r1", REVIEW, { folder: "/work", agent: "gemini", updated_at: now - 20 }),
     conv("g1", BY_GPT, { folder: "/work", agent: "gemini", updated_at: now - 30 }),
   );
-  await show(<><Sidebar width={268} onResize={() => {}} /><SidebarRail onExpand={() => {}} /></>);
+  await show(
+    <>
+      <Sidebar width={268} onResize={() => {}} />
+      <SidebarRail onExpand={() => {}} />
+    </>,
+  );
 });
 
 afterEach(() => {
@@ -84,7 +93,9 @@ test("正在跑的在顶部「运行中」，打开的留在原处", async () =>
 test("做完不弹通知，未读只在「子任务」行上数，窄轨不算", async () => {
   vi.spyOn(window.parent.document, "hasFocus").mockReturnValue(false);
   const titles: string[] = [];
-  fake.on.notify = ({ title }) => { titles.push(title); };
+  fake.on.notify = ({ title }) => {
+    titles.push(title);
+  };
   const finish = async (s: string) => {
     await chat({ t: "event", session: s, kind: "status", text: "running" });
     await chat({ t: "event", session: s, kind: "status", text: "idle" });

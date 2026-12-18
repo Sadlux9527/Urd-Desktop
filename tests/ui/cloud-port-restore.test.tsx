@@ -16,7 +16,10 @@ beforeEach(async () => {
   handlers = { ...fake.on };
   calls.length = 0;
   fake.on.port_list = () => [];
-  fake.on.port_forward = (args) => { calls.push(args); return args.local ?? 43123; };
+  fake.on.port_forward = (args) => {
+    calls.push(args);
+    return args.local ?? 43123;
+  };
   state().setPanel(false);
   await push("c2ly-status", "stopped");
 });
@@ -41,15 +44,23 @@ test("启动后和之后每次重新上线都按记住的端口转发", async ()
   await expect.poll(() => calls).toEqual([{ port: 3000, local: 3000 }]);
   await push("c2ly-status", "stopped");
   await push("c2ly-status", "online");
-  await expect.poll(() => calls).toEqual([{ port: 3000, local: 3000 }, { port: 3000, local: 3000 }]);
+  await expect
+    .poll(() => calls)
+    .toEqual([
+      { port: 3000, local: 3000 },
+      { port: 3000, local: 3000 },
+    ]);
 });
 
 test("本机端口被占时重选地址，刷新已打开的预览并保存新端口", async () => {
   save(alpha);
-  localStorage.setItem(previewKey, JSON.stringify({
-    tabs: [{ id: "saved", folder: "cloud:c1", cloudPort: 3000, url: "http://127.0.0.1:3000/a?b=1", title: "" }],
-    active: { "cloud:c1": "saved" },
-  }));
+  localStorage.setItem(
+    previewKey,
+    JSON.stringify({
+      tabs: [{ id: "saved", folder: "cloud:c1", cloudPort: 3000, url: "http://127.0.0.1:3000/a?b=1", title: "" }],
+      active: { "cloud:c1": "saved" },
+    }),
+  );
   dispatchEvent(new StorageEvent("storage", { key: previewKey }));
   fake.on.port_forward = (args) => {
     calls.push(args);
@@ -68,10 +79,13 @@ test("本机端口被占时重选地址，刷新已打开的预览并保存新�
 
 test("自动重连时还在监听的端口不重开，预览也不重新加载", async () => {
   save(alpha, { account: "c1", remote: 4000, local: 4000 });
-  localStorage.setItem(previewKey, JSON.stringify({
-    tabs: [{ id: "live", folder: "cloud:c1", cloudPort: 3000, url: "http://127.0.0.1:3000/a", title: "" }],
-    active: { "cloud:c1": "live" },
-  }));
+  localStorage.setItem(
+    previewKey,
+    JSON.stringify({
+      tabs: [{ id: "live", folder: "cloud:c1", cloudPort: 3000, url: "http://127.0.0.1:3000/a", title: "" }],
+      active: { "cloud:c1": "live" },
+    }),
+  );
   dispatchEvent(new StorageEvent("storage", { key: previewKey }));
   // 内核重连没有经过 halt()：3000 的监听还在，4000 的没有
   fake.on.port_list = () => [{ remote: 3000, local: 3000, connections: 0, error: "" }];
@@ -84,8 +98,16 @@ test("自动重连时还在监听的端口不重开，预览也不重新加载",
 test("转发还没回来就切了账号：关掉刚开的监听，不记到任何账号下", async () => {
   const stopped: unknown[] = [];
   let answer!: (local: number) => void;
-  fake.on.port_forward = (args) => { calls.push(args); return new Promise<number>((r) => { answer = r; }); };
-  fake.on.port_stop = (args) => { stopped.push(args); return true; };
+  fake.on.port_forward = (args) => {
+    calls.push(args);
+    return new Promise<number>((r) => {
+      answer = r;
+    });
+  };
+  fake.on.port_stop = (args) => {
+    stopped.push(args);
+    return true;
+  };
   state().setPanelTab("preview");
   state().setPanel(true);
   await show(<App />, false);
@@ -118,7 +140,10 @@ test("手动转发会记住本机端口，停止后再次上线不会重开", as
     return 43123;
   };
   fake.on.port_list = () => rows;
-  fake.on.port_stop = () => { rows = []; return true; };
+  fake.on.port_stop = () => {
+    rows = [];
+    return true;
+  };
   state().setPanelTab("preview");
   state().setPanel(true);
   await show(<App />, false);

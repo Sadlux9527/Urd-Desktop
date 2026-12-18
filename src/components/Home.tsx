@@ -32,10 +32,16 @@ let currentHomePrefs: HomePrefs = (() => {
 })();
 
 const homeListeners = new Set<(p: HomePrefs) => void>();
-export function getHomePrefs(): HomePrefs { return currentHomePrefs; }
+export function getHomePrefs(): HomePrefs {
+  return currentHomePrefs;
+}
 export function saveHomePrefs(patch: Partial<HomePrefs>): HomePrefs {
   currentHomePrefs = { ...currentHomePrefs, ...patch };
-  try { localStorage.setItem(HOME_KEY, JSON.stringify(currentHomePrefs)); } catch { /* */ }
+  try {
+    localStorage.setItem(HOME_KEY, JSON.stringify(currentHomePrefs));
+  } catch {
+    /* */
+  }
   homeListeners.forEach((fn) => fn(currentHomePrefs));
   return currentHomePrefs;
 }
@@ -43,7 +49,9 @@ export function useHomePrefs(): HomePrefs {
   const [p, setP] = useState<HomePrefs>(currentHomePrefs);
   useEffect(() => {
     homeListeners.add(setP);
-    return () => { homeListeners.delete(setP); };
+    return () => {
+      homeListeners.delete(setP);
+    };
   }, []);
   return p;
 }
@@ -55,7 +63,12 @@ function greeting(name: string) {
 }
 
 const fmtUsd = (n?: number) => (!n || n <= 0 ? "$0" : n < 0.01 ? "<$0.01" : `$${n.toFixed(2)}`);
-const fmtTok = (n = 0) => (n >= 1_000_000 ? (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
+const fmtTok = (n = 0) =>
+  n >= 1_000_000
+    ? (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M"
+    : n >= 1000
+      ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+      : String(n);
 
 /** DSH home-ripple：极轻的互动点阵水波纹画布，无波纹时自动停止 RAF 不占 CPU。 */
 function RippleCanvas() {
@@ -169,7 +182,11 @@ function RippleCanvas() {
 // wait 为 undefined 的格子不等用量（比如活跃对话数），不画占位也不播揭示
 function Stat({ k, v, wait }: { k: string; v: string; wait?: boolean }) {
   return (
-    <div className="home-stat" data-skeleton={wait ? "" : undefined} data-was-skeleton={wait === false ? "" : undefined}>
+    <div
+      className="home-stat"
+      data-skeleton={wait ? "" : undefined}
+      data-was-skeleton={wait === false ? "" : undefined}
+    >
       <span className="home-stat-k">{k}</span>
       <span className="home-stat-v">{wait ? "" : v}</span>
     </div>
@@ -200,7 +217,8 @@ function HomeUsagePanel() {
   // 过去 36 周按日统计会话活跃度热力格
   const heat = useMemo(() => {
     const counts = new Map<string, number>();
-    const fmtKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const fmtKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     for (const c of sessions) {
       if (!c.updated_at) continue;
       const k = fmtKey(new Date(c.updated_at * 1000));
@@ -239,7 +257,10 @@ function HomeUsagePanel() {
   const [revealing, setRevealing] = useState(false);
   // layout effect：和占位块撤掉落在同一帧，底色才有过渡可走
   useLayoutEffect(() => {
-    if (loading) { waited.current = true; return; }
+    if (loading) {
+      waited.current = true;
+      return;
+    }
     if (!waited.current) return;
     waited.current = false;
     if (motionReduced()) return;
@@ -252,7 +273,13 @@ function HomeUsagePanel() {
   if (corePrompt.halted) return null;
 
   return (
-    <section className="home-panel" aria-label="用量与活跃概览" aria-busy={loading} data-computing={loading ? "" : undefined} data-revealing={revealing ? "" : undefined}>
+    <section
+      className="home-panel"
+      aria-label="用量与活跃概览"
+      aria-busy={loading}
+      data-computing={loading ? "" : undefined}
+      data-revealing={revealing ? "" : undefined}
+    >
       <div className="home-panel-head">
         <Segments<"overview" | "quota">
           small
@@ -298,7 +325,11 @@ function HomeUsagePanel() {
                   : `近 36 周有 ${heat.activeDays} 天使用记录`}
               </span>
               <span className="home-heat-legend" aria-hidden="true">
-                少 <i className="lv-0" /><i className="lv-1" /><i className="lv-2" /><i className="lv-3" /><i className="lv-4" /> 多
+                少 <i className="lv-0" />
+                <i className="lv-1" />
+                <i className="lv-2" />
+                <i className="lv-3" />
+                <i className="lv-4" /> 多
               </span>
             </div>
           </div>
@@ -310,46 +341,64 @@ function HomeUsagePanel() {
               {[
                 { label: "5 小时滚动窗口", q: q5 },
                 { label: "本周（7 天）窗口", q: q7 },
-              ].map(({ label, q }) => q && (
-                <div key={label} className="home-quota-item">
-                  <div className="home-quota-row">
-                    <span>{label}</span>
-                    <b>{Math.round(q.utilization)}%</b>
-                  </div>
-                  <div className="sp-bar">
-                    <i
-                      style={{
-                        width: `${Math.min(100, q.utilization)}%`,
-                        background: q.utilization >= 85 ? "var(--dsh-claude-tone-red)" : q.utilization >= 65 ? "var(--dsh-claude-tone-orange)" : "var(--accent)",
-                      }}
-                    />
-                  </div>
-                  {q.resets_at > 0 && (
-                    <div className="home-quota-reset">
-                      {q.reset ? "已重置，下次对话后更新" : `重置时间：${new Date(q.resets_at * 1000).toLocaleString()}`}
+              ].map(
+                ({ label, q }) =>
+                  q && (
+                    <div key={label} className="home-quota-item">
+                      <div className="home-quota-row">
+                        <span>{label}</span>
+                        <b>{Math.round(q.utilization)}%</b>
+                      </div>
+                      <div className="sp-bar">
+                        <i
+                          style={{
+                            width: `${Math.min(100, q.utilization)}%`,
+                            background:
+                              q.utilization >= 85
+                                ? "var(--dsh-claude-tone-red)"
+                                : q.utilization >= 65
+                                  ? "var(--dsh-claude-tone-orange)"
+                                  : "var(--accent)",
+                          }}
+                        />
+                      </div>
+                      {q.resets_at > 0 && (
+                        <div className="home-quota-reset">
+                          {q.reset
+                            ? "已重置，下次对话后更新"
+                            : `重置时间：${new Date(q.resets_at * 1000).toLocaleString()}`}
+                        </div>
+                      )}
+                      {(() => {
+                        // 5 小时：重置前会用完说几点用完（提醒），不会就说重置时用到多少；每周：用得比时间快时提醒
+                        if (q.reset) return null;
+                        const warn =
+                          q.name === "five_hour"
+                            ? usage?.forecast
+                              ? paceText(usage.forecast)
+                              : ""
+                            : weekPace(q, q.utilization);
+                        const calm = q.name === "five_hour" && !usage?.forecast ? paceAtText(usage?.forecast_pct) : "";
+                        return warn || calm ? (
+                          <div className={"home-quota-pace" + (warn ? "" : " calm")}>{warn || calm}</div>
+                        ) : null;
+                      })()}
                     </div>
-                  )}
-                  {(() => {
-                    // 5 小时：重置前会用完说几点用完（提醒），不会就说重置时用到多少；每周：用得比时间快时提醒
-                    if (q.reset) return null;
-                    const warn = q.name === "five_hour" ? (usage?.forecast ? paceText(usage.forecast) : "") : weekPace(q, q.utilization);
-                    const calm = q.name === "five_hour" && !usage?.forecast ? paceAtText(usage?.forecast_pct) : "";
-                    return warn || calm ? <div className={"home-quota-pace" + (warn ? "" : " calm")}>{warn || calm}</div> : null;
-                  })()}
-                </div>
-              ))}
+                  ),
+              )}
             </div>
           ) : (
             <div className="home-quota-empty">暂无套餐窗口数据，连接后自动同步。</div>
           )}
-          {usage?.expires_at && (() => {
-            const left = expiryLeft(usage.expires_at);
-            return (
-              <div className={"home-fun" + (left.tone ? ` is-${left.tone}` : "")}>
-                C2 有效期至 {new Date(usage.expires_at * 1000).toLocaleDateString()} · {left.text}
-              </div>
-            );
-          })()}
+          {usage?.expires_at &&
+            (() => {
+              const left = expiryLeft(usage.expires_at);
+              return (
+                <div className={"home-fun" + (left.tone ? ` is-${left.tone}` : "")}>
+                  C2 有效期至 {new Date(usage.expires_at * 1000).toLocaleDateString()} · {left.text}
+                </div>
+              );
+            })()}
         </div>
       )}
     </section>

@@ -31,29 +31,62 @@ export interface CloudStep {
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : undefined);
 /** 读不出来、或者不是对象，都当空的 */
-export const json = (text: string): any => { try { const v = JSON.parse(text); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+export const json = (text: string): any => {
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+};
 
 export function parseStep(text: string): CloudStep {
   const a = json(text);
   const input = a.input == null ? undefined : typeof a.input === "string" ? a.input : JSON.stringify(a.input, null, 2);
   return {
-    k: "cc", id: String(a.id ?? ""), name: String(a.name || ""), title: String(a.title || a.name || ""),
-    command: str(a.command), old: str(a.old), new: str(a.new), path: str(a.path),
-    added: num(a.added), removed: num(a.removed), input: input || undefined, running: true, err: false,
+    k: "cc",
+    id: String(a.id ?? ""),
+    name: String(a.name || ""),
+    title: String(a.title || a.name || ""),
+    command: str(a.command),
+    old: str(a.old),
+    new: str(a.new),
+    path: str(a.path),
+    added: num(a.added),
+    removed: num(a.removed),
+    input: input || undefined,
+    running: true,
+    err: false,
   };
 }
 
 export function finishStep(s: CloudStep, text: string): CloudStep {
   const a = json(text);
-  return { ...s, running: false, done: true, text: str(a.text) || undefined, lines: num(a.lines), summary: str(a.summary) || undefined, err: !!a.error };
+  return {
+    ...s,
+    running: false,
+    done: true,
+    text: str(a.text) || undefined,
+    lines: num(a.lines),
+    summary: str(a.summary) || undefined,
+    err: !!a.error,
+  };
 }
 export const stepDoneId = (text: string) => String(json(text).id ?? "");
 
 /** 和 step-display.toolKind 同一套分类，图标和收起后的摘要共用。 */
 export function cloudKind(name: string) {
-  return name === "Bash" ? "run" : /^(Read|Glob|Grep|LS)$/.test(name) ? "read"
-    : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(name) ? "edit"
-    : /^Web/.test(name) ? "web" : name.startsWith("mcp__") ? "mcp" : "other";
+  return name === "Bash"
+    ? "run"
+    : /^(Read|Glob|Grep|LS)$/.test(name)
+      ? "read"
+      : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(name)
+        ? "edit"
+        : /^Web/.test(name)
+          ? "web"
+          : name.startsWith("mcp__")
+            ? "mcp"
+            : "other";
 }
 
 /** `Bash(npm test)` → ["Bash", "(npm test)"]；MCP 的名字里自带一对括号：`读表 (MCP)(…)`。 */
@@ -86,11 +119,18 @@ export function stepOutput(s: CloudStep): string {
 /** 容器里的相对路径才能下载（绝对路径在工作文件夹之外，服务器不给）。 */
 export const cloudDownloadable = (path?: string) => !!path && !/^[/~]/.test(path) && !path.split("/").includes("..");
 
-export interface DiffLine { t: " " | "-" | "+"; s: string }
+export interface DiffLine {
+  t: " " | "-" | "+";
+  s: string;
+}
 /** 一处改动：去掉相同的头尾，各留三行上下文。 */
 export function stepDiff(before: string, after: string, context = 3): DiffLine[] {
-  const a = before === "" ? [] : before.split("\n"), b = after === "" ? [] : after.split("\n");
-  if (before.endsWith("\n") && after.endsWith("\n")) { a.pop(); b.pop(); } // 两边都以换行结尾：最后那个空行不画
+  const a = before === "" ? [] : before.split("\n"),
+    b = after === "" ? [] : after.split("\n");
+  if (before.endsWith("\n") && after.endsWith("\n")) {
+    a.pop();
+    b.pop();
+  } // 两边都以换行结尾：最后那个空行不画
   let p = 0;
   while (p < a.length && p < b.length && a[p] === b[p]) p++;
   let q = 0;
@@ -104,17 +144,32 @@ export function stepDiff(before: string, after: string, context = 3): DiffLine[]
 }
 
 export function sz(n: number) {
-  return n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + " GB" : n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+  return n >= 2 ** 30
+    ? (n / 2 ** 30).toFixed(1) + " GB"
+    : n >= 2 ** 20
+      ? (n / 2 ** 20).toFixed(1) + " MB"
+      : n >= 1024
+        ? Math.round(n / 1024) + " KB"
+        : n + " B";
 }
 
 export function notesSync(text: string): { text: string; err: boolean } | null {
-  const a = json(text), f = String(a.name || "");
+  const a = json(text),
+    f = String(a.name || "");
   switch (a.kind) {
-    case "to_cloud": return { text: `电脑上的 ${f} 已同步到云端。`, err: false };
-    case "to_computer": return { text: `云端改过的 ${f} 已同步回电脑的项目文件夹。`, err: false };
-    case "conflict": return { text: `${f} 在电脑和云端都改过：保留了电脑上的；云端的版本另存为电脑上的 ${f.replace(/\.md$/, ".cloud.md")}，请看一下要不要合并。`, err: true };
-    case "failed": return { text: `${f} 没能同步：${String(a.error || "")}`, err: true };
-    default: return null;
+    case "to_cloud":
+      return { text: `电脑上的 ${f} 已同步到云端。`, err: false };
+    case "to_computer":
+      return { text: `云端改过的 ${f} 已同步回电脑的项目文件夹。`, err: false };
+    case "conflict":
+      return {
+        text: `${f} 在电脑和云端都改过：保留了电脑上的；云端的版本另存为电脑上的 ${f.replace(/\.md$/, ".cloud.md")}，请看一下要不要合并。`,
+        err: true,
+      };
+    case "failed":
+      return { text: `${f} 没能同步：${String(a.error || "")}`, err: true };
+    default:
+      return null;
   }
 }
 
@@ -122,7 +177,10 @@ export function notesSync(text: string): { text: string; err: boolean } | null {
 export function resumeText(at: number, now = Date.now()) {
   const d = new Date(at * 1000);
   const same = d.toDateString() === new Date(now).toDateString();
-  const t = d.toLocaleString("zh-CN", same ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const t = d.toLocaleString(
+    "zh-CN",
+    same ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" },
+  );
   return `Claude 额度用完了，${t} 额度重置后会自动继续。`;
 }
 
@@ -132,6 +190,10 @@ export function splitFiles(text: string): { rest: string; files: string[]; tail:
   const i = text.lastIndexOf("\n" + FILES_MARK + " ");
   const at = i >= 0 ? i + 1 : text.startsWith(FILES_MARK + " ") ? 0 : -1;
   if (at < 0 || text.indexOf("\n", at) >= 0) return { rest: text, files: [], tail: "" };
-  const files = text.slice(at + FILES_MARK.length + 1).split(" | ").map((s) => s.trim()).filter(Boolean);
+  const files = text
+    .slice(at + FILES_MARK.length + 1)
+    .split(" | ")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return { rest: text.slice(0, at).trimEnd(), files, tail: text.slice(at) };
 }

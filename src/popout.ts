@@ -14,11 +14,23 @@ import { transport, isCoreMode } from "./bridge";
 import { useC2, type PanelTab } from "./store";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 import { askHost, decode, encode, onHost, postHost, selfId, type PopMsg } from "./popout-link";
-import { canRelayPopoutCloudReply, isPopoutInvokeAllowed, relayPopoutCloudReply, shouldMirrorPopoutField } from "./popout-cloud";
+import {
+  canRelayPopoutCloudReply,
+  isPopoutInvokeAllowed,
+  relayPopoutCloudReply,
+  shouldMirrorPopoutField,
+} from "./popout-cloud";
 import { askPreview, failPreviewWaits as rejectPreviewWaits, singleFlight } from "./popout-requests";
 
 export const PANEL_TITLES: Record<PanelTab, string> = {
-  changes: "改动", files: "文件", output: "输出", terminal: "终端", preview: "预览", artifacts: "成品", tasks: "任务", details: "详情",
+  changes: "改动",
+  files: "文件",
+  output: "输出",
+  terminal: "终端",
+  preview: "预览",
+  artifacts: "成品",
+  tasks: "任务",
+  details: "详情",
 };
 
 /** 能弹出的标签。终端不行：PTY 的输出只推给一个 frame，跨窗口接管留到以后。 */
@@ -27,7 +39,16 @@ export const POPPABLE = new Set<PanelTab>(["changes", "files", "output", "previe
 // 子窗口跑的是同一份新界面代码，不是外部内容，所以不按标签设白名单；只拦会动账号、升级、窗口布局的。
 /** 子窗口能让主窗口代调的 C2 命令：面板只读操作及云端面板请求。 */
 /** 子窗口不能叫主窗口执行的 store 动作：会动账号、升级、窗口布局的。 */
-const ACT_DENY = new Set(["switchAccount", "applyUpdate", "inspectUpdate", "openSplit", "closeSplit", "swapSplit", "setSplitRatio", "setPanelWidth"]);
+const ACT_DENY = new Set([
+  "switchAccount",
+  "applyUpdate",
+  "inspectUpdate",
+  "openSplit",
+  "closeSplit",
+  "swapSplit",
+  "setSplitRatio",
+  "setPanelWidth",
+]);
 /** 不推给子窗口的字段：分屏右侧的时间线。 */
 const SKIP_KEYS = new Set(["splitItems", "desktopActing"]);
 
@@ -35,7 +56,11 @@ const SKIP_KEYS = new Set(["splitItems", "desktopActing"]);
 // 主窗口
 // ===================================================================
 
-interface Pop { id: number; tab: PanelTab; ready: boolean }
+interface Pop {
+  id: number;
+  tab: PanelTab;
+  ready: boolean;
+}
 const pops = new Map<number, Pop>();
 let accountVersion = 0;
 const SS = "c2-refresh-popouts";
@@ -44,12 +69,24 @@ let popSnap: Partial<Record<PanelTab, number>> = {};
 const popSubs = new Set<() => void>();
 function popChanged() {
   popSnap = Object.fromEntries([...pops.values()].map((p) => [p.tab, p.id]));
-  try { sessionStorage.setItem(SS, JSON.stringify([...pops.values()].map((p) => ({ id: p.id, tab: p.tab })))); } catch { /* */ }
+  try {
+    sessionStorage.setItem(SS, JSON.stringify([...pops.values()].map((p) => ({ id: p.id, tab: p.tab }))));
+  } catch {
+    /* */
+  }
   popSubs.forEach((f) => f());
 }
 /** 哪些标签现在在独立窗口里：{ 标签: 窗口 id } */
 export function usePopouts() {
-  return useSyncExternalStore((f) => { popSubs.add(f); return () => { popSubs.delete(f); }; }, () => popSnap);
+  return useSyncExternalStore(
+    (f) => {
+      popSubs.add(f);
+      return () => {
+        popSubs.delete(f);
+      };
+    },
+    () => popSnap,
+  );
 }
 export function popoutWinId(tab: PanelTab): number | null {
   return popSnap[tab] ?? null;
@@ -59,9 +96,22 @@ const pvWaits = new Map<number, { winId: number; ok: (v: unknown) => void; fail:
 let pvSeq = 0;
 
 /** 主窗口把 c2-preview 只读查询转发给已弹出的「预览」子窗口执行。 */
-export function askPopoutPreview(winId: number, op: string, args: Record<string, unknown>, timeoutMs = 12_000): Promise<unknown> {
+export function askPopoutPreview(
+  winId: number,
+  op: string,
+  args: Record<string, unknown>,
+  timeoutMs = 12_000,
+): Promise<unknown> {
   const id = ++pvSeq;
-  return askPreview(pvWaits, id, winId, () => sendRequest(winId, { t: "pv-query", id, op, args }), timeoutMs, window.setTimeout, clearTimeout);
+  return askPreview(
+    pvWaits,
+    id,
+    winId,
+    () => sendRequest(winId, { t: "pv-query", id, op, args }),
+    timeoutMs,
+    window.setTimeout,
+    clearTimeout,
+  );
 }
 
 let canPop: boolean | null = null;
@@ -117,13 +167,17 @@ async function handle(from: number, m: PopMsg) {
     void send(p.id, { t: "state", full: true, patch: dataOf(s, p.tab), theme: loadTheme() });
     return;
   }
-  if (m.t === "close") { void native.call("win.close", { id: from }).catch(() => {}); return; }
+  if (m.t === "close") {
+    void native.call("win.close", { id: from }).catch(() => {});
+    return;
+  }
   if (m.t === "pv-reply") {
     const w = pvWaits.get(m.id);
     if (!w || w.winId !== from) return;
     pvWaits.delete(m.id);
     clearTimeout(w.timer);
-    if (m.ok) w.ok(m.value); else w.fail(new Error(m.error || "弹出预览查询失败"));
+    if (m.ok) w.ok(m.value);
+    else w.fail(new Error(m.error || "弹出预览查询失败"));
     return;
   }
   if (m.t !== "invoke" && m.t !== "act") return;
@@ -159,9 +213,10 @@ function hookHost() {
   });
   transport.on("c2ly-chat", (value: any) => {
     for (const p of pops.values()) {
-      if (p.ready && canRelayPopoutCloudReply(value, useC2.getState().switchJob?.phase === "switching")) relayPopoutCloudReply(value, (payload) => {
-        void send(p.id, { t: "event", name: "c2ly-chat", payload });
-      });
+      if (p.ready && canRelayPopoutCloudReply(value, useC2.getState().switchJob?.phase === "switching"))
+        relayPopoutCloudReply(value, (payload) => {
+          void send(p.id, { t: "event", name: "c2ly-chat", payload });
+        });
     }
   });
   native.on("win.closed", (ev) => {
@@ -177,14 +232,17 @@ function hookHost() {
   });
   useC2.subscribe((s, prev) => {
     // 内置核心切账号直接更新 prefs；旧入口走 switchJob。
-    if ((prev.prefs.active && s.prefs.active !== prev.prefs.active) ||
-        (s.switchJob?.phase === "switching" && prev.switchJob?.phase !== "switching")) {
+    if (
+      (prev.prefs.active && s.prefs.active !== prev.prefs.active) ||
+      (s.switchJob?.phase === "switching" && prev.switchJob?.phase !== "switching")
+    ) {
       accountVersion++;
       closeAllPopouts();
       return;
     }
     if (!pops.size) return;
-    const a = s as unknown as Record<string, unknown>, b = prev as unknown as Record<string, unknown>;
+    const a = s as unknown as Record<string, unknown>,
+      b = prev as unknown as Record<string, unknown>;
     for (const k of Object.keys(a)) if (a[k] !== b[k] && typeof a[k] !== "function") dirty.add(k);
     if (dirty.size && !flushTimer) flushTimer = window.setTimeout(flush, 120);
   });
@@ -208,7 +266,8 @@ async function openPopout(tab: PanelTab): Promise<void> {
   const r = await native.call<{ id: number }>("win.open", {
     path: `/claude/index.html?popout=${encodeURIComponent(tab)}`,
     title: `Urd Desktop · ${PANEL_TITLES[tab]}`,
-    w: 560, h: 760,
+    w: 560,
+    h: 760,
   });
   if (version !== accountVersion) {
     await native.call("win.close", { id: r.id }).catch(() => {});
@@ -219,8 +278,7 @@ async function openPopout(tab: PanelTab): Promise<void> {
   // 弹出的标签不留在侧栏里占位：侧栏切到别的标签
   const st = useC2.getState();
   if (st.panelTab === tab) {
-    const next = st.panelTabs
-      .find((t) => t !== tab && ![...pops.values()].some((p) => p.tab === t));
+    const next = st.panelTabs.find((t) => t !== tab && ![...pops.values()].some((p) => p.tab === t));
     if (next) st.setPanelTab(next);
   }
 }
@@ -249,17 +307,28 @@ function closeAllPopouts() {
 /** 主窗口启动时：上次（刷新前）开着的子窗口已经联系不上了，关掉按原样重开。 */
 export async function restorePopouts(): Promise<void> {
   let saved: { id: number; tab: PanelTab }[] = [];
-  try { saved = JSON.parse(sessionStorage.getItem(SS) || "[]"); } catch { /* */ }
+  try {
+    saved = JSON.parse(sessionStorage.getItem(SS) || "[]");
+  } catch {
+    /* */
+  }
   if (!Array.isArray(saved) || !saved.length) return;
-  try { sessionStorage.removeItem(SS); } catch { /* */ }
+  try {
+    sessionStorage.removeItem(SS);
+  } catch {
+    /* */
+  }
   if (!(await popoutSupported())) return;
   hookHost();
   for (const s of saved) {
     if (!s || typeof s.id !== "number" || !POPPABLE.has(s.tab)) continue;
     if (isCoreMode) {
-      pops.set(s.id, {id:s.id, tab:s.tab, ready:false});
-      try { await native.call("win.post", {to:s.id, msg:encode({t:"host-ready"})}); }
-      catch { pops.delete(s.id); }
+      pops.set(s.id, { id: s.id, tab: s.tab, ready: false });
+      try {
+        await native.call("win.post", { to: s.id, msg: encode({ t: "host-ready" }) });
+      } catch {
+        pops.delete(s.id);
+      }
       popChanged();
       continue;
     }
@@ -277,13 +346,16 @@ export function startChildMirror(): void {
   const st = useC2.getState() as unknown as Record<string, unknown>;
   const proxied: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(st)) {
-    if (typeof v === "function") proxied[k] = (...args: unknown[]) => askHost({ t: "act", name: k, args: args.map((a) => (a === undefined ? null : a)) });
+    if (typeof v === "function")
+      proxied[k] = (...args: unknown[]) =>
+        askHost({ t: "act", name: k, args: args.map((a) => (a === undefined ? null : a)) });
   }
   useC2.setState(proxied as never);
 
   onHost((m) => {
-    if (m.t === "host-ready") { void postHost({t:"ready"}); }
-    else if (m.t === "state") {
+    if (m.t === "host-ready") {
+      void postHost({ t: "ready" });
+    } else if (m.t === "state") {
       useC2.setState(m.patch as never);
       if (m.theme) applyTheme(m.theme as Theme, false, false);
     } else if (m.t === "artifact") {

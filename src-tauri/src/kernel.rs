@@ -8,11 +8,19 @@ pub const DEFAULT_ID: &str = "com.c2ly.cloud";
 
 /// 内核的 bundle id / identifier；测试时用 C2_KERNEL_ID 指到别的副本（例如 com.c2ly.cloud.bgtest）。
 pub fn kernel_id() -> String {
-    if !cfg!(debug_assertions) { return DEFAULT_ID.to_string(); }
-    std::env::var("C2_KERNEL_ID").ok()
-        .filter(|id| id.strip_prefix("com.c2ly.cloud.").is_some_and(|suffix| {
-            !suffix.is_empty() && suffix.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'.')
-        }))
+    if !cfg!(debug_assertions) {
+        return DEFAULT_ID.to_string();
+    }
+    std::env::var("C2_KERNEL_ID")
+        .ok()
+        .filter(|id| {
+            id.strip_prefix("com.c2ly.cloud.").is_some_and(|suffix| {
+                !suffix.is_empty()
+                    && suffix
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'.')
+            })
+        })
         .unwrap_or_else(|| DEFAULT_ID.to_string())
 }
 
@@ -48,13 +56,20 @@ pub fn pid_alive(pid: u32) -> bool {
 /// bridge 是桥接版本（0.1.48 起是 2，以前没有）；age 是 bridge.json 写下多少毫秒了，官方每次启动都重写它。
 /// alive 只看 pid 在不在，running 还认过它就是官方程序。
 pub fn info(id: &str) -> Value {
-    let Some(path) = config_dir(id).map(|d| d.join("bridge.json")) else { return json!({ "id": id, "found": false, "alive": false }) };
-    let Ok(text) = std::fs::read_to_string(&path) else { return json!({ "id": id, "found": false, "alive": false }) };
+    let Some(path) = config_dir(id).map(|d| d.join("bridge.json")) else {
+        return json!({ "id": id, "found": false, "alive": false });
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return json!({ "id": id, "found": false, "alive": false });
+    };
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let pid = v["pid"].as_u64().unwrap_or(0) as u32;
     let alive = pid_alive(pid);
-    let age = std::fs::metadata(&path).and_then(|m| m.modified()).ok()
-        .and_then(|t| t.elapsed().ok()).map(|d| d.as_millis() as u64);
+    let age = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d.as_millis() as u64);
     json!({
         "id": id, "found": true, "alive": alive, "running": alive && running(id),
         "port": v["port"], "token": v["token"], "pid": pid, "version": v["version"],
@@ -108,7 +123,12 @@ fn is_kernel(_pid: u32, _id: &str) -> bool {
 /// tasklist 一行的第一格是程序名：装好的叫 C2 Cloud.exe 或 c2ly-desktop.exe。
 #[cfg(any(windows, test))]
 fn is_kernel_exe(csv: &str) -> bool {
-    let name = csv.trim().split(',').next().unwrap_or("").to_ascii_lowercase();
+    let name = csv
+        .trim()
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     matches!(name.trim_matches('"'), "c2 cloud.exe" | "c2ly-desktop.exe")
 }
 
@@ -137,7 +157,12 @@ fn end(pid: u32, patience: std::time::Duration) -> Result<(), String> {
 
 #[cfg(unix)]
 fn signal(pid: u32, force: bool) {
-    unsafe { libc::kill(pid as libc::pid_t, if force { libc::SIGKILL } else { libc::SIGTERM }) };
+    unsafe {
+        libc::kill(
+            pid as libc::pid_t,
+            if force { libc::SIGKILL } else { libc::SIGTERM },
+        )
+    };
 }
 
 #[cfg(windows)]
@@ -148,7 +173,10 @@ fn signal(pid: u32, force: bool) {
     if force {
         args.push("/F");
     }
-    let _ = std::process::Command::new("taskkill").args(args).creation_flags(0x0800_0000).output();
+    let _ = std::process::Command::new("taskkill")
+        .args(args)
+        .creation_flags(0x0800_0000)
+        .output();
 }
 
 #[cfg(any(test, windows))]
@@ -158,7 +186,9 @@ fn display_icon_path(text: &str) -> &str {
         Some((path, index)) if index.trim().parse::<i32>().is_ok() => path.trim(),
         _ => text,
     };
-    path.strip_prefix('"').and_then(|tail| tail.strip_suffix('"')).unwrap_or(path)
+    path.strip_prefix('"')
+        .and_then(|tail| tail.strip_suffix('"'))
+        .unwrap_or(path)
 }
 
 /// 找 Windows 上装好的官方 exe：注册表卸载项里的 DisplayIcon，退到常见安装位置。
@@ -167,7 +197,11 @@ fn windows_exe() -> Option<PathBuf> {
     use std::os::windows::process::CommandExt;
     for root in ["HKCU", "HKLM"] {
         let key = format!(r"{root}\Software\Microsoft\Windows\CurrentVersion\Uninstall\C2 Cloud");
-        if let Ok(o) = std::process::Command::new("reg").args(["query", &key, "/v", "DisplayIcon"]).creation_flags(0x0800_0000).output() {
+        if let Ok(o) = std::process::Command::new("reg")
+            .args(["query", &key, "/v", "DisplayIcon"])
+            .creation_flags(0x0800_0000)
+            .output()
+        {
             let s = String::from_utf8_lossy(&o.stdout);
             if let Some(line) = s.lines().find(|l| l.contains("DisplayIcon")) {
                 if let Some(p) = line.split("REG_SZ").nth(1) {
@@ -180,7 +214,13 @@ fn windows_exe() -> Option<PathBuf> {
         }
     }
     let mut cands = vec![];
-    for base in [std::env::var("LOCALAPPDATA").ok(), std::env::var("ProgramFiles").ok()].into_iter().flatten() {
+    for base in [
+        std::env::var("LOCALAPPDATA").ok(),
+        std::env::var("ProgramFiles").ok(),
+    ]
+    .into_iter()
+    .flatten()
+    {
         for exe in ["C2 Cloud.exe", "c2ly-desktop.exe"] {
             cands.push(PathBuf::from(&base).join("C2 Cloud").join(exe));
         }
@@ -219,7 +259,8 @@ pub fn ctl(id: &str, action: &str, exe: Option<String>) -> Result<Value, String>
 #[cfg(target_os = "macos")]
 fn hide(pid: u32) -> bool {
     use objc2_app_kit::NSRunningApplication;
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid as libc::pid_t).is_some_and(|a| a.hide())
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid as libc::pid_t)
+        .is_some_and(|a| a.hide())
 }
 
 fn hide_verified(pid: Option<u32>, hide: impl FnOnce(u32) -> bool) -> bool {
@@ -230,7 +271,10 @@ fn hide_verified(pid: Option<u32>, hide: impl FnOnce(u32) -> bool) -> bool {
 fn hide(pid: u32) -> bool {
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, ShowWindowAsync, SW_SHOWMINNOACTIVE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
+        ShowWindowAsync, SW_SHOWMINNOACTIVE,
+    };
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         let ctx = &mut *(l.0 as *mut (u32, bool));
         let mut pid = 0u32;
@@ -264,7 +308,11 @@ fn start(id: &str, exe: Option<String>) -> Result<Value, String> {
         let out = cmd.output().map_err(|e| e.to_string())?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() { format!("没找到 {id}，先装官方 C2 Cloud") } else { err });
+            return Err(if err.is_empty() {
+                format!("没找到 {id}，先装官方 C2 Cloud")
+            } else {
+                err
+            });
         }
         Ok(json!({ "launched": true }))
     }
@@ -272,15 +320,26 @@ fn start(id: &str, exe: Option<String>) -> Result<Value, String> {
     {
         use std::os::windows::process::CommandExt;
         let _ = id; // Windows 按安装位置找，不看 id
-        let path = exe.filter(|s| !s.is_empty()).map(PathBuf::from).or_else(windows_exe).ok_or("没找到官方 C2 Cloud，先安装它，或在设置里填 exe 位置")?;
+        let path = exe
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(windows_exe)
+            .ok_or("没找到官方 C2 Cloud，先安装它，或在设置里填 exe 位置")?;
         // DETACHED_PROCESS：官方程序不跟着本程序的控制台
-        std::process::Command::new(&path).creation_flags(0x0000_0008).spawn().map_err(|e| e.to_string())?;
+        std::process::Command::new(&path)
+            .creation_flags(0x0000_0008)
+            .spawn()
+            .map_err(|e| e.to_string())?;
         Ok(json!({ "launched": true, "path": path }))
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
-        let path = exe.filter(|s| !s.is_empty()).ok_or("这个系统上要指定官方程序位置")?;
-        std::process::Command::new(&path).spawn().map_err(|e| e.to_string())?;
+        let path = exe
+            .filter(|s| !s.is_empty())
+            .ok_or("这个系统上要指定官方程序位置")?;
+        std::process::Command::new(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
         Ok(json!({ "launched": true }))
     }
 }
@@ -299,10 +358,18 @@ mod tests {
 
     #[test]
     fn only_the_official_program_counts_as_running() {
-        assert!(is_kernel_exe("\"C2 Cloud.exe\",\"12\",\"Console\",\"1\",\"9 K\"\r\n"));
-        assert!(is_kernel_exe("\"c2ly-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
-        assert!(!is_kernel_exe("\"urd-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
-        assert!(!is_kernel_exe("INFO: No tasks are running which match the specified criteria."));
+        assert!(is_kernel_exe(
+            "\"C2 Cloud.exe\",\"12\",\"Console\",\"1\",\"9 K\"\r\n"
+        ));
+        assert!(is_kernel_exe(
+            "\"c2ly-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""
+        ));
+        assert!(!is_kernel_exe(
+            "\"urd-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""
+        ));
+        assert!(!is_kernel_exe(
+            "INFO: No tasks are running which match the specified criteria."
+        ));
         #[cfg(target_os = "macos")]
         assert!(!is_kernel(std::process::id(), DEFAULT_ID)); // pid 活着，但不是官方程序
     }
@@ -310,9 +377,15 @@ mod tests {
     #[test]
     fn hide_requires_a_verified_live_kernel_pid() {
         let mut hidden = Vec::new();
-        assert!(!hide_verified(None, |pid| { hidden.push(pid); true }));
+        assert!(!hide_verified(None, |pid| {
+            hidden.push(pid);
+            true
+        }));
         assert!(hidden.is_empty());
-        assert!(hide_verified(Some(42), |pid| { hidden.push(pid); true }));
+        assert!(hide_verified(Some(42), |pid| {
+            hidden.push(pid);
+            true
+        }));
         assert_eq!(hidden, [42]);
     }
 
@@ -321,7 +394,10 @@ mod tests {
     #[test]
     fn takeover_waits_for_the_process_to_be_gone() {
         for script in ["sleep 60", "trap '' TERM; while :; do sleep 1; done"] {
-            let mut child = std::process::Command::new("/bin/sh").args(["-c", script]).spawn().unwrap();
+            let mut child = std::process::Command::new("/bin/sh")
+                .args(["-c", script])
+                .spawn()
+                .unwrap();
             let pid = child.id();
             std::thread::sleep(std::time::Duration::from_millis(300));
             let reap = std::thread::spawn(move || child.wait());

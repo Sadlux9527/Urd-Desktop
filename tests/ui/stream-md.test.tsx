@@ -14,7 +14,11 @@ const done = () => [...document.querySelectorAll<HTMLElement>(".chat .m.ai .pros
 async function streaming(sofar: string) {
   await list(conv("a", "甲"));
   useC2.getState().open("a");
-  await show(<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}><Chat /></div>);
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <Chat />
+    </div>,
+  );
   await history("a", seal([user("问")]));
   await live("status", "running");
   await live("delta", sofar);
@@ -65,11 +69,17 @@ test("公式写到一半不硬画，写完再画", async () => {
 
 /** 一段长代码：块注释和反引号字符串都跨行 */
 const longCode = Array.from({ length: 160 }, (_, i) =>
-  i % 10 === 3 ? `/* 第 ${i} 行的注释\n   跨了一行 */` : i % 10 === 7 ? `const s${i} = \`模板\n字符串 ${i}\`;` : `const value${i} = load("${i}.json"); // 第 ${i} 行`).join("\n");
+  i % 10 === 3
+    ? `/* 第 ${i} 行的注释\n   跨了一行 */`
+    : i % 10 === 7
+      ? `const s${i} = \`模板\n字符串 ${i}\`;`
+      : `const value${i} = load("${i}.json"); // 第 ${i} 行`,
+).join("\n");
 /** 代码前 n 个字在回答里显示出来的样子：末尾的空白不算 */
 const codeSoFar = (n: number) => longCode.slice(0, n).trimEnd();
 const shownCode = () => ai().querySelector("pre code")!.textContent!.trimEnd();
-const colored = (el: Element) => [...el.querySelectorAll("pre code [class^=tk-]")].map((s) => `${s.className}:${s.textContent}`);
+const colored = (el: Element) =>
+  [...el.querySelectorAll("pre code [class^=tk-]")].map((s) => `${s.className}:${s.textContent}`);
 
 test("长代码块还没写完：前面写完的行不重画，上色和整段画出来的一样", async () => {
   await streaming("```ts\n" + longCode.slice(0, 3000));
@@ -86,7 +96,9 @@ test("长代码块还没写完：前面写完的行不重画，上色和整段�
 
   const full = "```ts\n" + longCode + "\n```\n\n完。";
   await live("delta", full.slice("```ts\n".length + 3600));
-  await live("text", full); await live("mark", "m1"); await live("status", "idle");
+  await live("text", full);
+  await live("mark", "m1");
+  await live("status", "idle");
   await vi.waitFor(() => expect(document.querySelector(".chat .m.ai.streaming")).toBeNull());
   expect(done().querySelector("pre code")!.textContent).toBe(longCode);
 });
@@ -107,10 +119,11 @@ test("长代码块定下一段时：在淡入的字接着淡入，新来的字�
       await vi.waitFor(() => expect(shownCode()).toBe(codeSoFar(to)));
       // 淡入中的字：旧的档在前，每档按到达先后
       let fading = "";
-      for (let s = 7; s >= 0; s--) for (const r of CSS.highlights.get(`c2-tok-${s}`) ?? []) {
-        const node = r.startContainer as Text;
-        if (node.isConnected) fading += node.data.slice(r.startOffset, r.endOffset);
-      }
+      for (let s = 7; s >= 0; s--)
+        for (const r of CSS.highlights.get(`c2-tok-${s}`) ?? []) {
+          const node = r.startContainer as Text;
+          if (node.isConnected) fading += node.data.slice(r.startOffset, r.endOffset);
+        }
       expect(fading, `前 ${to} 个字`).toBe(longCode.slice(start, to).replace(/\s/g, ""));
     }
   } finally {
@@ -122,7 +135,9 @@ test("写完以后和整段画出来的一样", async () => {
   const full = "这里有个重点：**缓存要先失效**，详见[文档](https://example.com/doc)。";
   await streaming("这里有个重点：**缓存要先");
   await live("delta", full.slice("这里有个重点：**缓存要先".length));
-  await live("text", full); await live("mark", "m1"); await live("status", "idle");
+  await live("text", full);
+  await live("mark", "m1");
+  await live("status", "idle");
   await vi.waitFor(() => expect(document.querySelector(".chat .m.ai.streaming")).toBeNull());
   expect(done().querySelector("strong")?.textContent).toBe("缓存要先失效");
   expect(done().querySelector("a")?.getAttribute("href")).toBe("https://example.com/doc");

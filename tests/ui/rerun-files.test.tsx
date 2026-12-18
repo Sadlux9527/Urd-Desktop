@@ -17,8 +17,18 @@ const events: ChatEvent[] = [
 const pid = projectSnapId("/work");
 const meta = `/data/snapshots/${pid}.meta.json`;
 const snap = (id: string, tree: string, turnMark: string, atMs: number) => ({
-  id, tree, turnMark, atMs, projectId: pid, folder: "/work", session: "a", kind: "turn", commit: "commit",
-  skippedLarge: [], skippedIgnoredCount: 0, skippedIgnoredSample: [],
+  id,
+  tree,
+  turnMark,
+  atMs,
+  projectId: pid,
+  folder: "/work",
+  session: "a",
+  kind: "turn",
+  commit: "commit",
+  skippedLarge: [],
+  skippedIgnoredCount: 0,
+  skippedIgnoredSample: [],
 });
 const prompt = page.getByRole("dialog", { name: "重跑这一轮？" });
 const button = (name: string) => prompt.getByRole("button", { name, exact: true });
@@ -38,27 +48,48 @@ afterEach(async () => {
 });
 
 let trees = 0;
-async function setup({ snapshot = true, changed = true, local = true, folder = "/work", stale = false, large = false, gate = Promise.resolve() } = {}) {
+async function setup({
+  snapshot = true,
+  changed = true,
+  local = true,
+  folder = "/work",
+  stale = false,
+  large = false,
+  gate = Promise.resolve(),
+} = {}) {
   trees = 0;
   useDisk({
-    "fs.stat": ({ path }) => ["/work", "~"].includes(path)
-      ? { path, realpath: path, exists: true, type: "dir" }
-      : { path, exists: disk.has(path), type: "file" },
+    "fs.stat": ({ path }) =>
+      ["/work", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
     "fs.large": () => ({ files: large ? [{ path: "big.bin", size: 900 * 1024 ** 2 }] : [] }),
     "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
     "proc.run": ({ args }: { args: string[] }) => {
       const tree = args[0] === "write-tree";
       if (tree) trees++;
       // 第二次算当前的树是在确认之后：stale 时它和确认前不一样
-      const stdout = tree ? (stale && trees > 1 ? "changed-again" : "current")
-        : args[0] === "ls-tree" ? "big.bin\0a.txt\0"
-        : args.includes("--name-status") && args.at(-2) === "before" && changed ? "M\0a.txt\0A\0b.txt\0" : "";
+      const stdout = tree
+        ? stale && trees > 1
+          ? "changed-again"
+          : "current"
+        : args[0] === "ls-tree"
+          ? "big.bin\0a.txt\0"
+          : args.includes("--name-status") && args.at(-2) === "before" && changed
+            ? "M\0a.txt\0A\0b.txt\0"
+            : "";
       const result = { code: 0, stdout, stderr: "", truncated: false };
       return tree ? gate.then(() => result) : result;
     },
   });
   // 有更近的其他轮次时，仍按上一条 mark 找这一轮的快照。
-  if (snapshot) put(meta, JSON.stringify({ snapshots: [snap("target", "before", "previous", at * 1000 - 2000), snap("other", "other", "later", at * 1000)] }));
+  if (snapshot)
+    put(
+      meta,
+      JSON.stringify({
+        snapshots: [snap("target", "before", "previous", at * 1000 - 2000), snap("other", "other", "later", at * 1000)],
+      }),
+    );
   await list(conv("a", "甲", { folder, on_computer: local }), conv("b", "乙", { folder, on_computer: local }));
   useC2.getState().open("a");
   await show(<Chat />);
@@ -76,7 +107,9 @@ test("这轮有快照和文件改动时，显示恢复选项、文件数，也�
   await expect.element(button(restore)).toBeVisible();
   await expect.element(prompt.getByText(/涉及 2 项文件变化/)).toBeVisible();
   await userEvent.click(button("只重跑"));
-  await expect.poll(() => got("chat_rewind").at(-1)).toMatchObject({ session: "a", at: "previous", text: "把它整理一下" });
+  await expect
+    .poll(() => got("chat_rewind").at(-1))
+    .toMatchObject({ session: "a", at: "previous", text: "把它整理一下" });
 });
 
 test.each([
@@ -100,7 +133,11 @@ test("确认后文件又被修改时说明恢复失败，不发送重跑", async
 
 test("检查文件期间按钮点不了，检查完才弹框", async () => {
   let go!: () => void;
-  await setup({ gate: new Promise<void>((ok) => { go = ok; }) });
+  await setup({
+    gate: new Promise<void>((ok) => {
+      go = ok;
+    }),
+  });
   await userEvent.click(rerun);
   await expect.element(rerun).toBeDisabled();
   expect(prompt.query()).toBeNull();

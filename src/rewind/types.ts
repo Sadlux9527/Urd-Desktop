@@ -44,7 +44,13 @@ export interface TurnFile {
   lines: [added: number, removed: number] | null;
 }
 /** 一轮开始前和结束后的两份快照，和它们的差别 */
-export interface TurnChanges { from: string; to: string; startMs: number; endMs: number; files: TurnFile[] }
+export interface TurnChanges {
+  from: string;
+  to: string;
+  startMs: number;
+  endMs: number;
+  files: TurnFile[];
+}
 
 export interface RestoreDiffItem {
   /** 从目标快照到当前现场的变化：M=修改，A=快照后新增（恢复将删除），D=快照后删除（恢复将写回），R=改名（恢复将改回原名） */
@@ -76,7 +82,8 @@ export interface RestorePreview {
   skippedIgnoredSample: string[];
 }
 
-export type RestoreStage = "disk-check" | "stale-preview" | "conflict-check" | "backup-current" | "checkout" | "clean-added" | "done";
+export type RestoreStage =
+  "disk-check" | "stale-preview" | "conflict-check" | "backup-current" | "checkout" | "clean-added" | "done";
 
 export interface RestoreJournal {
   projectId: string;

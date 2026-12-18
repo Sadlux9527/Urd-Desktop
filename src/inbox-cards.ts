@@ -12,8 +12,13 @@ export function inboxCardId(session: string) {
   return id == null ? undefined : String(id);
 }
 
-export function retainPendingCards(cards: PendingCards, waiting: C2State["awaitingSessions"], current: string | null, split: string | null) {
-  const ids = Object.keys(cards).filter(id => !waiting[id] || id === current || id === split);
+export function retainPendingCards(
+  cards: PendingCards,
+  waiting: C2State["awaitingSessions"],
+  current: string | null,
+  split: string | null,
+) {
+  const ids = Object.keys(cards).filter((id) => !waiting[id] || id === current || id === split);
   if (!ids.length) return cards;
   const next = { ...cards };
   for (const id of ids) delete next[id];

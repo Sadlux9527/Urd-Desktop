@@ -1,7 +1,20 @@
 // 工作区快照：真的 Git、真的文件，只有原生通道是假的（照 src-tauri/src/native 的返回写）。
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -10,7 +23,12 @@ import test from "node:test";
 // 源码里引用别的文件不写扩展名，Node 自己找不到
 registerHooks({
   resolve(spec, ctx, next) {
-    try { return next(spec, ctx); } catch (e) { if (spec.startsWith(".")) return next(`${spec}.ts`, ctx); throw e; }
+    try {
+      return next(spec, ctx);
+    } catch (e) {
+      if (spec.startsWith(".")) return next(`${spec}.ts`, ctx);
+      throw e;
+    }
   },
 });
 
@@ -33,14 +51,35 @@ const ops = {
   hello: () => ({ dataDir, ops: [], limits: { readMax: 8 << 20 } }),
   // 和 fs.rs 一样：isLink 看链接本身，type 看链接指向的东西
   "fs.stat": ({ path }) => {
-    const p = path === "~" ? homedir() : path, lst = lstatSync(p, { throwIfNoEntry: false });
+    const p = path === "~" ? homedir() : path,
+      lst = lstatSync(p, { throwIfNoEntry: false });
     if (!lst) return { exists: false, path: slash(p) };
     const st = statSync(p, { throwIfNoEntry: false }) ?? lst;
-    return { exists: true, path: slash(p), realpath: slash(realpathSync(p)), type: st.isDirectory() ? "dir" : "file", isLink: lst.isSymbolicLink(), size: statSize?.(p) ?? st.size, mtimeMs: st.mtimeMs };
+    return {
+      exists: true,
+      path: slash(p),
+      realpath: slash(realpathSync(p)),
+      type: st.isDirectory() ? "dir" : "file",
+      isLink: lst.isSymbolicLink(),
+      size: statSize?.(p) ?? st.size,
+      mtimeMs: st.mtimeMs,
+    };
   },
-  "fs.list": ({ path }) => ({ entries: readdirSync(inData(path), { withFileTypes: true }).map((e) => ({ name: e.name, type: e.isDirectory() ? "dir" : "file" })) }),
-  "fs.read": ({ path }) => { const b = readFileSync(path); return { b64: b.toString("base64"), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 0 }; },
-  "fs.write": ({ path, text }) => { mkdirSync(dirname(inData(path)), { recursive: true }); writeFileSync(inData(path), text); return { path, length: text.length }; },
+  "fs.list": ({ path }) => ({
+    entries: readdirSync(inData(path), { withFileTypes: true }).map((e) => ({
+      name: e.name,
+      type: e.isDirectory() ? "dir" : "file",
+    })),
+  }),
+  "fs.read": ({ path }) => {
+    const b = readFileSync(path);
+    return { b64: b.toString("base64"), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 0 };
+  },
+  "fs.write": ({ path, text }) => {
+    mkdirSync(dirname(inData(path)), { recursive: true });
+    writeFileSync(inData(path), text);
+    return { path, length: text.length };
+  },
   "fs.remove": ({ path }) => rmSync(inData(path), { recursive: true }),
   "fs.usage": (a) => (usageOverride ? usageOverride(a) : { freeBytes: 1e12, sizeBytes: 0 }),
   // 和 tree.rs 一样：整棵树里大于 minBytes 的普通文件，跳过 .git 和 skip 里的路径，分隔符一律用 /；repos 是里面有 .git 的子目录；
@@ -50,13 +89,19 @@ const ops = {
     const all = readdirSync(path, { recursive: true, withFileTypes: true })
       .map((e) => ({ e, rel: relative(path, join(e.parentPath, e.name)).split(sep).join("/") }))
       .filter(({ rel }) => !rel.split("/").slice(0, -1).includes(".git") && !skipped(rel));
-    const repos = all.filter(({ rel }) => rel.endsWith("/.git") || rel === ".git").map(({ rel }) => rel.slice(0, -4)).filter(Boolean);
-    const sized = all.filter(({ e, rel }) => e.isFile() && !rel.split("/").includes(".git"))
+    const repos = all
+      .filter(({ rel }) => rel.endsWith("/.git") || rel === ".git")
+      .map(({ rel }) => rel.slice(0, -4))
+      .filter(Boolean);
+    const sized = all
+      .filter(({ e, rel }) => e.isFile() && !rel.split("/").includes(".git"))
       .map(({ e, rel }) => ({ path: rel, size: statSync(join(e.parentPath, e.name)).size }));
     return {
       files: sized.filter((f) => f.size > minBytes),
       repos,
-      smallBytes: sized.filter((f) => f.size <= minBytes && !repos.some((r) => f.path.startsWith(r))).reduce((sum, f) => sum + f.size, 0),
+      smallBytes: sized
+        .filter((f) => f.size <= minBytes && !repos.some((r) => f.path.startsWith(r)))
+        .reduce((sum, f) => sum + f.size, 0),
     };
   },
   "fs.pruneDirs": () => null,
@@ -64,14 +109,33 @@ const ops = {
   "proc.run": ({ args, cwd, env, maxOutput }) => {
     const hooked = procHook?.({ args, cwd, env, maxOutput });
     if (hooked) return hooked;
-    const cap = (procCap && args.join(" ") === OTHERS && procCap) || Math.min(Math.max(maxOutput ?? 1 << 20, 1024), 8 << 20);
+    const cap =
+      (procCap && args.join(" ") === OTHERS && procCap) || Math.min(Math.max(maxOutput ?? 1 << 20, 1024), 8 << 20);
     const r = spawnSync("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 64 << 20 });
     const truncated = r.stdout.length > cap || r.stderr.length > cap;
-    return { code: r.status, signal: 0, stdout: r.stdout.subarray(0, cap).toString("utf8"), stderr: r.stderr.subarray(0, cap).toString("utf8"), truncated, timedOut: false, ms: 1 };
+    return {
+      code: r.status,
+      signal: 0,
+      stdout: r.stdout.subarray(0, cap).toString("utf8"),
+      stderr: r.stderr.subarray(0, cap).toString("utf8"),
+      truncated,
+      timedOut: false,
+      ms: 1,
+    };
   },
 };
-globalThis.window = { webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } } };
-const { restoreToSnapshot, takeSnapshot, pruneSnapshots, listSnapshots, markTurnEnd, formatSnapshotSkipSummary, projectSnapId } = await import("../../src/rewind.ts");
+globalThis.window = {
+  webkit: { messageHandlers: { c2native: { postMessage: async ({ op, ...args }) => ops[op](args) } } },
+};
+const {
+  restoreToSnapshot,
+  takeSnapshot,
+  pruneSnapshots,
+  listSnapshots,
+  markTurnEnd,
+  formatSnapshotSkipSummary,
+  projectSnapId,
+} = await import("../../src/rewind.ts");
 
 let n = 0;
 const metaPath = (dir) => join(dataDir, "snapshots", `${projectSnapId(dir)}.meta.json`);
@@ -82,13 +146,15 @@ test("首次磁盘不足不建仓，建仓失败累计，备份不改轮初状�
   await assert.rejects(takeSnapshot(dir, { minFreeBytes: 2e12 }), /磁盘空间不足/);
   assert.equal(existsSync(join(dataDir, "snapshots", `${projectSnapId(dir)}.git`)), false);
   assert.equal(metaOf(dir).lastAttempt.code, "low-disk");
-  procHook = ({ args }) => args[0] === "init" ? { code: 1, stderr: "init failed" } : null;
+  procHook = ({ args }) => (args[0] === "init" ? { code: 1, stderr: "init failed" } : null);
   try {
     await assert.rejects(takeSnapshot(dir), /初始化快照仓库失败/);
     const fresh = project({});
     await assert.rejects(takeSnapshot(fresh), /初始化快照仓库失败/);
     assert.equal(metaOf(fresh).lastAttempt.streak, 1);
-  } finally { procHook = null; }
+  } finally {
+    procHook = null;
+  }
   const failed = metaOf(dir).lastAttempt;
   assert.equal(failed.ok, false);
   assert.equal(failed.streak, 2);
@@ -102,13 +168,17 @@ test("首次磁盘不足不建仓，建仓失败累计，备份不改轮初状�
 
 test("盘点孤儿仓库、未拍工作区、冷却和恢复中断，备份和未绑定不算轮次", async () => {
   const { snapshotHealth } = await import("../../src/rewind/health.ts");
-  const dir = project({ a: "1" }), fresh = project({});
+  const dir = project({ a: "1" }),
+    fresh = project({});
   const snap = await takeSnapshot(dir, { session: "s" });
   await takeSnapshot(dir);
   await takeSnapshot(dir, { kind: "pre-restore" });
   mkdirSync(join(dataDir, "snapshots", "orphan.git"));
   writeFileSync(metaPath(dir), JSON.stringify({ ...metaOf(dir), gcBackoffUntilMs: Date.now() + 3600000 }));
-  writeFileSync(join(dataDir, "snapshots", `${snap.projectId}.journal.json`), JSON.stringify({ folder: dir, stage: "checkout" }));
+  writeFileSync(
+    join(dataDir, "snapshots", `${snap.projectId}.journal.json`),
+    JSON.stringify({ folder: dir, stage: "checkout" }),
+  );
   const { rows } = await snapshotHealth([fresh, dir]);
   assert.ok(rows.some((r) => r.id === "orphan" && r.orphan));
   assert.ok(rows.some((r) => r.folder === fresh && !r.hasRepo && !r.lastAttempt));
@@ -134,13 +204,22 @@ function project(files) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   return dir;
 }
-async function restore(dir, id) { const r = await restoreToSnapshot(dir, id); assert.ok(r.ok, r.error); }
-const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args], { cwd, stdio: "pipe" });
+async function restore(dir, id) {
+  const r = await restoreToSnapshot(dir, id);
+  assert.ok(r.ok, r.error);
+}
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args], { cwd, stdio: "pipe" });
 
 test("恢复出来的文件和拍的时候一个字节都不差，不受 .gitattributes 影响", async () => {
-  const dir = project({ ".gitattributes": "* text eol=lf\n*.id ident\n", "a.txt": "一\r\n二\r\n", "v.id": "$Id: 手写的 $\n" });
+  const dir = project({
+    ".gitattributes": "* text eol=lf\n*.id ident\n",
+    "a.txt": "一\r\n二\r\n",
+    "v.id": "$Id: 手写的 $\n",
+  });
   const snap = await takeSnapshot(dir);
-  writeFileSync(join(dir, "a.txt"), "改了\n"); writeFileSync(join(dir, "v.id"), "改了\n");
+  writeFileSync(join(dir, "a.txt"), "改了\n");
+  writeFileSync(join(dir, "v.id"), "改了\n");
   await restore(dir, snap.id);
   assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "一\r\n二\r\n");
   assert.equal(readFileSync(join(dir, "v.id"), "utf8"), "$Id: 手写的 $\n");
@@ -151,8 +230,13 @@ test("以前拍过快照的项目：已经收进索引的文件也改成按字�
   const first = await takeSnapshot(dir);
   // 装成旧版本留下的快照仓库：没有 info/attributes，索引里是换过行的内容
   const repo = join(dataDir, "snapshots", `${first.projectId}.git`);
-  rmSync(join(repo, "info/attributes"), { force: true }); rmSync(join(repo, "c2-index"));
-  execFileSync("git", ["add", "-A", "."], { cwd: dir, env: { ...process.env, GIT_DIR: repo, GIT_WORK_TREE: dir, GIT_INDEX_FILE: join(repo, "c2-index") }, stdio: "pipe" });
+  rmSync(join(repo, "info/attributes"), { force: true });
+  rmSync(join(repo, "c2-index"));
+  execFileSync("git", ["add", "-A", "."], {
+    cwd: dir,
+    env: { ...process.env, GIT_DIR: repo, GIT_WORK_TREE: dir, GIT_INDEX_FILE: join(repo, "c2-index") },
+    stdio: "pipe",
+  });
   const snap = await takeSnapshot(dir);
   writeFileSync(join(dir, "a.txt"), "改了\n");
   await restore(dir, snap.id);
@@ -163,9 +247,12 @@ test("项目里面还有别的 Git 仓库：其余文件照样拍，说明哪些
   const dir = project({ "a.txt": "原来" });
   for (const name of ["新建的", "提交过的"]) {
     const sub = join(dir, name);
-    mkdirSync(sub); git(sub, "init", "-q"); writeFileSync(join(sub, "x"), "x");
+    mkdirSync(sub);
+    git(sub, "init", "-q");
+    writeFileSync(join(sub, "x"), "x");
   }
-  git(join(dir, "提交过的"), "add", "."); git(join(dir, "提交过的"), "commit", "-qm", "x");
+  git(join(dir, "提交过的"), "add", ".");
+  git(join(dir, "提交过的"), "commit", "-qm", "x");
   for (let i = 0; i < 2; i++) {
     const snap = await takeSnapshot(dir);
     assert.deepEqual([...snap.skippedRepos].sort(), ["提交过的/", "新建的/"]);
@@ -190,7 +277,10 @@ test("快照里的文件现在落在里面的 Git 仓库里：那里有同名文
   writeFileSync(join(dir, "sub", "a.txt"), "仓库里现在的");
   const blocked = await restoreToSnapshot(dir, old.id);
   assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.conflicts.map((c) => c.path), ["sub/a.txt"]);
+  assert.deepEqual(
+    blocked.conflicts.map((c) => c.path),
+    ["sub/a.txt"],
+  );
   assert.match(blocked.error, /Git 仓库/);
   assert.equal(readFileSync(join(dir, "sub", "a.txt"), "utf8"), "仓库里现在的");
 });
@@ -200,12 +290,15 @@ test("未跟踪文件多到列表被截断：后面的 Git 仓库照样认出来
   mkdirSync(join(dir, "aa"));
   for (let i = 0; i < 400; i++) writeFileSync(join(dir, "aa", `${"f".repeat(40)}${i}`), "");
   mkdirSync(join(dir, "zz"));
-  git(join(dir, "zz"), "init", "-q"); writeFileSync(join(dir, "zz", "x"), "x");
+  git(join(dir, "zz"), "init", "-q");
+  writeFileSync(join(dir, "zz", "x"), "x");
   procCap = 4096;
   try {
     const snap = await takeSnapshot(dir);
     assert.deepEqual(snap.skippedRepos, ["zz/"]);
-  } finally { procCap = 0; }
+  } finally {
+    procCap = 0;
+  }
 });
 
 test("被忽略的文件夹里文件很多：照样拍，说明里按文件夹算", async () => {
@@ -227,7 +320,10 @@ test("被忽略的文件夹里的大文件不算「超过上限的大文件」",
   mkdirSync(join(dir, "build"));
   writeFileSync(join(dir, "build", "out.bin"), "x".repeat(2000));
   const snap = await takeSnapshot(dir, { maxFileBytes: 1000 });
-  assert.deepEqual(snap.skippedLarge.map((f) => f.path), ["big.bin"]);
+  assert.deepEqual(
+    snap.skippedLarge.map((f) => f.path),
+    ["big.bin"],
+  );
 });
 
 test("快照里的文件现在落在被忽略的文件夹里：那里有同名文件才拦，没有就照常恢复", async () => {
@@ -242,7 +338,10 @@ test("快照里的文件现在落在被忽略的文件夹里：那里有同名�
   writeFileSync(join(dir, "build", "a.txt"), "现在的");
   const blocked = await restoreToSnapshot(dir, old.id);
   assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.conflicts.map((c) => c.path), ["build/a.txt"]);
+  assert.deepEqual(
+    blocked.conflicts.map((c) => c.path),
+    ["build/a.txt"],
+  );
   assert.equal(readFileSync(join(dir, "build", "a.txt"), "utf8"), "现在的");
 
   rmSync(join(dir, "build", "a.txt"));
@@ -275,7 +374,10 @@ test("被忽略的文件夹里半路有个指向文件夹的符号链接：拦�
   symlinkSync(ext, join(dir, "build", "cache"), process.platform === "win32" ? "junction" : "dir");
   const blocked = await restoreToSnapshot(dir, old.id);
   assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.conflicts.map((c) => c.path), ["build/cache/a.txt"]);
+  assert.deepEqual(
+    blocked.conflicts.map((c) => c.path),
+    ["build/cache/a.txt"],
+  );
   assert.ok(lstatSync(join(dir, "build", "cache")).isSymbolicLink());
   assert.deepEqual(readdirSync(ext), ["keep"]);
 });
@@ -337,7 +439,10 @@ test("大仓库只有松散对象时超限淘汰只跑 git prune，不触发全�
     await takeSnapshot(dir, { skipPrune: true });
   }
   usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
-  procHook = ({ args }) => { gitOps.push(args[0]); return null; };
+  procHook = ({ args }) => {
+    gitOps.push(args[0]);
+    return null;
+  };
   try {
     writeFileSync(join(dir, "a.txt"), "v3");
     await takeSnapshot(dir, { maxRepoBytes: 1024 });
@@ -460,7 +565,10 @@ test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份�
   } finally {
     statSize = null;
   }
-  assert.deepEqual((await listSnapshots(dir)).map((s) => s.kind), ["turn", "pre-restore"]);
+  assert.deepEqual(
+    (await listSnapshots(dir)).map((s) => s.kind),
+    ["turn", "pre-restore"],
+  );
   assert.equal(lstatSync(join(dir, "资料", "0.pdf"), { throwIfNoEntry: false }), undefined);
   await markTurnEnd(dir, "s1", snap.id);
   assert.equal(metaOf(dir).lastTurnEndError, undefined);
@@ -468,7 +576,10 @@ test("一轮里放进来几 GB 资料：轮末存档也拦，恢复前的备份�
 
 test("存文件超时：说清是工作区太大，提示用 .gitignore 排除", async () => {
   const dir = project({ "a.txt": "a" });
-  procHook = ({ args }) => (args[0] === "add" ? { code: -1, signal: 9, stdout: "", stderr: "", truncated: false, timedOut: true, ms: 120_000 } : null);
+  procHook = ({ args }) =>
+    args[0] === "add"
+      ? { code: -1, signal: 9, stdout: "", stderr: "", truncated: false, timedOut: true, ms: 120_000 }
+      : null;
   try {
     await assert.rejects(takeSnapshot(dir), /超时[\s\S]*\.gitignore/);
     assert.equal(metaOf(dir).lastAttempt.code, "timeout");
@@ -490,7 +601,10 @@ test("仓库超限但离上次 gc 不到 5 张：不跑全量 gc，也不接着�
 
   const gitOps = [];
   usageOverride = () => ({ freeBytes: 1e12, sizeBytes: 1024 * 1024 * 1024 });
-  procHook = ({ args }) => { gitOps.push(args[0]); return null; };
+  procHook = ({ args }) => {
+    gitOps.push(args[0]);
+    return null;
+  };
   try {
     const early = await pruneSnapshots(dir, { maxRepoBytes: 1024 });
     assert.ok(!gitOps.includes("gc"), `不该跑全量 gc，实际：${gitOps.join(",")}`);

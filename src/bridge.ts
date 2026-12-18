@@ -24,7 +24,10 @@ import { createCoreTransport, readCorePrefs, writeCorePrefs } from "./core/trans
 type Handler = (payload: unknown) => void;
 type ConnListener = (s: ConnState, detail?: string) => void;
 /** 当前核心或转发服务报告的版本信息。 */
-export interface C2Info { version: string; tested: boolean }
+export interface C2Info {
+  version: string;
+  tested: boolean;
+}
 
 export interface C2Transport {
   start(): void;
@@ -51,7 +54,11 @@ function setState(s: ConnState, detail?: string) {
 
 function emit(name: string, payload: unknown) {
   handlers.get(name)?.forEach((h) => {
-    try { h(payload); } catch (e) { console.error(name, e); }
+    try {
+      h(payload);
+    } catch (e) {
+      console.error(name, e);
+    }
   });
 }
 
@@ -59,10 +66,15 @@ function emit(name: string, payload: unknown) {
 function parsePayload(p: unknown) {
   if (typeof p !== "string") return p;
   const s = p.trim();
-  if (s.startsWith("{") || s.startsWith("[")) { try { return JSON.parse(s); } catch { /* 原样 */ } }
+  if (s.startsWith("{") || s.startsWith("[")) {
+    try {
+      return JSON.parse(s);
+    } catch {
+      /* 原样 */
+    }
+  }
   return p;
 }
-
 
 function connect() {
   setState("connecting");
@@ -71,14 +83,22 @@ function connect() {
   ws = sock;
   sock.onmessage = (e) => {
     let m: any;
-    try { m = JSON.parse(String(e.data)); } catch { return; }
+    try {
+      m = JSON.parse(String(e.data));
+    } catch {
+      return;
+    }
     if (m.t === "relay") {
-      if (m.state === "ready") { // 等 C2 的快照到了才算真的连上；这里只记下版本
+      if (m.state === "ready") {
+        // 等 C2 的快照到了才算真的连上；这里只记下版本
         info = { version: String(m.version || ""), tested: m.tested !== false };
         infoListeners.forEach((f) => f(info!));
         return;
       }
-      if (m.state === "window_ok") { if (state === "window_closed") setState("ready"); return; }
+      if (m.state === "window_ok") {
+        if (state === "window_closed") setState("ready");
+        return;
+      }
       setState(m.state, m.detail);
       return;
     }
@@ -87,32 +107,54 @@ function connect() {
       for (const x of m.state) emit(x.name, parsePayload(x.payload));
       return;
     }
-    if (m.t === "event") { emit(m.name, parsePayload(m.payload)); return; }
+    if (m.t === "event") {
+      emit(m.name, parsePayload(m.payload));
+      return;
+    }
     if (m.t === "reply") {
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
       clearTimeout(p.timer);
-      if (m.ok) p.ok(m.value); else p.fail(new Error(/window is not open/i.test(String(m.value)) ? "C2 的窗口被关了，命令发不出去" : String(m.value)));
+      if (m.ok) p.ok(m.value);
+      else
+        p.fail(
+          new Error(/window is not open/i.test(String(m.value)) ? "C2 的窗口被关了，命令发不出去" : String(m.value)),
+        );
     }
   };
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
-    for (const [id, p] of pending) { clearTimeout(p.timer); p.fail(new Error("与 C2 的连接断开了")); pending.delete(id); }
+    for (const [id, p] of pending) {
+      clearTimeout(p.timer);
+      p.fail(new Error("与 C2 的连接断开了"));
+      pending.delete(id);
+    }
     if (state === "ready" || state === "connecting" || state === "window_closed") setState("disconnected");
     setTimeout(connect, state === "switching" || state === "restarting" ? 1000 : 2000);
   };
 }
 
-function start() { if (!ws) connect(); }
+function start() {
+  if (!ws) connect();
+}
 
 function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}, timeoutMs = 60000): Promise<T> {
   return new Promise((ok, fail) => {
-    if (state === "window_closed") { fail(new Error("C2 的窗口被关了，命令发不出去")); return; }
-    if (!ws || ws.readyState !== WebSocket.OPEN || state !== "ready") { fail(new Error("还没连上 C2")); return; }
+    if (state === "window_closed") {
+      fail(new Error("C2 的窗口被关了，命令发不出去"));
+      return;
+    }
+    if (!ws || ws.readyState !== WebSocket.OPEN || state !== "ready") {
+      fail(new Error("还没连上 C2"));
+      return;
+    }
     const id = nextId++;
-    const timer = window.setTimeout(() => { pending.delete(id); fail(new Error(`${cmd} 超时`)); }, timeoutMs);
+    const timer = window.setTimeout(() => {
+      pending.delete(id);
+      fail(new Error(`${cmd} 超时`));
+    }, timeoutMs);
     pending.set(id, { ok: ok as (v: unknown) => void, fail, timer });
     ws.send(JSON.stringify({ t: "invoke", id, cmd, args }));
   });
@@ -121,19 +163,25 @@ function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}, ti
 function on(name: string, h: Handler) {
   if (!handlers.has(name)) handlers.set(name, new Set());
   handlers.get(name)!.add(h);
-  return () => { handlers.get(name)!.delete(h); };
+  return () => {
+    handlers.get(name)!.delete(h);
+  };
 }
 
 function onConn(f: ConnListener) {
   connListeners.add(f);
   f(state);
-  return () => { connListeners.delete(f); };
+  return () => {
+    connListeners.delete(f);
+  };
 }
 
 function onInfo(f: (i: C2Info) => void) {
   infoListeners.add(f);
   if (info) f(info);
-  return () => { infoListeners.delete(f); };
+  return () => {
+    infoListeners.delete(f);
+  };
 }
 
 function getParentTauri(): any {
@@ -141,7 +189,9 @@ function getParentTauri(): any {
     if (window.parent && window.parent !== window && window.location.protocol === "tauri:") {
       return (window.parent as any).__TAURI__ || null;
     }
-  } catch { /* 非同源 */ }
+  } catch {
+    /* 非同源 */
+  }
   return null;
 }
 
@@ -157,7 +207,10 @@ export const isCoreMode = isShell;
  */
 export const isEmbedded = isFrame || (isShell && !isPopout);
 
-interface ParentPrefsApi { get(): any; save(): boolean }
+interface ParentPrefsApi {
+  get(): any;
+  save(): boolean;
+}
 
 /** 父页面 boot.js 挂的 __c2uiPrefs；旧版 boot.js 没有它时，退到用父窗口自己的 Function 取（受 CSP 影响，可能失败）。 */
 function parentPrefsApi(): ParentPrefsApi | null {
@@ -165,8 +218,17 @@ function parentPrefsApi(): ParentPrefsApi | null {
   try {
     const pw = window.parent as any;
     if (pw.__c2uiPrefs && typeof pw.__c2uiPrefs.get === "function") return pw.__c2uiPrefs;
-    const get = new pw.Function("try { return typeof prefs === 'object' && prefs ? prefs : null; } catch (_) { return null; }");
-    return { get, save: () => { if (typeof pw.savePrefs !== "function") return false; pw.savePrefs(); return true; } };
+    const get = new pw.Function(
+      "try { return typeof prefs === 'object' && prefs ? prefs : null; } catch (_) { return null; }",
+    );
+    return {
+      get,
+      save: () => {
+        if (typeof pw.savePrefs !== "function") return false;
+        pw.savePrefs();
+        return true;
+      },
+    };
   } catch {
     return null;
   }
@@ -191,9 +253,12 @@ export function readParentUsage(): unknown {
   if (!isFrame) return null;
   try {
     const pw = window.parent as any;
-    const raw = pw.__c2uiUsage && typeof pw.__c2uiUsage.get === "function"
-      ? pw.__c2uiUsage.get()
-      : new pw.Function("try { return typeof lastUsage === 'object' && lastUsage ? JSON.stringify(lastUsage) : null; } catch (_) { return null; }")();
+    const raw =
+      pw.__c2uiUsage && typeof pw.__c2uiUsage.get === "function"
+        ? pw.__c2uiUsage.get()
+        : new pw.Function(
+            "try { return typeof lastUsage === 'object' && lastUsage ? JSON.stringify(lastUsage) : null; } catch (_) { return null; }",
+          )();
     return raw == null ? null : parsePayload(raw);
   } catch {
     return null;
@@ -250,7 +315,11 @@ function createFrameTransport(): C2Transport {
 
   const emitF = (name: string, payload: unknown) => {
     fHandlers.get(name)?.forEach((h) => {
-      try { h(payload); } catch (e) { console.error(name, e); }
+      try {
+        h(payload);
+      } catch (e) {
+        console.error(name, e);
+      }
     });
   };
 
@@ -259,22 +328,37 @@ function createFrameTransport(): C2Transport {
     const tauri = getParentTauri();
     if (!tauri?.event?.listen) return Promise.resolve();
     subscribed.add(name);
-    return Promise.resolve(tauri.event.listen(name, (ev: any) => {
-      if (!disposed) emitF(name, parsePayload(ev?.payload));
-    })).then((unlisten: () => void) => {
-      if (disposed) { try { unlisten(); } catch { /* */ } return; }
-      unlisteners.push(unlisten);
-    }).catch((err: unknown) => {
-      subscribed.delete(name);
-      console.error("listen failed:", name, err);
-    });
+    return Promise.resolve(
+      tauri.event.listen(name, (ev: any) => {
+        if (!disposed) emitF(name, parsePayload(ev?.payload));
+      }),
+    )
+      .then((unlisten: () => void) => {
+        if (disposed) {
+          try {
+            unlisten();
+          } catch {
+            /* */
+          }
+          return;
+        }
+        unlisteners.push(unlisten);
+      })
+      .catch((err: unknown) => {
+        subscribed.delete(name);
+        console.error("listen failed:", name, err);
+      });
   };
 
   const cleanup = () => {
     if (disposed) return;
     disposed = true;
     for (const u of unlisteners.splice(0)) {
-      try { u(); } catch { /* */ }
+      try {
+        u();
+      } catch {
+        /* */
+      }
     }
     subscribed.clear();
   };
@@ -286,11 +370,13 @@ function createFrameTransport(): C2Transport {
     started = true;
     const subs = [...fHandlers.keys()].map((name) => subscribe(name));
     const tauri = getParentTauri();
-    Promise.resolve(tauri?.app?.getVersion?.()).then((ver: unknown) => {
-      if (disposed) return;
-      fInfo = { version: String(ver || ""), tested: true };
-      fInfoListeners.forEach((f) => f(fInfo!));
-    }).catch(() => {});
+    Promise.resolve(tauri?.app?.getVersion?.())
+      .then((ver: unknown) => {
+        if (disposed) return;
+        fInfo = { version: String(ver || ""), tested: true };
+        fInfoListeners.forEach((f) => f(fInfo!));
+      })
+      .catch(() => {});
     // 等所有 event.listen 在 Rust 侧注册完成再通知 ready：
     // 1. 避免在 Zustand create() 同步执行期间被初始 conn: "connecting" 覆盖；
     // 2. 保证 chat_list 发出前 c2ly-chat / c2ly-status 监听已经就绪，不丢首包。
@@ -309,10 +395,18 @@ function createFrameTransport(): C2Transport {
           const k = localStorage.key(i);
           if (k && k.startsWith("c2ly-")) value[k] = localStorage.getItem(k) || "";
         }
-      } catch { /* */ }
+      } catch {
+        /* */
+      }
       // 以原版内存里的 prefs 为准，localStorage 可能还没落盘
       const live = readParentPrefs();
-      if (live) { try { value["c2ly-prefs"] = JSON.stringify(live); } catch { /* */ } }
+      if (live) {
+        try {
+          value["c2ly-prefs"] = JSON.stringify(live);
+        } catch {
+          /* */
+        }
+      }
       return Promise.resolve(value as unknown as T);
     }
     if (cmd === "__version") return Promise.resolve(tauri.app.getVersion()) as Promise<T>;
@@ -326,8 +420,20 @@ function createFrameTransport(): C2Transport {
         fail(new Error(`${cmd} 超时`));
       }, timeoutMs);
       Promise.resolve(tauri.core.invoke(cmd, args)).then(
-        (v: T) => { if (!settled) { settled = true; clearTimeout(timer); ok(v); } },
-        (e: unknown) => { if (!settled) { settled = true; clearTimeout(timer); fail(e instanceof Error ? e : new Error(String(e))); } },
+        (v: T) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            ok(v);
+          }
+        },
+        (e: unknown) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            fail(e instanceof Error ? e : new Error(String(e)));
+          }
+        },
       );
     });
   };
@@ -336,19 +442,25 @@ function createFrameTransport(): C2Transport {
     if (!fHandlers.has(name)) fHandlers.set(name, new Set());
     fHandlers.get(name)!.add(h);
     if (started) subscribe(name);
-    return () => { fHandlers.get(name)?.delete(h); };
+    return () => {
+      fHandlers.get(name)?.delete(h);
+    };
   };
 
   const fOnConn = (f: ConnListener) => {
     fConnListeners.add(f);
     f(fState);
-    return () => { fConnListeners.delete(f); };
+    return () => {
+      fConnListeners.delete(f);
+    };
   };
 
   const fOnInfo = (f: (i: C2Info) => void) => {
     fInfoListeners.add(f);
     if (fInfo) f(fInfo);
-    return () => { fInfoListeners.delete(f); };
+    return () => {
+      fInfoListeners.delete(f);
+    };
   };
 
   return { start: fStart, invoke: fInvoke, on: fOn, onConn: fOnConn, onInfo: fOnInfo, state: () => fState };
@@ -363,8 +475,14 @@ const popoutTransport: C2Transport = {
   start() {},
   invoke: <T = unknown>(cmd: string, args: Record<string, unknown> = {}, timeoutMs = 60000) =>
     askHost<T>({ t: "invoke", cmd, args, timeoutMs }, timeoutMs + 5000),
-  on: (name, h) => onHost((m) => { if (m.t === "event" && m.name === name) h(m.payload); }),
-  onConn: (f) => { f("connecting"); return () => {}; },
+  on: (name, h) =>
+    onHost((m) => {
+      if (m.t === "event" && m.name === name) h(m.payload);
+    }),
+  onConn: (f) => {
+    f("connecting");
+    return () => {};
+  },
   onInfo: () => () => {},
   state: () => "connecting",
 };
@@ -374,7 +492,13 @@ export const relayTransport: C2Transport = { start, invoke, on, onConn, onInfo, 
 /** 在 C2.app 同源 iframe 内直连 parent.__TAURI__ 的实现。 */
 export const frameTransport: C2Transport = createFrameTransport();
 /** 页面用的通道：壳的主窗口使用内置核心；弹出窗口里经主窗口转办；老 iframe 直连原生；浏览器 pnpm dev 时走转发服务。 */
-export const transport: C2Transport = isPopout ? popoutTransport : isFrame ? frameTransport : isCoreMode ? createCoreTransport() : relayTransport;
+export const transport: C2Transport = isPopout
+  ? popoutTransport
+  : isFrame
+    ? frameTransport
+    : isCoreMode
+      ? createCoreTransport()
+      : relayTransport;
 /** 能不能让 C2 做本机动作（open_url 等）：内嵌或弹出窗口里都行。 */
 export const hostNative = isEmbedded || isPopout;
 export function openLink(url: string) {

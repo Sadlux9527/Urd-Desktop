@@ -1,6 +1,19 @@
 import {
-  CardIcon, ClockIcon, CloseIcon, CloudIcon, FileIcon, HistoryIcon, McpIcon, PackageIcon, PaletteIcon, SlidersIcon,
-  SupportIcon, TerminalIcon, UserIcon, ZapIcon, type Icon,
+  CardIcon,
+  ClockIcon,
+  CloseIcon,
+  CloudIcon,
+  FileIcon,
+  HistoryIcon,
+  McpIcon,
+  PackageIcon,
+  PaletteIcon,
+  SlidersIcon,
+  SupportIcon,
+  TerminalIcon,
+  UserIcon,
+  ZapIcon,
+  type Icon,
 } from "./icons";
 import { useLayoutEffect, useRef } from "react";
 import { isCoreMode } from "../bridge";
@@ -54,10 +67,11 @@ export function SettingsModal() {
     let found: HTMLElement | undefined;
     const locate = () => {
       const nodes = [...box.querySelectorAll<HTMLElement>(".set-t, h3, label")];
-      const find = (wanted: string) => nodes.find((el) => {
-        const t = el.textContent?.trim() || "";
-        return t === wanted || t.startsWith(wanted + "（");
-      });
+      const find = (wanted: string) =>
+        nodes.find((el) => {
+          const t = el.textContent?.trim() || "";
+          return t === wanted || t.startsWith(wanted + "（");
+        });
       const hit = find(target.title) ?? (target.fallback ? find(target.fallback) : undefined);
       if (!hit) return;
       const row = hit.closest<HTMLElement>(".set-row, .set-block, section") ?? hit;
@@ -74,7 +88,11 @@ export function SettingsModal() {
     });
     observer.observe(box, { childList: true, subtree: true, characterData: true });
     const timer = window.setTimeout(() => observer.disconnect(), 3000);
-    return () => { clearTimeout(timer); observer.disconnect(); found?.removeAttribute("data-set-found"); };
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      found?.removeAttribute("data-set-found");
+    };
   }, [tab, target]);
 
   // 用 layout effect：窗口画出来时 Esc 就已经管用。WebKit 的 effect 会晚一拍，刚打开就按 Esc 会落空
@@ -82,8 +100,15 @@ export function SettingsModal() {
     if (!tab) return;
     const onKey = (e: KeyboardEvent) => {
       // 上层对话框已经处理过这次 Esc（preventDefault）就不再关设置
-      if (e.key !== "Escape" || composing(e) || e.defaultPrevented || document.querySelector(".dlg-host:not([data-leaving])")) return;
-      e.preventDefault(); closeSettings();
+      if (
+        e.key !== "Escape" ||
+        composing(e) ||
+        e.defaultPrevented ||
+        document.querySelector(".dlg-host:not([data-leaving])")
+      )
+        return;
+      e.preventDefault();
+      closeSettings();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -92,25 +117,44 @@ export function SettingsModal() {
   if (!tab) return null;
 
   return (
-    <div className="set-backdrop" onClick={(e) => { if (e.target === e.currentTarget) closeSettings(); }}>
+    <div
+      className="set-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeSettings();
+      }}
+    >
       <div className="set-modal" role="dialog" aria-modal="true" aria-label="设置中心">
         <aside className="set-nav">
           <div className="set-nav-title">设置</div>
           {[...new Set(tabs.map((t) => t.group))].map((g) => (
             <div key={g} className="set-nav-grp" role="group" aria-label={g}>
-              <div className="set-nav-label" aria-hidden="true">{g}</div>
-              {tabs.filter((t) => t.group === g).map((t) => (
-                <button key={t.id} type="button" className={"set-nav-item" + (tab === t.id ? " cur" : "")} aria-current={tab === t.id ? "page" : undefined} onClick={() => openSettings(t.id)}>
-                  <t.icon />{t.label}{t.id === "support" && unread > 0 ? ` (${unread})` : ""}
-                </button>
-              ))}
+              <div className="set-nav-label" aria-hidden="true">
+                {g}
+              </div>
+              {tabs
+                .filter((t) => t.group === g)
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={"set-nav-item" + (tab === t.id ? " cur" : "")}
+                    aria-current={tab === t.id ? "page" : undefined}
+                    onClick={() => openSettings(t.id)}
+                  >
+                    <t.icon />
+                    {t.label}
+                    {t.id === "support" && unread > 0 ? ` (${unread})` : ""}
+                  </button>
+                ))}
             </div>
           ))}
         </aside>
         <section className="set-main">
           <header className="set-top">
             <h2>{TABS.find((t) => t.id === tab)?.label}</h2>
-            <button type="button" className="ghost icon" onClick={closeSettings} aria-label="关闭设置"><CloseIcon /></button>
+            <button type="button" className="ghost icon" onClick={closeSettings} aria-label="关闭设置">
+              <CloseIcon />
+            </button>
           </header>
           <div className="set-scroll" key={tab} ref={scrollRef}>
             {tab === "general" && <GeneralTab />}

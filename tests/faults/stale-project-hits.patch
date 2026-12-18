@@ -3,10 +3,11 @@ bug：改写问题后立即发送，带上了上一句检索到的项目资料�
 变红：改写问题后立即发送，不附上上一句检索到的资料
 
 diff --git a/src/project/cards.ts b/src/project/cards.ts
+index 93bab66..6abcc66 100644
 --- a/src/project/cards.ts
 +++ b/src/project/cards.ts
-@@ -55,3 +55,3 @@
+@@ -75,3 +75,3 @@ export function useProjectCards(folder: string | null | undefined, isNew: boolea
    const activeCtx = isNew && ctx?.scope === scope && ctx.rev === rev ? ctx.item : null;
 -  const activeHits = hits?.scope === scope && hits.rev === rev && hits.query === q ? hits.items : [];
 +  const activeHits = hits?.scope === scope && hits.rev === rev ? hits.items : [];
-   const cards = [activeCtx, ...activeHits].filter((c): c is SentAttachment => !!c && !(activeDrop?.has(c.key ?? c.raw)));
+   const cards = [activeCtx, ...activeHits].filter((c): c is SentAttachment => !!c && !activeDrop?.has(c.key ?? c.raw));

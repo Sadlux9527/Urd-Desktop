@@ -6,6 +6,8 @@ const files = import.meta.glob<string>("../../src/**/*.{ts,tsx}", { query: "?raw
 
 test("源码里没有旧 WebKit 不认识的正则写法", () => {
   expect(Object.keys(files).length).toBeGreaterThan(50);
-  const bad = Object.entries(files).flatMap(([path, src]) => src.split("\n").flatMap((line, i) => (/\(\?<[=!]/.test(line) ? [`${path}:${i + 1}`] : [])));
+  const bad = Object.entries(files).flatMap(([path, src]) =>
+    src.split("\n").flatMap((line, i) => (/\(\?<[=!]/.test(line) ? [`${path}:${i + 1}`] : [])),
+  );
   expect(bad).toEqual([]);
 });

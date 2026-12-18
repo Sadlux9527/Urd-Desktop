@@ -8,7 +8,11 @@
 (function () {
   "use strict";
   var cfg = window.__C2SHEET__ || {};
-  try { delete window.__C2SHEET__; } catch (e) { window.__C2SHEET__ = undefined; }
+  try {
+    delete window.__C2SHEET__;
+  } catch (e) {
+    window.__C2SHEET__ = undefined;
+  }
   var c2 = window.c2;
   var N = cfg.version || 1;
   var MAX_SHOW = 3000;
@@ -19,8 +23,12 @@
   // ---------- CSV ----------
   function guessDelim(text) {
     var line = text.split(/\r\n|\r|\n/, 1)[0] || "";
-    var n = function (ch) { return line.split(ch).length - 1; };
-    var t = n("\t"), c = n(","), s = n(";");
+    var n = function (ch) {
+      return line.split(ch).length - 1;
+    };
+    var t = n("\t"),
+      c = n(","),
+      s = n(";");
     if (t > 0 && t >= c) return "\t";
     if (s > c) return ";";
     return ",";
@@ -29,26 +37,64 @@
     text = String(text || "");
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     delim = delim || guessDelim(text);
-    var rows = [], row = [], f = "", q = false, i = 0, L = text.length, ch;
+    var rows = [],
+      row = [],
+      f = "",
+      q = false,
+      i = 0,
+      L = text.length,
+      ch;
     while (i < L) {
       ch = text[i];
       if (q) {
         if (ch === '"') {
-          if (text[i + 1] === '"') { f += '"'; i += 2; continue; }
-          q = false; i++; continue;
+          if (text[i + 1] === '"') {
+            f += '"';
+            i += 2;
+            continue;
+          }
+          q = false;
+          i++;
+          continue;
         }
-        f += ch; i++; continue;
+        f += ch;
+        i++;
+        continue;
       }
-      if (ch === '"' && f === "") { q = true; i++; continue; }
-      if (ch === delim) { row.push(f); f = ""; i++; continue; }
+      if (ch === '"' && f === "") {
+        q = true;
+        i++;
+        continue;
+      }
+      if (ch === delim) {
+        row.push(f);
+        f = "";
+        i++;
+        continue;
+      }
       if (ch === "\r" || ch === "\n") {
         if (ch === "\r" && text[i + 1] === "\n") i++;
-        row.push(f); rows.push(row); row = []; f = ""; i++; continue;
+        row.push(f);
+        rows.push(row);
+        row = [];
+        f = "";
+        i++;
+        continue;
       }
-      f += ch; i++;
+      f += ch;
+      i++;
     }
-    if (f !== "" || row.length) { row.push(f); rows.push(row); }
-    while (rows.length && rows[rows.length - 1].every(function (x) { return x === ""; })) rows.pop();
+    if (f !== "" || row.length) {
+      row.push(f);
+      rows.push(row);
+    }
+    while (
+      rows.length &&
+      rows[rows.length - 1].every(function (x) {
+        return x === "";
+      })
+    )
+      rows.pop();
     return rows;
   }
   function csvField(s) {
@@ -61,12 +107,26 @@
     return out.join("\r\n") + "\r\n";
   }
   function fromRows(rows) {
-    if (!rows.length) return { cols: ["A", "B", "C"], rows: [["", "", ""], ["", "", ""], ["", "", ""]] };
+    if (!rows.length)
+      return {
+        cols: ["A", "B", "C"],
+        rows: [
+          ["", "", ""],
+          ["", "", ""],
+          ["", "", ""],
+        ],
+      };
     var w = 0;
-    rows.forEach(function (r) { if (r.length > w) w = r.length; });
+    rows.forEach(function (r) {
+      if (r.length > w) w = r.length;
+    });
     var cols = rows[0].slice();
     for (var c = 0; c < w; c++) if (cols[c] == null || cols[c] === "") cols[c] = "列 " + (c + 1);
-    var body = rows.slice(1).map(function (r) { var x = r.slice(); while (x.length < w) x.push(""); return x; });
+    var body = rows.slice(1).map(function (r) {
+      var x = r.slice();
+      while (x.length < w) x.push("");
+      return x;
+    });
     return { cols: cols, rows: body };
   }
   function fromSource() {
@@ -74,25 +134,49 @@
     return { v: 1, base: N, cols: m.cols, rows: m.rows, at: 0 };
   }
   function valid(m) {
-    return m && typeof m === "object" && Array.isArray(m.cols) && Array.isArray(m.rows) &&
-      m.rows.every(function (r) { return Array.isArray(r); });
+    return (
+      m &&
+      typeof m === "object" &&
+      Array.isArray(m.cols) &&
+      Array.isArray(m.rows) &&
+      m.rows.every(function (r) {
+        return Array.isArray(r);
+      })
+    );
   }
   function normalize(m) {
     var w = m.cols.length;
-    m.cols = m.cols.map(function (x) { return String(x == null ? "" : x); });
+    m.cols = m.cols.map(function (x) {
+      return String(x == null ? "" : x);
+    });
     m.rows = m.rows.map(function (r) {
-      var x = r.slice(0, Math.max(w, r.length)).map(function (v) { return v == null ? "" : String(v); });
+      var x = r.slice(0, Math.max(w, r.length)).map(function (v) {
+        return v == null ? "" : String(v);
+      });
       while (x.length < w) x.push("");
       return x.slice(0, w);
     });
     return m;
   }
-  function copy(m) { return { v: 1, base: m.base, cols: m.cols.slice(), rows: m.rows.map(function (r) { return r.slice(); }), at: m.at }; }
+  function copy(m) {
+    return {
+      v: 1,
+      base: m.base,
+      cols: m.cols.slice(),
+      rows: m.rows.map(function (r) {
+        return r.slice();
+      }),
+      at: m.at,
+    };
+  }
 
   // ---------- 数字 ----------
   function num(s) {
     if (s == null) return NaN;
-    var t = String(s).trim().replace(/[,\s¥$€£￥]/g, "").replace(/%$/, "");
+    var t = String(s)
+      .trim()
+      .replace(/[,\s¥$€£￥]/g, "")
+      .replace(/%$/, "");
     if (!t || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
     return Number(t);
   }
@@ -114,17 +198,20 @@
 
   // ---------- 状态 ----------
   var model = fromSource();
-  var stored = null;           // 磁盘上的 "sheet"（载入时）
-  var dirty = false;           // 和这一版原样不同
-  var foreign = null;          // 别的版本上做的编辑（还没改用）
-  var undo = [], redo = [];
-  var sort = null;             // { c, dir: 1|-1 }
-  var filters = {};            // 列号 → 文字
+  var stored = null; // 磁盘上的 "sheet"（载入时）
+  var dirty = false; // 和这一版原样不同
+  var foreign = null; // 别的版本上做的编辑（还没改用）
+  var undo = [],
+    redo = [];
+  var sort = null; // { c, dir: 1|-1 }
+  var filters = {}; // 列号 → 文字
   var query = "";
-  var view = [];               // 显示的行（model.rows 的下标）
-  var act = { r: 0, c: 0 };    // 当前单元格（view 下标、列号）
-  var editing = null;          // { td, input, r, c, old }
-  var saveTimer = 0, saving = false, pending = false;
+  var view = []; // 显示的行（model.rows 的下标）
+  var act = { r: 0, c: 0 }; // 当前单元格（view 下标、列号）
+  var editing = null; // { td, input, r, c, old }
+  var saveTimer = 0,
+    saving = false,
+    pending = false;
 
   // ---------- 页面 ----------
   var css = [
@@ -163,12 +250,15 @@
 
   function el(tag, attrs, kids) {
     var e = document.createElement(tag);
-    if (attrs) for (var k in attrs) {
-      if (k === "text") e.textContent = attrs[k];
-      else if (k === "html") e.innerHTML = attrs[k];
-      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
-    }
-    (kids || []).forEach(function (x) { if (x) e.appendChild(x); });
+    if (attrs)
+      for (var k in attrs) {
+        if (k === "text") e.textContent = attrs[k];
+        else if (k === "html") e.innerHTML = attrs[k];
+        else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+      }
+    (kids || []).forEach(function (x) {
+      if (x) e.appendChild(x);
+    });
     return e;
   }
 
@@ -180,8 +270,15 @@
   var bAddCol = el("button", { type: "button", text: "+ 列", title: "在最右边加一列" });
   var bUndo = el("button", { type: "button", text: "撤销", title: "撤销（" + UNDO + "）" });
   var bRedo = el("button", { type: "button", text: "重做", title: "重做（" + (MAC ? "⇧⌘Z" : "Ctrl+Y") + "）" });
-  var fileIn = el("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain", tabindex: "-1" });
-  var bImport = el("label", { class: "btn", tabindex: "0", title: "用一份 CSV 换掉整张表（可以撤销）" }, [document.createTextNode("导入 CSV"), fileIn]);
+  var fileIn = el("input", {
+    type: "file",
+    accept: ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain",
+    tabindex: "-1",
+  });
+  var bImport = el("label", { class: "btn", tabindex: "0", title: "用一份 CSV 换掉整张表（可以撤销）" }, [
+    document.createTextNode("导入 CSV"),
+    fileIn,
+  ]);
   var bExport = el("button", { type: "button", text: "导出 CSV" });
   var bReset = el("button", { type: "button", text: "还原成 v" + N, title: "丢掉在这版上的编辑（可以撤销）" });
   var saveEl = el("span", { class: "info save" });
@@ -189,8 +286,13 @@
   var note = el("div", { class: "note", hidden: true });
   var table = el("table", { role: "grid", "aria-labelledby": "c2s-cap" });
   var cap = el("caption", { id: "c2s-cap", class: "vh", text: cfg.title || "表格" });
-  var thead = el("thead"), tbody = el("tbody"), tfoot = el("tfoot");
-  table.appendChild(cap); table.appendChild(thead); table.appendChild(tbody); table.appendChild(tfoot);
+  var thead = el("thead"),
+    tbody = el("tbody"),
+    tfoot = el("tfoot");
+  table.appendChild(cap);
+  table.appendChild(thead);
+  table.appendChild(tbody);
+  table.appendChild(tfoot);
   var more = el("div", { class: "more", hidden: true });
   var wrap = el("div", { class: "wrap", role: "region", "aria-labelledby": "c2s-cap", tabindex: "-1" }, [table, more]);
   var live = el("div", { class: "vh", role: "status" });
@@ -201,7 +303,8 @@
     document.body.appendChild(wrap);
     document.body.appendChild(live);
   }
-  if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+  if (document.body) mount();
+  else document.addEventListener("DOMContentLoaded", mount);
 
   // ---------- 显示 ----------
   var collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -212,11 +315,22 @@
     if (!f) return true;
     var m = /^(>=|<=|!=|>|<|=)\s*(.+)$/.exec(f);
     if (m && isNum) {
-      var a = num(v), b = num(m[2]);
+      var a = num(v),
+        b = num(m[2]);
       if (isNaN(b)) return false;
       switch (m[1]) {
-        case ">": return a > b; case "<": return a < b; case ">=": return a >= b; case "<=": return a <= b;
-        case "=": return a === b; case "!=": return a !== b;
+        case ">":
+          return a > b;
+        case "<":
+          return a < b;
+        case ">=":
+          return a >= b;
+        case "<=":
+          return a <= b;
+        case "=":
+          return a === b;
+        case "!=":
+          return a !== b;
       }
     }
     if (m && m[1] === "=") return String(v).toLowerCase() === m[2].toLowerCase();
@@ -225,20 +339,34 @@
   }
 
   function computeView() {
-    numCols = model.cols.map(function (_, c) { return colIsNumber(c); });
+    numCols = model.cols.map(function (_, c) {
+      return colIsNumber(c);
+    });
     var qq = query.trim().toLowerCase();
     var out = [];
     for (var r = 0; r < model.rows.length; r++) {
-      var row = model.rows[r], ok = true;
-      for (var c in filters) { if (!matchFilter(row[c] == null ? "" : row[c], filters[c], numCols[c])) { ok = false; break; } }
-      if (ok && qq) ok = row.some(function (v) { return String(v).toLowerCase().indexOf(qq) >= 0; });
+      var row = model.rows[r],
+        ok = true;
+      for (var c in filters) {
+        if (!matchFilter(row[c] == null ? "" : row[c], filters[c], numCols[c])) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok && qq)
+        ok = row.some(function (v) {
+          return String(v).toLowerCase().indexOf(qq) >= 0;
+        });
       if (ok) out.push(r);
     }
     if (sort && sort.c < model.cols.length) {
-      var c0 = sort.c, d = sort.dir, isN = numCols[c0];
+      var c0 = sort.c,
+        d = sort.dir,
+        isN = numCols[c0];
       out.sort(function (a, b) {
-        var x = model.rows[a][c0], y = model.rows[b][c0];
-        if (x === "" && y !== "") return 1;      // 空的总在最后
+        var x = model.rows[a][c0],
+          y = model.rows[b][c0];
+        if (x === "" && y !== "") return 1; // 空的总在最后
         if (y === "" && x !== "") return -1;
         return d * (isN ? num(x) - num(y) : collator.compare(x, y));
       });
@@ -256,14 +384,31 @@
       var b = el("button", { type: "button", class: "sort", "data-c": c, title: "按这一列排序；双击改列名" });
       b.appendChild(document.createTextNode(name));
       b.insertAdjacentHTML("beforeend", ICON);
-      th.appendChild(el("div", { class: "h" }, [b, el("button", { type: "button", class: "x", "data-delcol": c, "aria-label": "删除「" + name + "」这一列", title: "删除这一列", text: "×" })]));
+      th.appendChild(
+        el("div", { class: "h" }, [
+          b,
+          el("button", {
+            type: "button",
+            class: "x",
+            "data-delcol": c,
+            "aria-label": "删除「" + name + "」这一列",
+            title: "删除这一列",
+            text: "×",
+          }),
+        ]),
+      );
       tr.appendChild(th);
     });
     thead.appendChild(tr);
     var fr = el("tr", { class: "filters" });
     fr.appendChild(el("td", { class: "rn" }));
     model.cols.forEach(function (name, c) {
-      var inp = el("input", { type: "search", "data-f": c, placeholder: numCols[c] ? "筛选，如 >100" : "筛选", "aria-label": "筛选「" + name + "」" });
+      var inp = el("input", {
+        type: "search",
+        "data-f": c,
+        placeholder: numCols[c] ? "筛选，如 >100" : "筛选",
+        "aria-label": "筛选「" + name + "」",
+      });
       inp.value = filters[c] || "";
       fr.appendChild(el("td", {}, [inp]));
     });
@@ -290,14 +435,24 @@
       var tr = el("tr", { "data-r": r });
       var rn = el("th", { class: "rn", scope: "row" });
       rn.appendChild(document.createTextNode(String(r + 1)));
-      rn.appendChild(el("button", { type: "button", class: "x", "data-delrow": r, "aria-label": "删除第 " + (r + 1) + " 行", title: "删除这一行", text: "×" }));
+      rn.appendChild(
+        el("button", {
+          type: "button",
+          class: "x",
+          "data-delrow": r,
+          "aria-label": "删除第 " + (r + 1) + " 行",
+          title: "删除这一行",
+          text: "×",
+        }),
+      );
       tr.appendChild(rn);
       for (var c = 0; c < model.cols.length; c++) tr.appendChild(cellTd(r, c));
       frag.appendChild(tr);
     }
     tbody.appendChild(frag);
     more.hidden = view.length <= MAX_SHOW;
-    more.textContent = view.length > MAX_SHOW ? "只显示了前 " + MAX_SHOW + " 行（共 " + view.length + " 行符合），用筛选缩小范围。" : "";
+    more.textContent =
+      view.length > MAX_SHOW ? "只显示了前 " + MAX_SHOW + " 行（共 " + view.length + " 行符合），用筛选缩小范围。" : "";
   }
 
   function renderFoot() {
@@ -308,8 +463,15 @@
     model.cols.forEach(function (_, c) {
       var td = el("td");
       if (numCols[c]) {
-        var s = 0, k = 0;
-        view.forEach(function (r) { var x = num(model.rows[r][c]); if (!isNaN(x)) { s += x; k++; } });
+        var s = 0,
+          k = 0;
+        view.forEach(function (r) {
+          var x = num(model.rows[r][c]);
+          if (!isNaN(x)) {
+            s += x;
+            k++;
+          }
+        });
         td.textContent = k ? fmt(s) : "";
         td.title = k ? "合计 " + fmt(s) + "，平均 " + fmt(s / k) + "，" + k + " 个数" : "";
       }
@@ -320,7 +482,8 @@
 
   function renderInfo() {
     var total = model.rows.length;
-    count.textContent = (view.length === total ? total + " 行" : view.length + " / " + total + " 行") + " · " + model.cols.length + " 列";
+    count.textContent =
+      (view.length === total ? total + " 行" : view.length + " / " + total + " 行") + " · " + model.cols.length + " 列";
     bUndo.disabled = !undo.length;
     bRedo.disabled = !redo.length;
     bReset.hidden = !dirty;
@@ -346,51 +509,90 @@
     c = Math.max(0, Math.min(c, model.cols.length - 1));
     act = { r: vr, c: c };
     var td = tdAt(vr, c);
-    if (td) { td.focus({ preventScroll: false }); }
+    if (td) {
+      td.focus({ preventScroll: false });
+    }
   }
 
   // ---------- 保存 ----------
-  function setSave(t) { saveEl.textContent = t; }
+  function setSave(t) {
+    saveEl.textContent = t;
+  }
   function scheduleSave() {
     clearTimeout(saveTimer);
     setSave("未保存…");
     saveTimer = setTimeout(flush, 400);
   }
   var onSaved = [];
-  var saveErr = "";             // 最近一次没存上的原因，存上了就清
+  var saveErr = ""; // 最近一次没存上的原因，存上了就清
   /** 手上的改动马上存，存完（或没什么要存）叫 done(没存上的原因，存上了是空的) */
   function saveNow(done) {
     if (editing) endEdit(true);
     if (saveTimer) flush();
-    if (saving) onSaved.push(done); else done(saveErr);
+    if (saving) onSaved.push(done);
+    else done(saveErr);
   }
   // 点到成品外面去了：可能马上要换成品、换版本
-  window.addEventListener("blur", function () { saveNow(function () {}); });
+  window.addEventListener("blur", function () {
+    saveNow(function () {});
+  });
   // 宿主要读存的编辑（「存成新版本」「附到输入框」），先等这边存完
   window.addEventListener("message", function (e) {
-    if (e.source === window.parent && e.data && e.data.c2sheet === "save") saveNow(function (err) { window.parent.postMessage({ c2sheet: "saved", error: err || "" }, "*"); });
+    if (e.source === window.parent && e.data && e.data.c2sheet === "save")
+      saveNow(function (err) {
+        window.parent.postMessage({ c2sheet: "saved", error: err || "" }, "*");
+      });
   });
   function flush() {
     clearTimeout(saveTimer);
     saveTimer = 0;
-    if (saving) { pending = true; return; }
+    if (saving) {
+      pending = true;
+      return;
+    }
     saving = true;
     var data = dirty ? copy(model) : null;
-    if (data) { data.base = N; data.at = Date.now(); }
+    if (data) {
+      data.base = N;
+      data.at = Date.now();
+    }
     var pre = Promise.resolve();
     // 头一次在这版上改，而磁盘上是别的版本的编辑：先挪到 sheet.prev，留一份
     if (stored && stored.base !== N && !stored.__moved) {
       var old = stored;
-      pre = c2.storage.set(KEY + ".prev", old).then(function () { old.__moved = true; });
+      pre = c2.storage.set(KEY + ".prev", old).then(function () {
+        old.__moved = true;
+      });
     }
-    pre.then(function () { return c2.storage.set(KEY, data); })
+    pre
       .then(function () {
-        stored = data;
-        saveErr = "";
-        if (foreign) { foreign = null; note.hidden = true; }
-        setSave(dirty ? "已保存" : "和 v" + N + " 原样相同");
-      }, function (e) { saveErr = String(e && e.message ? e.message : e); setSave("没存上：" + saveErr); })
-      .then(function () { saving = false; if (pending) { pending = false; flush(); } else onSaved.splice(0).forEach(function (f) { f(saveErr); }); });
+        return c2.storage.set(KEY, data);
+      })
+      .then(
+        function () {
+          stored = data;
+          saveErr = "";
+          if (foreign) {
+            foreign = null;
+            note.hidden = true;
+          }
+          setSave(dirty ? "已保存" : "和 v" + N + " 原样相同");
+        },
+        function (e) {
+          saveErr = String(e && e.message ? e.message : e);
+          setSave("没存上：" + saveErr);
+        },
+      )
+      .then(function () {
+        saving = false;
+        if (pending) {
+          pending = false;
+          flush();
+        } else
+          onSaved.splice(0).forEach(function (f) {
+            f(saveErr);
+          });
+      });
   }
 
   // ---------- 改动 ----------
@@ -399,7 +601,9 @@
     if (undo.length > 200) undo.shift();
     redo = [];
   }
-  function snapshotOp(label) { return { t: "snap", label: label, before: copy(model), dirty: dirty }; }
+  function snapshotOp(label) {
+    return { t: "snap", label: label, before: copy(model), dirty: dirty };
+  }
   function commitSnap(op) {
     op.after = copy(model);
     push(op);
@@ -410,7 +614,11 @@
     var old = model.rows[r][c];
     if (old === v) return false;
     model.rows[r][c] = v;
-    if (record) { push({ t: "cell", r: r, c: c, old: old, now: v, dirty: dirty }); dirty = true; scheduleSave(); }
+    if (record) {
+      push({ t: "cell", r: r, c: c, old: old, now: v, dirty: dirty });
+      dirty = true;
+      scheduleSave();
+    }
     return true;
   }
   function applyOp(op, back) {
@@ -425,14 +633,27 @@
     render(true);
     say((back ? "已撤销" : "已重做") + (op.label ? "：" + op.label : ""));
   }
-  function doUndo() { var op = undo.pop(); if (!op) return; redo.push(op); applyOp(op, true); }
-  function doRedo() { var op = redo.pop(); if (!op) return; undo.push(op); applyOp(op, false); }
-  function say(t) { live.textContent = t; }
+  function doUndo() {
+    var op = undo.pop();
+    if (!op) return;
+    redo.push(op);
+    applyOp(op, true);
+  }
+  function doRedo() {
+    var op = redo.pop();
+    if (!op) return;
+    undo.push(op);
+    applyOp(op, false);
+  }
+  function say(t) {
+    live.textContent = t;
+  }
 
   // ---------- 编辑单元格 ----------
   function beginEdit(td, initial) {
     if (editing) endEdit(true);
-    var r = +td.dataset.r, c = +td.dataset.c;
+    var r = +td.dataset.r,
+      c = +td.dataset.c;
     var old = model.rows[r][c];
     var input = el("input", { type: "text", "aria-label": model.cols[c] + "，第 " + (r + 1) + " 行" });
     input.value = initial != null ? initial : old;
@@ -452,26 +673,39 @@
     var changed = save && v !== e.old;
     if (changed) setCell(e.r, e.c, v, true);
     if (changed && (numCols[e.c] !== colIsNumber(e.c) || sort || Object.keys(filters).length || query)) {
-      render(false);                 // 排序、筛选、列类型可能变了
+      render(false); // 排序、筛选、列类型可能变了
     } else {
       e.td.classList.remove("ed");
       e.td.textContent = model.rows[e.r][e.c];
-      if (changed) { renderFoot(); renderInfo(); }
+      if (changed) {
+        renderFoot();
+        renderInfo();
+      }
     }
   }
 
   function move(dr, dc) {
-    var vr = act.r + dr, c = act.c + dc;
-    if (c >= model.cols.length) { c = 0; vr++; }
-    if (c < 0) { c = model.cols.length - 1; vr--; }
+    var vr = act.r + dr,
+      c = act.c + dc;
+    if (c >= model.cols.length) {
+      c = 0;
+      vr++;
+    }
+    if (c < 0) {
+      c = model.cols.length - 1;
+      vr--;
+    }
     focusCell(vr, c);
   }
 
   // ---------- 结构 ----------
   function addRow(at) {
     var op = snapshotOp("加一行");
-    var row = model.cols.map(function () { return ""; });
-    if (at == null || at >= model.rows.length) model.rows.push(row); else model.rows.splice(at, 0, row);
+    var row = model.cols.map(function () {
+      return "";
+    });
+    if (at == null || at >= model.rows.length) model.rows.push(row);
+    else model.rows.splice(at, 0, row);
     commitSnap(op);
     render(false);
     var idx = view.indexOf(at == null ? model.rows.length - 1 : at);
@@ -482,7 +716,9 @@
     var op = snapshotOp("加一列");
     var name = "列 " + (model.cols.length + 1);
     model.cols.push(name);
-    model.rows.forEach(function (r) { r.push(""); });
+    model.rows.forEach(function (r) {
+      r.push("");
+    });
     commitSnap(op);
     render(false);
     renameCol(model.cols.length - 1);
@@ -496,14 +732,26 @@
     say("删掉了第 " + (r + 1) + " 行，" + UNDO + " 撤销");
   }
   function delCol(c) {
-    if (model.cols.length <= 1) { say("至少留一列"); return; }
+    if (model.cols.length <= 1) {
+      say("至少留一列");
+      return;
+    }
     var op = snapshotOp("删掉「" + model.cols[c] + "」列");
     model.cols.splice(c, 1);
-    model.rows.forEach(function (r) { r.splice(c, 1); });
+    model.rows.forEach(function (r) {
+      r.splice(c, 1);
+    });
     var nf = {};
-    for (var k in filters) { var i = +k; if (i < c) nf[i] = filters[k]; else if (i > c) nf[i - 1] = filters[k]; }
+    for (var k in filters) {
+      var i = +k;
+      if (i < c) nf[i] = filters[k];
+      else if (i > c) nf[i - 1] = filters[k];
+    }
     filters = nf;
-    if (sort) { if (sort.c === c) sort = null; else if (sort.c > c) sort.c--; }
+    if (sort) {
+      if (sort.c === c) sort = null;
+      else if (sort.c > c) sort.c--;
+    }
     commitSnap(op);
     render(false);
     say("删掉了一列，" + UNDO + " 撤销");
@@ -531,15 +779,25 @@
       render(false);
     };
     inp.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); finish(true); }
-      else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
     });
-    inp.addEventListener("blur", function () { finish(true); });
+    inp.addEventListener("blur", function () {
+      finish(true);
+    });
   }
   function replaceAll(m, label) {
     var op = snapshotOp(label);
     model = { v: 1, base: N, cols: m.cols, rows: m.rows, at: 0 };
-    sort = null; filters = {}; query = ""; q.value = "";
+    sort = null;
+    filters = {};
+    query = "";
+    q.value = "";
     commitSnap(op);
     render(false);
     focusCell(0, 0);
@@ -559,11 +817,28 @@
     var op = snapshotOp("粘贴 " + rows.length + " 行");
     var startR = view[act.r] == null ? model.rows.length : view[act.r];
     var startC = act.c;
-    var needCols = startC + Math.max.apply(null, rows.map(function (r) { return r.length; }));
-    while (model.cols.length < needCols) { model.cols.push("列 " + (model.cols.length + 1)); model.rows.forEach(function (r) { r.push(""); }); }
+    var needCols =
+      startC +
+      Math.max.apply(
+        null,
+        rows.map(function (r) {
+          return r.length;
+        }),
+      );
+    while (model.cols.length < needCols) {
+      model.cols.push("列 " + (model.cols.length + 1));
+      model.rows.forEach(function (r) {
+        r.push("");
+      });
+    }
     for (var i = 0; i < rows.length; i++) {
       var rr = startR + i;
-      while (rr >= model.rows.length) model.rows.push(model.cols.map(function () { return ""; }));
+      while (rr >= model.rows.length)
+        model.rows.push(
+          model.cols.map(function () {
+            return "";
+          }),
+        );
       for (var j = 0; j < rows[i].length; j++) model.rows[rr][startC + j] = rows[i][j];
     }
     commitSnap(op);
@@ -575,32 +850,55 @@
   thead.addEventListener("click", function (e) {
     var t = e.target.closest("button");
     if (!t) return;
-    if (t.dataset.delcol != null) { delCol(+t.dataset.delcol); return; }
+    if (t.dataset.delcol != null) {
+      delCol(+t.dataset.delcol);
+      return;
+    }
     if (t.classList.contains("sort")) {
       var c = +t.dataset.c;
       sort = sort && sort.c === c ? (sort.dir > 0 ? { c: c, dir: -1 } : null) : { c: c, dir: 1 };
       render(false);
       var b = thead.querySelector('button.sort[data-c="' + c + '"]');
       if (b) b.focus();
-      say(sort ? "按「" + model.cols[c] + "」" + (sort.dir > 0 ? "升序" : "降序") + "，" + view.length + " 行" : "取消排序");
+      say(
+        sort
+          ? "按「" + model.cols[c] + "」" + (sort.dir > 0 ? "升序" : "降序") + "，" + view.length + " 行"
+          : "取消排序",
+      );
     }
   });
   thead.addEventListener("dblclick", function (e) {
     var t = e.target.closest("button.sort");
-    if (t) { e.preventDefault(); renameCol(+t.dataset.c); }
+    if (t) {
+      e.preventDefault();
+      renameCol(+t.dataset.c);
+    }
   });
   thead.addEventListener("input", function (e) {
     var t = e.target;
     if (t.dataset.f == null) return;
     var c = +t.dataset.f;
-    if (t.value.trim()) filters[c] = t.value; else delete filters[c];
-    computeView(); renderBody(); renderFoot(); renderInfo();
+    if (t.value.trim()) filters[c] = t.value;
+    else delete filters[c];
+    computeView();
+    renderBody();
+    renderFoot();
+    renderInfo();
   });
-  q.addEventListener("input", function () { query = q.value; computeView(); renderBody(); renderFoot(); renderInfo(); });
+  q.addEventListener("input", function () {
+    query = q.value;
+    computeView();
+    renderBody();
+    renderFoot();
+    renderInfo();
+  });
 
   tbody.addEventListener("click", function (e) {
     var x = e.target.closest("button[data-delrow]");
-    if (x) { delRow(+x.dataset.delrow); return; }
+    if (x) {
+      delRow(+x.dataset.delrow);
+      return;
+    }
     var td = e.target.closest("td[data-r]");
     if (!td || td.classList.contains("ed")) return;
     act = { r: view.indexOf(+td.dataset.r), c: +td.dataset.c };
@@ -620,29 +918,74 @@
   tbody.addEventListener("keydown", function (e) {
     var mod = e.metaKey || e.ctrlKey;
     if (editing) {
-      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); endEdit(true); move(e.shiftKey ? -1 : 1, 0); }
-      else if (e.key === "Tab") { e.preventDefault(); endEdit(true); move(0, e.shiftKey ? -1 : 1); }
-      else if (e.key === "Escape") { e.preventDefault(); endEdit(false); focusCell(act.r, act.c); }
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        endEdit(true);
+        move(e.shiftKey ? -1 : 1, 0);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        endEdit(true);
+        move(0, e.shiftKey ? -1 : 1);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        endEdit(false);
+        focusCell(act.r, act.c);
+      }
       return;
     }
     var td = e.target.closest("td[data-r]");
     if (!td) return;
-    if (mod && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return; }
-    if (mod && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) { e.preventDefault(); doRedo(); return; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      doUndo();
+      return;
+    }
+    if (mod && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) {
+      e.preventDefault();
+      doRedo();
+      return;
+    }
     if (mod) return; // 复制、粘贴交给 copy / paste 事件
     switch (e.key) {
-      case "ArrowUp": e.preventDefault(); move(-1, 0); return;
-      case "ArrowDown": e.preventDefault(); move(1, 0); return;
-      case "ArrowLeft": e.preventDefault(); move(0, -1); return;
-      case "ArrowRight": e.preventDefault(); move(0, 1); return;
-      case "Tab": e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return;
-      case "Enter": case "F2": e.preventDefault(); beginEdit(td); return;
-      case "Backspace": case "Delete":
+      case "ArrowUp":
         e.preventDefault();
-        if (setCell(+td.dataset.r, +td.dataset.c, "", true)) { td.textContent = ""; renderFoot(); renderInfo(); }
+        move(-1, 0);
+        return;
+      case "ArrowDown":
+        e.preventDefault();
+        move(1, 0);
+        return;
+      case "ArrowLeft":
+        e.preventDefault();
+        move(0, -1);
+        return;
+      case "ArrowRight":
+        e.preventDefault();
+        move(0, 1);
+        return;
+      case "Tab":
+        e.preventDefault();
+        move(0, e.shiftKey ? -1 : 1);
+        return;
+      case "Enter":
+      case "F2":
+        e.preventDefault();
+        beginEdit(td);
+        return;
+      case "Backspace":
+      case "Delete":
+        e.preventDefault();
+        if (setCell(+td.dataset.r, +td.dataset.c, "", true)) {
+          td.textContent = "";
+          renderFoot();
+          renderInfo();
+        }
         return;
     }
-    if (e.key.length === 1 && !e.altKey && !e.isComposing) { e.preventDefault(); beginEdit(td, e.key); }
+    if (e.key.length === 1 && !e.altKey && !e.isComposing) {
+      e.preventDefault();
+      beginEdit(td, e.key);
+    }
   });
   // 输入法：在单元格上直接开始拼音输入时，先进编辑框再让输入法接着打
   tbody.addEventListener("compositionstart", function (e) {
@@ -673,34 +1016,59 @@
     if (!mod || editing) return;
     var inField = e.target && e.target.matches && e.target.matches("input,textarea");
     if (inField) return;
-    if (!e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); }
-    else if (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z")) { e.preventDefault(); doRedo(); }
+    if (!e.shiftKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      doUndo();
+    } else if (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z")) {
+      e.preventDefault();
+      doRedo();
+    }
   });
 
-  bAddRow.addEventListener("click", function () { addRow(); });
+  bAddRow.addEventListener("click", function () {
+    addRow();
+  });
   bAddCol.addEventListener("click", addCol);
   bUndo.addEventListener("click", doUndo);
   bRedo.addEventListener("click", doRedo);
-  bImport.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileIn.click(); } });
+  bImport.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileIn.click();
+    }
+  });
   fileIn.addEventListener("change", function () {
     var f = fileIn.files && fileIn.files[0];
     fileIn.value = "";
     if (!f) return;
-    f.arrayBuffer().then(function (buf) {
-      var text;
-      try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
-      catch (e) { text = new TextDecoder("gb18030").decode(buf); }
-      var m = fromRows(parseCsv(text, /\.tsv$/i.test(f.name) ? "\t" : null));
-      replaceAll(m, "导入 " + f.name);
-      say("导入了 " + f.name + "，" + m.rows.length + " 行，" + UNDO + " 撤销");
-    }, function (e) { say("读不了这个文件：" + e); });
+    f.arrayBuffer().then(
+      function (buf) {
+        var text;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+        } catch (e) {
+          text = new TextDecoder("gb18030").decode(buf);
+        }
+        var m = fromRows(parseCsv(text, /\.tsv$/i.test(f.name) ? "\t" : null));
+        replaceAll(m, "导入 " + f.name);
+        say("导入了 " + f.name + "，" + m.rows.length + " 行，" + UNDO + " 撤销");
+      },
+      function (e) {
+        say("读不了这个文件：" + e);
+      },
+    );
   });
   bExport.addEventListener("click", function () {
     var name = (cfg.title || "表格").replace(/[\\/:*?"<>|]/g, "_") + ".csv";
     // 带 BOM，Excel 打开中文不乱码
-    c2.download(name, "﻿" + toCsv(model), "text/csv").then(function (r) {
-      setSave(r && r.cancelled ? "没导出" : r && r.path ? "已导出到 " + r.path : "已导出");
-    }, function (e) { setSave("导出没成功：" + (e && e.message ? e.message : e)); });
+    c2.download(name, "﻿" + toCsv(model), "text/csv").then(
+      function (r) {
+        setSave(r && r.cancelled ? "没导出" : r && r.path ? "已导出到 " + r.path : "已导出");
+      },
+      function (e) {
+        setSave("导出没成功：" + (e && e.message ? e.message : e));
+      },
+    );
   });
   bReset.addEventListener("click", function () {
     var op = snapshotOp("还原成 v" + N);
@@ -717,7 +1085,20 @@
   function showForeign(m) {
     note.textContent = "";
     var when = m.at ? new Date(m.at).toLocaleString() : "";
-    note.appendChild(el("span", { text: "这里有在 v" + m.base + " 上做的编辑（" + m.rows.length + " 行" + (when ? "，" + when : "") + "）。现在显示的是 v" + N + " 原样；在这版上一改，那份编辑会挪到备份。" }));
+    note.appendChild(
+      el("span", {
+        text:
+          "这里有在 v" +
+          m.base +
+          " 上做的编辑（" +
+          m.rows.length +
+          " 行" +
+          (when ? "，" + when : "") +
+          "）。现在显示的是 v" +
+          N +
+          " 原样；在这版上一改，那份编辑会挪到备份。",
+      }),
+    );
     var use = el("button", { type: "button", text: "改用那份编辑" });
     use.addEventListener("click", function () {
       var op = snapshotOp("改用 v" + m.base + " 的编辑");
@@ -735,31 +1116,53 @@
   function start() {
     render(false);
     setSave("读取中…");
-    c2.storage.get(KEY).then(function (s) {
-      if (valid(s)) {
-        stored = s;
-        if (s.base === N) { model = normalize(copy(s)); dirty = true; setSave("有编辑（基于 v" + N + "）"); }
-        else { foreign = s; showForeign(s); setSave("v" + N + " 原样"); }
-      } else setSave("v" + N + " 原样");
-      render(false);
-      focusCell(0, 0);
-      window.dispatchEvent(new CustomEvent("c2sheet:ready"));
-    }, function (e) {
-      setSave("读不到存的编辑：" + (e && e.message ? e.message : e));
-      window.dispatchEvent(new CustomEvent("c2sheet:ready"));
-    });
+    c2.storage.get(KEY).then(
+      function (s) {
+        if (valid(s)) {
+          stored = s;
+          if (s.base === N) {
+            model = normalize(copy(s));
+            dirty = true;
+            setSave("有编辑（基于 v" + N + "）");
+          } else {
+            foreign = s;
+            showForeign(s);
+            setSave("v" + N + " 原样");
+          }
+        } else setSave("v" + N + " 原样");
+        render(false);
+        focusCell(0, 0);
+        window.dispatchEvent(new CustomEvent("c2sheet:ready"));
+      },
+      function (e) {
+        setSave("读不到存的编辑：" + (e && e.message ? e.message : e));
+        window.dispatchEvent(new CustomEvent("c2sheet:ready"));
+      },
+    );
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 
   // 给测试和宿主看的只读接口
   Object.defineProperty(window, "c2sheet", {
     value: Object.freeze({
-      model: function () { return copy(model); },
-      view: function () { return view.slice(); },
-      dirty: function () { return dirty; },
-      csv: function () { return toCsv(model); },
+      model: function () {
+        return copy(model);
+      },
+      view: function () {
+        return view.slice();
+      },
+      dirty: function () {
+        return dirty;
+      },
+      csv: function () {
+        return toCsv(model);
+      },
       parse: parseCsv,
-      flush: function () { clearTimeout(saveTimer); flush(); },
+      flush: function () {
+        clearTimeout(saveTimer);
+        flush();
+      },
     }),
   });
 })();

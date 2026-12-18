@@ -49,7 +49,10 @@ export function glideScroll(el: HTMLElement, destination: () => number, lead = 4
   let velocity = 0;
   let last = 0;
   const frame = (now: number) => {
-    if (!el.isConnected || Math.abs(el.scrollTop - written) > MOVED_PX) { running.delete(el); return; }
+    if (!el.isConnected || Math.abs(el.scrollTop - written) > MOVED_PX) {
+      running.delete(el);
+      return;
+    }
     const ms = last === 0 ? NOMINAL_FRAME_MS : Math.min(MAX_FRAME_MS, Math.max(0, now - last));
     last = now;
     target = clampTarget();
@@ -63,7 +66,10 @@ export function glideScroll(el: HTMLElement, destination: () => number, lead = 4
     }
     el.scrollTop = position;
     written = el.scrollTop;
-    if (Math.abs(written - position) > MOVED_PX) { running.delete(el); return; }
+    if (Math.abs(written - position) > MOVED_PX) {
+      running.delete(el);
+      return;
+    }
     running.set(el, requestAnimationFrame(frame));
   };
   running.set(el, requestAnimationFrame(frame));

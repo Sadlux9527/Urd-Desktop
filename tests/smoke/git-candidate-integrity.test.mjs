@@ -4,7 +4,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { collectGitCandidates, needsFullCandidateScan, requireCompleteGitCandidates } from "../../src/rewind/git-candidates.ts";
+import {
+  collectGitCandidates,
+  needsFullCandidateScan,
+  requireCompleteGitCandidates,
+} from "../../src/rewind/git-candidates.ts";
 
 const roots = [];
 function repo() {
@@ -24,11 +28,15 @@ test("unborn HEAD candidates use diff-files and ls-files, not every staged A ent
     writeFileSync(join(root, "swap"), "old");
     writeFileSync(join(root, "rename-from"), "old");
     writeFileSync(join(root, "unchanged.bin"), "old");
-    git("add", "--all"); git("commit", "-qm", "base");
+    git("add", "--all");
+    git("commit", "-qm", "base");
     git("update-ref", "-d", "HEAD");
     rmSync(join(root, "deleted.bin"));
-    rmSync(join(root, "swap")); mkdirSync(join(root, "swap")); writeFileSync(join(root, "swap", "child"), "new");
-    rmSync(join(root, "rename-from")); writeFileSync(join(root, "rename-to"), "old");
+    rmSync(join(root, "swap"));
+    mkdirSync(join(root, "swap"));
+    writeFileSync(join(root, "swap", "child"), "new");
+    rmSync(join(root, "rename-from"));
+    writeFileSync(join(root, "rename-to"), "old");
     const stagedAllAsAdded = git("status", "--porcelain", "-z", "-uall").toString("utf8");
     assert.match(stagedAllAsAdded, /A  unchanged\.bin/);
     const changed = git("diff-files", "--name-only", "-z").toString("utf8");
@@ -36,7 +44,9 @@ test("unborn HEAD candidates use diff-files and ls-files, not every staged A ent
     const paths = new Set(collectGitCandidates(changed, others, []));
     assert.deepEqual(paths, new Set(["deleted.bin", "rename-from", "rename-to", "swap", "swap/child"]));
     assert.ok(!paths.has("unchanged.bin"));
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("truncated Git candidate output is rejected before treating it as complete", () => {
@@ -48,5 +58,7 @@ test("truncated Git candidate output is rejected before treating it as complete"
     assert.equal(needsFullCandidateScan({ truncated: true }, { truncated: false }), true);
     assert.equal(needsFullCandidateScan({ truncated: false }, { truncated: false }), false);
     assert.throws(() => requireCompleteGitCandidates({ code: 0, truncated: true, stdout: full.slice(0, 64) }, "test"));
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

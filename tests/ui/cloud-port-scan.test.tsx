@@ -18,7 +18,10 @@ beforeEach(async () => {
   handlers = { ...fake.on };
   opens.length = 0;
   fake.on.port_list = () => [];
-  fake.on.port_forward = (args) => { opens.push(args); return 43123; };
+  fake.on.port_forward = (args) => {
+    opens.push(args);
+    return 43123;
+  };
   state().newChat();
   await push("c2ly-status", "online");
   state().setPanelTab("preview");
@@ -42,10 +45,22 @@ async function reply(n: number, out: string) {
     await expect.poll(() => asked().length).toBe(n);
   } catch (e) {
     const { status, current, panelTab, shell } = state();
-    const diagnostic = { status, current, panelTab, shell: shell.length, address: !!address.query(), requested: asked().map(m => m.id) };
+    const diagnostic = {
+      status,
+      current,
+      panelTab,
+      shell: shell.length,
+      address: !!address.query(),
+      requested: asked().map((m) => m.id),
+    };
     throw Object.assign(e as Error, { message: `${(e as Error).message}\n${JSON.stringify(diagnostic)}` });
   }
-  await chat({ t: "event", session: "", kind: "shell_done", text: JSON.stringify({ id: asked()[n - 1].id, code: 0, out }) });
+  await chat({
+    t: "event",
+    session: "",
+    kind: "shell_done",
+    text: JSON.stringify({ id: asked()[n - 1].id, code: 0, out }),
+  });
 }
 async function openCloud(id: string) {
   await list(conv(id));
@@ -88,7 +103,10 @@ test("Claude 后来启动的服务也会出现，停掉的会消失", async () =
 test("命令输出里有同一个端口的地址：只出一个按钮，打开那个地址", async () => {
   await list(conv("scan-path"));
   state().open("scan-path");
-  await history("scan-path", seal([user("跑开发服务器"), step("dev"), stepDone("dev", "Ready at http://localhost:3000/app")]));
+  await history(
+    "scan-path",
+    seal([user("跑开发服务器"), step("dev"), stepDone("dev", "Ready at http://localhost:3000/app")]),
+  );
   await show(<RightPanel />);
   await reply(1, "3000 200 0\n");
   await expect.element(area.getByText("云端在跑的网页：")).toBeVisible();

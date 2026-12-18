@@ -46,9 +46,18 @@ test("一条结果一行：标题、项目名、时间；只有全文命中才�
 test("摘录里标出命中的词，不分大小写，出现几次标几次", async () => {
   await userEvent.fill(page.getByPlaceholder("搜索", { exact: true }), "readme");
   await expect.poll(() => useC2.getState().filter).toBe("readme");
-  await chat({ t: "chat_search_hits", q: "readme", hits: [{ session: "b", snippet: "…先改 README，再把 Readme 里的端口…" }] });
-  const sub = page.getByRole("option", { name: /周报草稿/ }).element().querySelector(".spal-row-sub");
-  await expect.poll(() => [...(sub?.querySelectorAll("mark") ?? [])].map((m) => m.textContent)).toEqual(["README", "Readme"]);
+  await chat({
+    t: "chat_search_hits",
+    q: "readme",
+    hits: [{ session: "b", snippet: "…先改 README，再把 Readme 里的端口…" }],
+  });
+  const sub = page
+    .getByRole("option", { name: /周报草稿/ })
+    .element()
+    .querySelector(".spal-row-sub");
+  await expect
+    .poll(() => [...(sub?.querySelectorAll("mark") ?? [])].map((m) => m.textContent))
+    .toEqual(["README", "Readme"]);
   expect(sub!.textContent).toBe("…先改 README，再把 Readme 里的端口…");
 });
 
@@ -89,7 +98,8 @@ test("换了搜索词，上一个词的命中马上不显示", async () => {
 test("搜文件夹不用打全，名字里有的排在前面", async () => {
   useC2.setState((s) => ({ prefs: { ...s.prefs, folders: ["/w/design-export-site", "/w/my-desk"] } }));
   await userEvent.fill(page.getByPlaceholder("搜索", { exact: true }), "des");
-  const titles = () => [...document.querySelectorAll(".spal-row-title")].map((x) => x.textContent).filter((t) => /de/.test(t!));
+  const titles = () =>
+    [...document.querySelectorAll(".spal-row-title")].map((x) => x.textContent).filter((t) => /de/.test(t!));
   await expect.poll(titles).toEqual(["design-export-site", "my-desk"]);
   await userEvent.fill(page.getByPlaceholder("搜索", { exact: true }), "mdk");
   await expect.poll(titles).toEqual(["my-desk"]);
@@ -139,15 +149,25 @@ test("搜索发出去了服务器一直不回：到时间不再等，说没有�
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked("一直不回的词")).toBe(1);
     await expect.element(noMatch).toBeVisible();
-  } finally { vi.useRealTimers(); }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("Windows 上 ⌘K 也搜得到鼠标键盘开关，点了滚到那一项", async ({ onTestFinished }) => {
   const was = Object.getOwnPropertyDescriptor(navigator, "platform");
   Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
-  onTestFinished(() => { if (was) Object.defineProperty(navigator, "platform", was); else delete (navigator as { platform?: string }).platform; });
+  onTestFinished(() => {
+    if (was) Object.defineProperty(navigator, "platform", was);
+    else delete (navigator as { platform?: string }).platform;
+  });
   hide();
-  await show(<><SearchPalette /><SettingsModal /></>);
+  await show(
+    <>
+      <SearchPalette />
+      <SettingsModal />
+    </>,
+  );
   await userEvent.fill(input, "鼠标");
   const item = page.getByRole("option", { name: /让 Claude 使用鼠标和键盘/ });
   await expect.element(item).toBeVisible();
@@ -158,7 +178,12 @@ test("Windows 上 ⌘K 也搜得到鼠标键盘开关，点了滚到那一项", 
 
 test("⌘K 搜索设置项（支持别名），选中后打开对应设置页并切到对应子页且滚到可见", async () => {
   hide();
-  await show(<><SearchPalette /><SettingsModal /></>);
+  await show(
+    <>
+      <SearchPalette />
+      <SettingsModal />
+    </>,
+  );
   await userEvent.fill(input, "吉祥物");
   await expect.element(page.getByText("设置", { exact: true })).toBeVisible();
   const swan = page.getByRole("option", { name: /天鹅位置/ });
@@ -185,7 +210,9 @@ test("⌘K 搜索设置项（支持别名），选中后打开对应设置页并
 test("设置搜索：目标行在打开设置后才出现，也能定位", async ({ onTestFinished }) => {
   hide();
   const mascotPos = loadAttentionPrefs().mascotPos;
-  onTestFinished(() => { saveAttentionPrefs({ mascotPos }); });
+  onTestFinished(() => {
+    saveAttentionPrefs({ mascotPos });
+  });
   saveAttentionPrefs({ mascotPos: "hidden" });
   const title = "天鹅头顶像素气泡";
   useC2.getState().openSettings("general", { title });
@@ -216,9 +243,14 @@ test("设置搜索清单防过期：清单里每一项打开对应设置页都�
   const main = dlg.element().querySelector(".set-main")!;
 
   for (const item of SETTINGS_INDEX.filter((it) => !it.desktopOnly || hasDesktop())) {
-    useC2.getState().openSettings(item.tab, item.page ? undefined : { title: item.title, sub: item.sub, fallback: item.fallback });
+    useC2
+      .getState()
+      .openSettings(item.tab, item.page ? undefined : { title: item.title, sub: item.sub, fallback: item.fallback });
     await expect.element(dlg.getByRole("heading", { level: 2, name: item.tabLabel, exact: true })).toBeVisible();
     // 整页的结果只开页；指到某一项的要真的滚到那一项并标出来，光是页面上有这几个字不算
-    if (!item.page) await expect.poll(() => main.querySelector("[data-set-found]")?.textContent ?? "", { message: item.title }).toContain(item.title);
+    if (!item.page)
+      await expect
+        .poll(() => main.querySelector("[data-set-found]")?.textContent ?? "", { message: item.title })
+        .toContain(item.title);
   }
 });

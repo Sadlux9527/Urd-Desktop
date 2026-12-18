@@ -13,12 +13,20 @@ interface AppUpdate {
   version: string; // 有新版时是它的版本号
   skipped: string; // 点过「这版先不装」的版本
   busy: "" | "check" | "download" | "install";
-  got: number; total: number;
-  note: string; bad: boolean;
+  got: number;
+  total: number;
+  note: string;
+  bad: boolean;
 }
 
 export const useAppUpdate = create<AppUpdate>(() => ({
-  version: "", skipped: localStorage.getItem(SKIP_KEY) || "", busy: "", got: 0, total: 0, note: "", bad: false,
+  version: "",
+  skipped: localStorage.getItem(SKIP_KEY) || "",
+  busy: "",
+  got: 0,
+  total: 0,
+  note: "",
+  bad: false,
 }));
 const set = useAppUpdate.setState;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -49,11 +57,16 @@ export async function installAppUpdate() {
       if (ev.event === "Started") set({ total: ev.data.contentLength || 0 });
       else if (ev.event === "Progress") set((s) => ({ got: s.got + ev.data.chunkLength }));
     });
-    if (!flushDrafts() && await choose({
-      title: "有草稿没存下来",
-      body: "更新重启后，这些文字可能会丢。可以稍后安装，先把它们留好。",
-      ok: "稍后安装", extra: "仍然安装", cancel: false,
-    }) !== "extra") {
+    if (
+      !flushDrafts() &&
+      (await choose({
+        title: "有草稿没存下来",
+        body: "更新重启后，这些文字可能会丢。可以稍后安装，先把它们留好。",
+        ok: "稍后安装",
+        extra: "仍然安装",
+        cancel: false,
+      })) !== "extra"
+    ) {
       set({ busy: "" });
       return;
     }

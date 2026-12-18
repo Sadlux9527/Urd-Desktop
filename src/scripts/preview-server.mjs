@@ -36,13 +36,15 @@ const ACTION_ANNOTATIONS = {
 const TOOLS = [
   {
     name: "preview_tabs",
-    description: "列出 C2 预览面板里当前打开的所有本机预览标签（地址、标题、所属项目、桥接状态、对应开发服务器状态）。只读。",
+    description:
+      "列出 C2 预览面板里当前打开的所有本机预览标签（地址、标题、所属项目、桥接状态、对应开发服务器状态）。只读。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: READONLY_ANNOTATIONS,
   },
   {
     name: "preview_console",
-    description: "读取某个预览标签最近的控制台报错和警告（最多 200 条，含时间和来源行）、未捕获异常、加载失败的请求。只读。",
+    description:
+      "读取某个预览标签最近的控制台报错和警告（最多 200 条，含时间和来源行）、未捕获异常、加载失败的请求。只读。",
     inputSchema: {
       type: "object",
       properties: {
@@ -55,7 +57,8 @@ const TOOLS = [
   },
   {
     name: "preview_snapshot",
-    description: "截取某个预览标签的 PNG 画面（宽度上限 1600 px），可选通过 CSS 选择器只截某个元素；元素不在视口里会先把页面滚过去。不切换 C2 的预览标签；预览被 C2 弹窗遮挡时会报错。",
+    description:
+      "截取某个预览标签的 PNG 画面（宽度上限 1600 px），可选通过 CSS 选择器只截某个元素；元素不在视口里会先把页面滚过去。不切换 C2 的预览标签；预览被 C2 弹窗遮挡时会报错。",
     inputSchema: {
       type: "object",
       properties: {
@@ -82,7 +85,8 @@ const TOOLS = [
   },
   {
     name: "preview_click",
-    description: "在预览页里点击一个元素（按 CSS 选择器找第一个；不在视口里会先滚过去，依次发 pointer/mouse 事件和 click）。返回被点元素的描述和当前地址。需要页面已注入桥接脚本。",
+    description:
+      "在预览页里点击一个元素（按 CSS 选择器找第一个；不在视口里会先滚过去，依次发 pointer/mouse 事件和 click）。返回被点元素的描述和当前地址。需要页面已注入桥接脚本。",
     inputSchema: {
       type: "object",
       properties: {
@@ -96,7 +100,8 @@ const TOOLS = [
   },
   {
     name: "preview_fill",
-    description: "在预览页里填写输入框 / 文本域 / 下拉框（可按选项文字选）/ 勾选框 / contenteditable，并触发 input 和 change（React、Vue 受控组件也认）。submit=true 时接着提交所在表单。需要页面已注入桥接脚本。",
+    description:
+      "在预览页里填写输入框 / 文本域 / 下拉框（可按选项文字选）/ 勾选框 / contenteditable，并触发 input 和 change（React、Vue 受控组件也认）。submit=true 时接着提交所在表单。需要页面已注入桥接脚本。",
     inputSchema: {
       type: "object",
       properties: {
@@ -112,7 +117,8 @@ const TOOLS = [
   },
   {
     name: "preview_eval",
-    description: "在预览页里执行一段 JavaScript 并返回结果。可以写表达式（如 document.title），也可以写多条语句并用 return 返回；支持 await。结果转成字符串（对象用 JSON）。需要页面已注入桥接脚本。",
+    description:
+      "在预览页里执行一段 JavaScript 并返回结果。可以写表达式（如 document.title），也可以写多条语句并用 return 返回；支持 await。结果转成字符串（对象用 JSON）。需要页面已注入桥接脚本。",
     inputSchema: {
       type: "object",
       properties: {
@@ -176,12 +182,24 @@ class WsClient {
   }
   sendText(str) {
     if (this.closed) return;
-    try { this.socket.write(wsEncode(0x1, Buffer.from(str, "utf8"))); } catch { this._close(); }
+    try {
+      this.socket.write(wsEncode(0x1, Buffer.from(str, "utf8")));
+    } catch {
+      this._close();
+    }
   }
   close(code = 1000) {
     if (this.closed) return;
-    try { this.socket.write(closeFrame(code)); } catch { /* */ }
-    try { this.socket.end(); } catch { /* */ }
+    try {
+      this.socket.write(closeFrame(code));
+    } catch {
+      /* */
+    }
+    try {
+      this.socket.end();
+    } catch {
+      /* */
+    }
     this._close();
   }
   _close() {
@@ -207,14 +225,26 @@ class WsClient {
       const op = b0 & 0x0f;
       const masked = (b1 & 0x80) !== 0;
       // RFC 6455 §5.1/§5.2：客户端帧必须带掩码，RSV 必须为 0
-      if (!masked || rsv !== 0) { this.close(1002); return; }
+      if (!masked || rsv !== 0) {
+        this.close(1002);
+        return;
+      }
       const isCtrl = (op & 0x08) !== 0;
-      if (isCtrl && (!fin || op > 0x0a)) { this.close(1002); return; }
-      if (!isCtrl && op !== 0x0 && op !== 0x1 && op !== 0x2) { this.close(1002); return; }
+      if (isCtrl && (!fin || op > 0x0a)) {
+        this.close(1002);
+        return;
+      }
+      if (!isCtrl && op !== 0x0 && op !== 0x1 && op !== 0x2) {
+        this.close(1002);
+        return;
+      }
 
       let len = b1 & 0x7f;
       let off = 2;
-      if (isCtrl && len > 125) { this.close(1002); return; }
+      if (isCtrl && len > 125) {
+        this.close(1002);
+        return;
+      }
       if (len === 126) {
         if (this.buf.length < 4) return;
         len = this.buf.readUInt16BE(2);
@@ -222,33 +252,60 @@ class WsClient {
       } else if (len === 127) {
         if (this.buf.length < 10) return;
         const big = this.buf.readBigUInt64BE(2);
-        if (big > BigInt(MAX_MSG_BYTES)) { this.close(1009); return; }
+        if (big > BigInt(MAX_MSG_BYTES)) {
+          this.close(1009);
+          return;
+        }
         len = Number(big);
         off = 10;
       }
-      if (len > MAX_MSG_BYTES) { this.close(1009); return; }
+      if (len > MAX_MSG_BYTES) {
+        this.close(1009);
+        return;
+      }
       if (this.buf.length < off + 4 + len) return;
       const mask = this.buf.subarray(off, off + 4);
       const payload = Buffer.from(this.buf.subarray(off + 4, off + 4 + len));
       this.buf = this.buf.subarray(off + 4 + len);
       for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
 
-      if (op === 0x8) { this.close(1000); return; }
-      if (op === 0x9) { try { this.socket.write(wsEncode(0xA, payload)); } catch { /* */ } continue; }
-      if (op === 0xA) continue;
+      if (op === 0x8) {
+        this.close(1000);
+        return;
+      }
+      if (op === 0x9) {
+        try {
+          this.socket.write(wsEncode(0xa, payload));
+        } catch {
+          /* */
+        }
+        continue;
+      }
+      if (op === 0xa) continue;
       if (op === 0x0) {
-        if (!this.fragOp) { this.close(1002); return; }
+        if (!this.fragOp) {
+          this.close(1002);
+          return;
+        }
         this.fragBytes += payload.length;
-        if (this.fragBytes > MAX_MSG_BYTES || this.fragParts.length >= MAX_FRAGS) { this.close(1009); return; }
+        if (this.fragBytes > MAX_MSG_BYTES || this.fragParts.length >= MAX_FRAGS) {
+          this.close(1009);
+          return;
+        }
         this.fragParts.push(payload);
         if (fin) {
           const full = Buffer.concat(this.fragParts);
           const fop = this.fragOp;
-          this.fragParts = []; this.fragBytes = 0; this.fragOp = 0;
+          this.fragParts = [];
+          this.fragBytes = 0;
+          this.fragOp = 0;
           if (fop === 0x1) this.onMessage(this.gen, full.toString("utf8"));
         }
       } else if (op === 0x1 || op === 0x2) {
-        if (this.fragOp) { this.close(1002); return; }
+        if (this.fragOp) {
+          this.close(1002);
+          return;
+        }
         if (fin) {
           if (op === 0x1) this.onMessage(this.gen, payload.toString("utf8"));
         } else {
@@ -278,7 +335,11 @@ function rejectPendingForGen(gen, reason) {
 function onBusMessage(gen, raw) {
   if (!activeClient || activeClient.gen !== gen) return;
   let msg;
-  try { msg = JSON.parse(raw); } catch { return; }
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return;
+  }
   if (!msg || typeof msg.id !== "string") return;
   const p = pendingBus.get(msg.id);
   if (!p || p.gen !== gen) return;
@@ -327,12 +388,15 @@ server.on("upgrade", (req, socket) => {
       socket.destroy();
       return;
     }
-    const accept = crypto.createHash("sha1").update(key + WS_GUID).digest("base64");
+    const accept = crypto
+      .createHash("sha1")
+      .update(key + WS_GUID)
+      .digest("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\n" +
-      "Upgrade: websocket\r\n" +
-      "Connection: Upgrade\r\n" +
-      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        "Upgrade: websocket\r\n" +
+        "Connection: Upgrade\r\n" +
+        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
     const gen = ++connGen;
     const client = new WsClient(socket, gen, onBusMessage, (closedGen) => {
@@ -349,7 +413,12 @@ server.on("upgrade", (req, socket) => {
 
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function readInstances() {
@@ -357,7 +426,9 @@ function readInstances() {
     const j = JSON.parse(fs.readFileSync(BUS_FILE, "utf8"));
     const list = Array.isArray(j?.instances)
       ? j.instances
-      : (j && typeof j.port === "number" && typeof j.token === "string" ? [j] : []);
+      : j && typeof j.port === "number" && typeof j.token === "string"
+        ? [j]
+        : [];
     return list.filter((x) => x && typeof x.port === "number" && typeof x.token === "string" && pidAlive(x.pid));
   } catch {
     return [];
@@ -367,11 +438,21 @@ function readInstances() {
 function writeBusInstances(list) {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   if (!list.length) {
-    try { fs.unlinkSync(BUS_FILE); } catch { /* */ }
+    try {
+      fs.unlinkSync(BUS_FILE);
+    } catch {
+      /* */
+    }
     return;
   }
   const latest = list[list.length - 1];
-  const payload = { port: latest.port, token: latest.token, pid: latest.pid, startedAt: latest.startedAt, instances: list };
+  const payload = {
+    port: latest.port,
+    token: latest.token,
+    pid: latest.pid,
+    startedAt: latest.startedAt,
+    instances: list,
+  };
   const tmp = `${BUS_FILE}.tmp-${process.pid}-${Date.now()}`;
   fs.writeFileSync(tmp, JSON.stringify(payload), { mode: 0o600 });
   fs.renameSync(tmp, BUS_FILE);
@@ -387,12 +468,20 @@ function cleanupSelf() {
   try {
     const remaining = readInstances().filter((x) => x.pid !== process.pid);
     writeBusInstances(remaining);
-  } catch { /* */ }
+  } catch {
+    /* */
+  }
 }
 
 process.on("exit", cleanupSelf);
-process.on("SIGTERM", () => { cleanupSelf(); process.exit(0); });
-process.on("SIGINT", () => { cleanupSelf(); process.exit(0); });
+process.on("SIGTERM", () => {
+  cleanupSelf();
+  process.exit(0);
+});
+process.on("SIGINT", () => {
+  cleanupSelf();
+  process.exit(0);
+});
 
 // ---------------------------------------------------------------------------
 // MCP JSON-RPC 2.0 over stdio
@@ -413,7 +502,12 @@ async function handleToolCall(name, args) {
       if (r.error) return { isError: true, content: [{ type: "text", text: r.error }] };
       if (name === "preview_eval" && typeof r.result === "string") {
         const { result, ...meta } = r;
-        return { content: [{ type: "text", text: result }, { type: "text", text: JSON.stringify(meta, null, 2) }] };
+        return {
+          content: [
+            { type: "text", text: result },
+            { type: "text", text: JSON.stringify(meta, null, 2) },
+          ],
+        };
       }
       return { content: [{ type: "text", text: JSON.stringify(r, null, 2) }] };
     }
@@ -422,7 +516,13 @@ async function handleToolCall(name, args) {
     }
     if (name === "preview_snapshot") {
       if (r.error) return { isError: true, content: [{ type: "text", text: r.error }] };
-      const meta = { tab: r.tab, width: r.width, height: r.height, ...(r.selector ? { selector: r.selector } : {}), ...(r.note ? { note: r.note } : {}) };
+      const meta = {
+        tab: r.tab,
+        width: r.width,
+        height: r.height,
+        ...(r.selector ? { selector: r.selector } : {}),
+        ...(r.note ? { note: r.note } : {}),
+      };
       const content = [{ type: "text", text: JSON.stringify(meta, null, 2) }];
       if (r.png) content.push({ type: "image", data: r.png, mimeType: "image/png" });
       return { content };
@@ -443,7 +543,7 @@ async function handleRpc(req) {
         jsonrpc: "2.0",
         id,
         result: {
-          protocolVersion: (params && typeof params.protocolVersion === "string") ? params.protocolVersion : "2024-11-05",
+          protocolVersion: params && typeof params.protocolVersion === "string" ? params.protocolVersion : "2024-11-05",
           serverInfo: { name: "c2-preview", version: "1.0.0" },
           capabilities: { tools: {} },
         },
@@ -458,7 +558,11 @@ async function handleRpc(req) {
     }
     return sendRpc({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
   } catch (e) {
-    return sendRpc({ jsonrpc: "2.0", id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } });
+    return sendRpc({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32603, message: e instanceof Error ? e.message : String(e) },
+    });
   }
 }
 
@@ -476,7 +580,11 @@ process.stdin.on("data", (chunk) => {
       if (Buffer.byteLength(inBuf.slice(bodyStart), "utf8") < n) break;
       const raw = Buffer.from(inBuf.slice(bodyStart), "utf8").subarray(0, n).toString("utf8");
       inBuf = Buffer.from(inBuf.slice(bodyStart), "utf8").subarray(n).toString("utf8");
-      try { void handleRpc(JSON.parse(raw)); } catch { /* */ }
+      try {
+        void handleRpc(JSON.parse(raw));
+      } catch {
+        /* */
+      }
       continue;
     }
     const nl = inBuf.indexOf("\n");
@@ -484,11 +592,19 @@ process.stdin.on("data", (chunk) => {
     const line = inBuf.slice(0, nl).trim();
     inBuf = inBuf.slice(nl + 1);
     if (!line) continue;
-    try { void handleRpc(JSON.parse(line)); } catch { /* */ }
+    try {
+      void handleRpc(JSON.parse(line));
+    } catch {
+      /* */
+    }
   }
 });
 process.stdin.on("end", () => {
-  try { server.close(); } catch { /* */ }
+  try {
+    server.close();
+  } catch {
+    /* */
+  }
   cleanupSelf();
   process.exit(0);
 });

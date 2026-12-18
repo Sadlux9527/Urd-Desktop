@@ -12,18 +12,31 @@ import { HANDOFF_PROMPT } from "../../src/cloud/handoff";
 import type { ChatEvent } from "../../src/timeline";
 
 vi.hoisted(() => vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] }));
-afterAll(() => { vi.useRealTimers(); });
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const box = page.getByRole("combobox");
 const waiting = () => [...document.querySelectorAll(".outbox-row")].map((x) => x.textContent!);
 const notes = () => useC2.getState().items.flatMap((x) => (x.k === "note" ? [x.text] : []));
 const event = (session: string, kind: string, text = "") => chat({ t: "event", session, kind, text });
 const texts = () => got("chat_send").map((m) => [m.session, m.text]);
-const type = async (text: string) => { await userEvent.fill(box, text); await userEvent.keyboard("{Enter}"); };
+const type = async (text: string) => {
+  await userEvent.fill(box, text);
+  await userEvent.keyboard("{Enter}");
+};
 /** 服务器收下并开始处理，免得留到下一个测试 */
 const arrive = async () => {
-  for (const m of got("chat_send")) { await event("", "accepted", m.id); await event(m.session || "new1", m.session ? "user" : "created", m.text); }
-  for (const session of new Set(got("chat_send").map((m) => m.session).filter(Boolean))) await event(session, "status", "idle");
+  for (const m of got("chat_send")) {
+    await event("", "accepted", m.id);
+    await event(m.session || "new1", m.session ? "user" : "created", m.text);
+  }
+  for (const session of new Set(
+    got("chat_send")
+      .map((m) => m.session)
+      .filter(Boolean),
+  ))
+    await event(session, "status", "idle");
 };
 
 beforeEach(async () => {
@@ -54,7 +67,16 @@ test("分屏、@另一个对话、交接摘要发的纯文字：带主区选的�
     expect(await useC2.getState().sendSplit("  分屏这句 ")).toBe(true);
     await useC2.getState().sendToSession("c", " 跨对话这句 ");
     await useC2.getState().startHandoff("a");
-    const base = { t: "chat_send", model: "claude-opus", effort: "high", images: [], plan: false, place: null, ask: false, id: expect.any(String) };
+    const base = {
+      t: "chat_send",
+      model: "claude-opus",
+      effort: "high",
+      images: [],
+      plan: false,
+      place: null,
+      ask: false,
+      id: expect.any(String),
+    };
     expect(got("chat_send")).toEqual([
       { ...base, session: "b", text: "分屏这句" },
       { ...base, session: "c", text: "跨对话这句" },
@@ -88,7 +110,8 @@ test("新对话也一样，建好就收起来", async () => {
 });
 
 // 别的对话用 ask_agent 交出的任务也是新对话。created 的 text 是服务器拿第一条消息起的标题，截到 60 个字
-const HANDED = "(A task handed to you by Claude, from another conversation of this user. Do it on the user's computer, in the same folder.)\n\n审一下侧栏";
+const HANDED =
+  "(A task handed to you by Claude, from another conversation of this user. Do it on the user's computer, in the same folder.)\n\n审一下侧栏";
 const HANDED_TITLE = HANDED.slice(0, 60);
 
 test("新对话还在等的时候别的对话交出任务：不认领这条，主区也不跳过去", async () => {
@@ -139,7 +162,10 @@ test("正在重连时按一次 Enter 就够：连上后自动发出，只发一�
   await inChat();
   let online = false;
   fake.on.core_send_tracked = ({ entry, hold }) => {
-    if (online) { fake.sent.push(entry.msg); return true; }
+    if (online) {
+      fake.sent.push(entry.msg);
+      return true;
+    }
     if (!hold) throw "尚未连接";
     return false;
   };
@@ -155,7 +181,10 @@ test("正在重连时按一次 Enter 就够：连上后自动发出，只发一�
 
 test("等连接的消息可以取回来改", async () => {
   await inChat();
-  fake.on.core_send_tracked = ({ hold }) => { if (!hold) throw "尚未连接"; return false; };
+  fake.on.core_send_tracked = ({ hold }) => {
+    if (!hold) throw "尚未连接";
+    return false;
+  };
   await push("c2ly-status", "connecting");
   await type("先别发");
   await page.getByRole("button", { name: "取回" }).click();
@@ -168,7 +197,12 @@ test("等连接的消息可以取回来改", async () => {
 const openRecoveryChat = async (session: string) => {
   useC2.getState().open(session);
   await history(session, []);
-  await show(<><Chat /><Composer /></>);
+  await show(
+    <>
+      <Chat />
+      <Composer />
+    </>,
+  );
 };
 const expireSends = () => vi.advanceTimersByTimeAsync(4 * 60_000);
 const sendOfflinePair = async () => {
@@ -365,7 +399,10 @@ test("两条同文都在等：第一条历史核销先发项，重放不再核�
     nativeOutbox.set(entry.msg.id, { ...entry, sent: true });
     return true;
   };
-  fake.on.core_forget_send = ({ id }) => { forgotten.push(id); nativeOutbox.delete(id); };
+  fake.on.core_forget_send = ({ id }) => {
+    forgotten.push(id);
+    nativeOutbox.delete(id);
+  };
   fake.on.core_update_send_skips = ({ skips }) => {
     for (const [id, skip] of Object.entries(skips as Record<string, number>)) {
       const entry = nativeOutbox.get(id);
@@ -432,7 +469,9 @@ test("别处的实时用户消息不核销已确认项；一轮闲下来后正�
 
 const holdTrackedReply = () => {
   let resolve!: (queued: boolean) => void;
-  const promise = new Promise<boolean>((done) => { resolve = done; });
+  const promise = new Promise<boolean>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 };
 
@@ -476,8 +515,11 @@ test("重发明确没有入队才恢复取回按钮", async () => {
   await inChat();
   const reply = holdTrackedReply();
   let attempting = false;
-  fake.on.core_send_tracked = () => attempting ? reply.promise : false;
-  fake.on.control = ({ msg }) => { if (msg.t === "chat_send") return reply.promise; fake.sent.push(msg); };
+  fake.on.core_send_tracked = () => (attempting ? reply.promise : false);
+  fake.on.control = ({ msg }) => {
+    if (msg.t === "chat_send") return reply.promise;
+    fake.sent.push(msg);
+  };
   await push("c2ly-status", "connecting");
   await type("还没入队");
   const take = page.getByRole("button", { name: "取回" });
@@ -526,7 +568,10 @@ test("假 Tauri 跟真实发送命令一样区分已入队、暂存和未连接"
 
 test("已经断开、没在重连：不替人排队，照旧说没发出", async () => {
   await inChat();
-  fake.on.core_send_tracked = ({ hold }) => { if (hold) return false; throw "尚未连接"; };
+  fake.on.core_send_tracked = ({ hold }) => {
+    if (hold) return false;
+    throw "尚未连接";
+  };
   await push("c2ly-status", "stopped");
   await type("没人接");
   await expect.poll(notes).toContainEqual("没有发出：尚未连接");
@@ -613,8 +658,16 @@ test("「从这里重来」发出去以后，之前没发的字放回输入框�
 
 async function showRewindActions() {
   useC2.getState().open("a");
-  await history("a", seal([user("第一问"), text("第一答"), mark("previous"), stats(), user("第二问"), text("第二答"), stats()]));
-  await show(<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}><Chat /><Composer /></div>);
+  await history(
+    "a",
+    seal([user("第一问"), text("第一答"), mark("previous"), stats(), user("第二问"), text("第二答"), stats()]),
+  );
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <Chat />
+      <Composer />
+    </div>,
+  );
   await userEvent.fill(box, "底部还有一份草稿");
 }
 
@@ -637,15 +690,22 @@ test("行内编辑发送失败，保留行内改动和底部草稿", async () =>
 test("重跑等待发送和发送后断线都保留底部草稿", async () => {
   await showRewindActions();
   let finishSend!: () => void;
-  const held = new Promise<void>((resolve) => { finishSend = resolve; });
-  fake.on.control = ({ msg }) => { fake.sent.push(msg); if (msg.t === "chat_rewind") return held; };
+  const held = new Promise<void>((resolve) => {
+    finishSend = resolve;
+  });
+  fake.on.control = ({ msg }) => {
+    fake.sent.push(msg);
+    if (msg.t === "chat_rewind") return held;
+  };
   await userEvent.click(page.getByRole("button", { name: "重跑这一轮" }).last());
   await userEvent.click(page.getByRole("button", { name: "重跑", exact: true }));
   try {
     await expect.poll(() => got("chat_rewind").at(-1)).toMatchObject({ session: "a", at: "previous", text: "第二问" });
     expect((box.element() as HTMLTextAreaElement).value).toBe("底部还有一份草稿");
     expect(useC2.getState().rewind).toBeNull();
-  } finally { finishSend(); }
+  } finally {
+    finishSend();
+  }
   await push("c2ly-status", "offline|session ended; reconnecting");
   await expect.element(page.getByText(/不确定.*请再发一次/s)).toBeVisible();
   await expect.element(box).toHaveValue("底部还有一份草稿");
@@ -653,7 +713,10 @@ test("重跑等待发送和发送后断线都保留底部草稿", async () => {
 });
 
 test("@ 后面没有匹配的文件，或者路径已经打全：一次 Enter 就发出", async () => {
-  fake.on.list_dir = () => [["a.ts", false], ["a.tsx", false]];
+  fake.on.list_dir = () => [
+    ["a.ts", false],
+    ["a.tsx", false],
+  ];
   await list(conv("a", "a", { folder: "/tmp/p1" }), conv("b"));
   await inChat();
   await userEvent.fill(box, "问一下 @zzz");
@@ -670,8 +733,14 @@ test("@ 后面没有匹配的文件，或者路径已经打全：一次 Enter �
 test("正在搬另一个对话时发给存在本机的对话：等它搬完就发，不用再按", async () => {
   let held = [{ id: "old", head: { title: "旧对话", updated_at: 1 }, size: 1000 }];
   Object.assign(fake.on, {
-    conv_list: () => held, conv_events: () => [[1, "user", "你好"]], conv_digest: () => ({ digest: "d", size: 1000 }),
-    conv_read: () => btoa("x".repeat(1000)), conv_remove: () => { held = []; return null; },
+    conv_list: () => held,
+    conv_events: () => [[1, "user", "你好"]],
+    conv_digest: () => ({ digest: "d", size: 1000 }),
+    conv_read: () => btoa("x".repeat(1000)),
+    conv_remove: () => {
+      held = [];
+      return null;
+    },
   });
   await push("c2ly-usage", { me: "m2", cloud: true });
   await useC2.getState().reloadLocal();

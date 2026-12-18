@@ -9,11 +9,13 @@ pub async fn bridge_key(next: Option<String>) -> Result<Option<String>, String> 
         let cred = super::identity::entry("com.c2desktop.app.bridge", &crate::kernel::kernel_id())
             .map_err(|_| VAULT_ERROR)?;
         let done = match next.as_deref() {
-            None => return match cred.get_password() {
-                Ok(key) => Ok(Some(key)),
-                Err(keyring::Error::NoEntry) => Ok(None),
-                Err(_) => Err(VAULT_ERROR.into()),
-            },
+            None => {
+                return match cred.get_password() {
+                    Ok(key) => Ok(Some(key)),
+                    Err(keyring::Error::NoEntry) => Ok(None),
+                    Err(_) => Err(VAULT_ERROR.into()),
+                }
+            }
             Some("") => cred.delete_credential(),
             Some(key) => cred.set_password(key),
         };

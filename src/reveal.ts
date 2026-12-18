@@ -37,16 +37,25 @@ function walk(el: HTMLElement) {
 
 /** 下标落在哪个文本节点里（二分） */
 function entryAt(list: Entry[], at: number) {
-  let lo = 0, hi = list.length - 1, found = -1;
+  let lo = 0,
+    hi = list.length - 1,
+    found = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (list[mid].start <= at) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    if (list[mid].start <= at) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
   }
   return found;
 }
 
 function clear() {
-  for (let s = 0; s < STEPS; s++) if (highlights[s]) { CSS.highlights.delete(PREFIX + s); highlights[s] = null; }
+  for (let s = 0; s < STEPS; s++)
+    if (highlights[s]) {
+      CSS.highlights.delete(PREFIX + s);
+      highlights[s] = null;
+    }
 }
 
 // 字的颜色：::highlight 里的 currentColor 不可靠，把所在元素自己的颜色写到 --rv-color 上（链接、代码、加粗颜色各不相同）
@@ -88,19 +97,32 @@ function paint(now: number) {
     // 同一节点里挨着、又在同一档的字并成一段
     const li = last[step];
     const prev = li === null ? null : pending[li];
-    if (prev && prev.node === node && prev.e === s) { prev.e = e; continue; }
+    if (prev && prev.node === node && prev.e === s) {
+      prev.e = e;
+      continue;
+    }
     last[step] = pending.push({ step, node, s, e }) - 1;
   }
   flushColors(needColor);
   runs = kept;
-  for (const p of pending) buckets[p.step].push(new StaticRange({ startContainer: p.node, startOffset: p.s, endContainer: p.node, endOffset: p.e }));
+  for (const p of pending)
+    buckets[p.step].push(
+      new StaticRange({ startContainer: p.node, startOffset: p.s, endContainer: p.node, endOffset: p.e }),
+    );
   for (let s = 0; s < STEPS; s++) {
     if (!buckets[s].length) {
-      if (highlights[s]) { CSS.highlights.delete(PREFIX + s); highlights[s] = null; }
+      if (highlights[s]) {
+        CSS.highlights.delete(PREFIX + s);
+        highlights[s] = null;
+      }
       continue;
     }
     let h = highlights[s];
-    if (!h) { h = new Highlight(); highlights[s] = h; CSS.highlights.set(PREFIX + s, h); } else h.clear();
+    if (!h) {
+      h = new Highlight();
+      highlights[s] = h;
+      CSS.highlights.set(PREFIX + s, h);
+    } else h.clear();
     for (const r of buckets[s]) h.add(r);
   }
   if (runs.length) frame = requestAnimationFrame(paint);
@@ -116,16 +138,26 @@ function align(a: string, b: string) {
   const K = 4; // 接上要连续对上几个字
   const map = new Int32Array(a.length).fill(-1);
   const fresh: [number, number][] = [];
-  let i = 0, j = 0;
+  let i = 0,
+    j = 0;
   // 纯追加是最常见的：先走掉公共前缀
   while (i < a.length && j < b.length) {
-    if (a.charCodeAt(i) === b.charCodeAt(j)) { map[i++] = j++; continue; }
+    if (a.charCodeAt(i) === b.charCodeAt(j)) {
+      map[i++] = j++;
+      continue;
+    }
     let hit = false;
     for (let d = 1; d <= 8 && !hit; d++) {
       const md = Math.min(K, a.length - i - d, b.length - j);
       const mi = Math.min(K, a.length - i, b.length - j - d);
-      if (md > 0 && a.substr(i + d, md) === b.substr(j, md)) { i += d; hit = true; }
-      else if (mi > 0 && a.substr(i, mi) === b.substr(j + d, mi)) { fresh.push([j, j + d]); j += d; hit = true; }
+      if (md > 0 && a.substr(i + d, md) === b.substr(j, md)) {
+        i += d;
+        hit = true;
+      } else if (mi > 0 && a.substr(i, mi) === b.substr(j + d, mi)) {
+        fresh.push([j, j + d]);
+        j += d;
+        hit = true;
+      }
     }
     if (!hit) break;
   }
@@ -150,7 +182,10 @@ export function revealHandOff(from: HTMLElement, to: HTMLElement, cut: number) {
   let moved = false;
   for (const r of runs) {
     if (r.el !== from) continue;
-    if (r.start < cut) { r.el = to; moved = true; } else r.start -= cut;
+    if (r.start < cut) {
+      r.el = to;
+      moved = true;
+    } else r.start -= cut;
   }
   if (old !== undefined && cut > old.length) {
     seen.set(to, old);
@@ -165,8 +200,12 @@ export function revealHandOff(from: HTMLElement, to: HTMLElement, cut: number) {
 export function revealScan(el: HTMLElement | null, live: boolean) {
   if (!el) return;
   if (!live || !supported() || reduced()) {
-    if (runs.some((r) => r.el === el)) { runs = runs.filter((r) => r.el !== el); paint(performance.now()); }
-    seen.delete(el); snaps.delete(el);
+    if (runs.some((r) => r.el === el)) {
+      runs = runs.filter((r) => r.el !== el);
+      paint(performance.now());
+    }
+    seen.delete(el);
+    snaps.delete(el);
     return;
   }
   const { entries, length } = walk(el);
@@ -189,13 +228,16 @@ export function revealScan(el: HTMLElement | null, live: boolean) {
     return true;
   });
   const n = fresh.reduce((a, [s, e]) => a + e - s, 0);
-  if (n <= 0 || n > BURST) { if (runs.length) paint(performance.now()); return; }
+  if (n <= 0 || n > BURST) {
+    if (runs.length) paint(performance.now());
+    return;
+  }
 
   // 按字拆（代理对算一个字），一批字依次错开 ≤ 4.8ms 起步，扫过去；每个字最多等一个淡入时长
   const fade = fadeMs();
   const chars: [number, number][] = [];
   for (const [s, e] of fresh) {
-    for (let i = s; i < e; ) {
+    for (let i = s; i < e;) {
       const c = full.charCodeAt(i);
       const len = c >= 0xd800 && c <= 0xdbff && i + 1 < e ? 2 : 1;
       if (!/\s/.test(full[i])) chars.push([i, len]);

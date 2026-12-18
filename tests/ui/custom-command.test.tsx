@@ -3,7 +3,9 @@ import { afterEach, expect, test } from "vitest";
 import { expandCustom } from "../../src/cli";
 import { put, useDisk } from "./disk";
 
-afterEach(() => { for (const key of ["native", "list_dir", "find_file", "read_text", "run_shell"]) delete fake.on[key]; });
+afterEach(() => {
+  for (const key of ["native", "list_dir", "find_file", "read_text", "run_shell"]) delete fake.on[key];
+});
 
 test("项目命令只替换模板占位符，参数里的美元符号原样保留", async () => {
   useDisk();

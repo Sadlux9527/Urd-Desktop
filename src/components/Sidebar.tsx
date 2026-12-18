@@ -1,6 +1,34 @@
 // 侧栏（照 DSH：顶部快捷入口、工作区视图下拉 + 日期切换铃铛 + 分组/排序/筛选菜单 + 添加工作区、按工作区/工作区树/单列表/按日期展示、跨平台指针拖拽排序、行尾相对时间与状态点）。
 // 树/排序纯逻辑在 src/sidebar/tree.ts，底栏在 SidebarFooter.tsx，窄轨在 SidebarRail.tsx，UI 偏好在 src/ui-prefs.ts。
-import { ArchiveIcon, CalendarIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, EyeOffIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FolderTreeIcon, HistoryIcon, KeyboardIcon, ListIcon, ManualSortIcon, MessageIcon, MessagePlusIcon, MoreIcon, PencilIcon, PlusIcon, ProjectIcon, RestoreIcon, SearchIcon, SlidersIcon, StarIcon, TrashIcon, ZapIcon } from "./icons";
+import {
+  ArchiveIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CloseIcon,
+  CopyIcon,
+  EyeOffIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  FolderTreeIcon,
+  HistoryIcon,
+  KeyboardIcon,
+  ListIcon,
+  ManualSortIcon,
+  MessageIcon,
+  MessagePlusIcon,
+  MoreIcon,
+  PencilIcon,
+  PlusIcon,
+  ProjectIcon,
+  RestoreIcon,
+  SearchIcon,
+  SlidersIcon,
+  StarIcon,
+  TrashIcon,
+  ZapIcon,
+} from "./icons";
 import { UrdLogo, UrdMark } from "./Brand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -68,42 +96,72 @@ export function Sidebar({
   onPeekEnter?: () => void;
   onPeekLeave?: () => void;
 }) {
-  const {
-    sessions, current, splitSession, folders, unreadSessions, awaitingSessions, consents, moving,
-  } = useC2(useShallow((s) => ({
-    sessions: s.sessions,
-    current: s.current,
-    splitSession: s.splitSession,
-    folders: s.prefs.folders,
-    unreadSessions: s.unreadSessions,
-    awaitingSessions: s.awaitingSessions,
-    consents: s.consents.length,
-    moving: s.convMove?.auto ? undefined : s.convMove?.id, // 自己移的在后台做，不转圈
-  })));
+  const { sessions, current, splitSession, folders, unreadSessions, awaitingSessions, consents, moving } = useC2(
+    useShallow((s) => ({
+      sessions: s.sessions,
+      current: s.current,
+      splitSession: s.splitSession,
+      folders: s.prefs.folders,
+      unreadSessions: s.unreadSessions,
+      awaitingSessions: s.awaitingSessions,
+      consents: s.consents.length,
+      moving: s.convMove?.auto ? undefined : s.convMove?.id, // 自己移的在后台做，不转圈
+    })),
+  );
   const cloud = useC2(cloudOn);
   const curFolder = useC2(folderOf);
-  const { open, newChat, rename, archive, remove, pickWorkspace, addAllowedFolder, removeAllowedFolder, openSearch, setShortcutsOpen } = useC2.getState();
+  const {
+    open,
+    newChat,
+    rename,
+    archive,
+    remove,
+    pickWorkspace,
+    addAllowedFolder,
+    removeAllowedFolder,
+    openSearch,
+    setShortcutsOpen,
+  } = useC2.getState();
 
   const {
-    sidebarGroup, sidebarDateView, sidebarSort, sidebarFilter, sidebarDensity, sidebarStatusSide,
-    entries, runningStyle, alias, foldedGroups, wsOrder, convOrder,
-  } = useUiPrefs(useShallow((s) => ({
-    sidebarGroup: s.sidebarGroup,
-    sidebarDateView: s.sidebarDateView,
-    sidebarSort: s.sidebarSort,
-    sidebarFilter: s.sidebarFilter,
-    sidebarDensity: s.sidebarDensity,
-    sidebarStatusSide: s.sidebarStatusSide,
-    entries: s.sidebarEntries,
-    runningStyle: s.runningStyle,
-    alias: s.folderAlias,
-    foldedGroups: s.foldedGroups,
-    wsOrder: s.wsOrder,
-    convOrder: s.convOrder,
-  })));
+    sidebarGroup,
+    sidebarDateView,
+    sidebarSort,
+    sidebarFilter,
+    sidebarDensity,
+    sidebarStatusSide,
+    entries,
+    runningStyle,
+    alias,
+    foldedGroups,
+    wsOrder,
+    convOrder,
+  } = useUiPrefs(
+    useShallow((s) => ({
+      sidebarGroup: s.sidebarGroup,
+      sidebarDateView: s.sidebarDateView,
+      sidebarSort: s.sidebarSort,
+      sidebarFilter: s.sidebarFilter,
+      sidebarDensity: s.sidebarDensity,
+      sidebarStatusSide: s.sidebarStatusSide,
+      entries: s.sidebarEntries,
+      runningStyle: s.runningStyle,
+      alias: s.folderAlias,
+      foldedGroups: s.foldedGroups,
+      wsOrder: s.wsOrder,
+      convOrder: s.convOrder,
+    })),
+  );
   const {
-    setSidebarGroup, setSidebarDateView, setSidebarSort, setSidebarFilter, toggleSidebarEntry,
-    setFolderAlias, toggleFoldedGroup, setWsOrder, setConvOrder,
+    setSidebarGroup,
+    setSidebarDateView,
+    setSidebarSort,
+    setSidebarFilter,
+    toggleSidebarEntry,
+    setFolderAlias,
+    toggleFoldedGroup,
+    setWsOrder,
+    setConvOrder,
   } = useUiPrefs.getState();
 
   const brandTheme = useTheme();
@@ -129,11 +187,13 @@ export function Sidebar({
   const folded = useMemo(() => new Set(foldedGroups), [foldedGroups]);
   const isFoldedKey = (key: string, legacyName?: string) => folded.has(key) || (!!legacyName && folded.has(legacyName));
 
-  const toggleExpand = (key: string) => setExpanded((prev) => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key); else next.add(key);
-    return next;
-  });
+  const toggleExpand = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const isCloudSession = (c: Session) => cloud && !c.on_computer && !c.local;
 
@@ -149,7 +209,8 @@ export function Sidebar({
     wsNameByFolder,
     arcCount,
   } = useMemo(() => {
-    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const day0 = new Date();
+    day0.setHours(0, 0, 0, 0);
     const t0 = day0.getTime() / 1000;
     const arcCount = sessions.filter((c) => c.archived).length;
     const visible = sessions.filter((c) => {
@@ -250,7 +311,8 @@ export function Sidebar({
     const baseWs = [...specialTop, ...sortedPathsRecent, ...specialBottom];
     const wsGroups = sidebarSort === "manual" ? applyOrder(baseWs, (g) => g.key, wsOrder) : baseWs;
 
-    const treePathGroups = sidebarSort === "manual" ? applyOrder(sortedPathsRecent, (g) => g.key, wsOrder) : sortedPathsRecent;
+    const treePathGroups =
+      sidebarSort === "manual" ? applyOrder(sortedPathsRecent, (g) => g.key, wsOrder) : sortedPathsRecent;
     const treeNodes = buildWorkspaceTree(treePathGroups);
 
     const projects = new Map<string, Session[]>();
@@ -298,11 +360,15 @@ export function Sidebar({
   const unlistProject = async (path: string, shown: string) => {
     closePmenu();
     const live = inFolder(path).filter((c) => !c.archived).length;
-    if (live && !await ask({
-      title: `从工作区列表移除「${shown}」？`,
-      body: `里面的 ${live} 个对话还会留在侧栏，但 Claude 不能再读写这个文件夹；加回工作区列表就恢复。\n${path} 里的文件不会动。`,
-      ok: "移除",
-    })) return;
+    if (
+      live &&
+      !(await ask({
+        title: `从工作区列表移除「${shown}」？`,
+        body: `里面的 ${live} 个对话还会留在侧栏，但 Claude 不能再读写这个文件夹；加回工作区列表就恢复。\n${path} 里的文件不会动。`,
+        ok: "移除",
+      }))
+    )
+      return;
     void removeAllowedFolder(path);
   };
   const archiveProject = (path: string, on: boolean) => {
@@ -314,10 +380,15 @@ export function Sidebar({
     const all = inFolder(path);
     const busy = all.filter((c) => c.running);
     const doomed = all.filter((c) => !c.running);
-    if (!doomed.length) return tell({ title: "没有可删的对话", body: busy.length ? "这个项目里的对话都在运行，先停止再删。" : "这个工作区里还没有对话。" });
+    if (!doomed.length)
+      return tell({
+        title: "没有可删的对话",
+        body: busy.length ? "这个项目里的对话都在运行，先停止再删。" : "这个工作区里还没有对话。",
+      });
     const ok = await ask({
       title: `删除工作区「${shown}」的对话？`,
-      body: `会删掉这个项目的 ${doomed.length} 个对话（含已归档的${doomed.some((c) => c.local) ? `和 ${doomed.filter((c) => c.local).length} 个只保存在这台电脑上的` : ""}），聊天记录无法恢复。` +
+      body:
+        `会删掉这个项目的 ${doomed.length} 个对话（含已归档的${doomed.some((c) => c.local) ? `和 ${doomed.filter((c) => c.local).length} 个只保存在这台电脑上的` : ""}），聊天记录无法恢复。` +
         (busy.length ? `${busy.length} 个正在运行的会留下。` : "") +
         `文件夹 ${path} 和里面的文件不动。`,
       ok: "删除",
@@ -349,17 +420,21 @@ export function Sidebar({
     const visibleBase = base.filter((k) => allWsKeys.includes(k));
     const reordered = reorderList(visibleBase, from, to, after);
     let index = 0;
-    setWsOrder(base.map((key) => allWsKeys.includes(key) ? reordered[index++] : key));
+    setWsOrder(base.map((key) => (allWsKeys.includes(key) ? reordered[index++] : key)));
   };
   const dropConv = (from: string, to: string, after: boolean) => {
     const base = [...new Set([...convOrder, ...allConvIds])];
     const visibleBase = base.filter((id) => allConvIds.includes(id));
     const reordered = reorderList(visibleBase, from, to, after);
     let index = 0;
-    setConvOrder(base.map((id) => allConvIds.includes(id) ? reordered[index++] : id));
+    setConvOrder(base.map((id) => (allConvIds.includes(id) ? reordered[index++] : id)));
   };
 
-  const { dragState, startDrag: startPointerDrag, isClickSuppressed } = useSidebarDrag({
+  const {
+    dragState,
+    startDrag: startPointerDrag,
+    isClickSuppressed,
+  } = useSidebarDrag({
     manual,
     onDropWs: dropWs,
     onDropConv: dropConv,
@@ -392,14 +467,24 @@ export function Sidebar({
     const st = statusOf(c);
     const shimmerTitle = st === "running" && runningStyle === "shimmer" && !isCur;
     const wsChip = opts?.showWsChip
-      ? (isCloudSession(c) ? "云端" : c.folder ? (wsNameByFolder.get(normKey(c.folder)) || folderDisplayName(c.folder, alias)) : "")
+      ? isCloudSession(c)
+        ? "云端"
+        : c.folder
+          ? wsNameByFolder.get(normKey(c.folder)) || folderDisplayName(c.folder, alias)
+          : ""
       : "";
     const timeLabel = !wsChip ? relTime(c.updated_at, nowMs) : "";
     const canDrag = !!opts?.draggable && manual && !c.project_id;
     const isDropOver = dragState?.kind === "conv" && dragState.over === c.id && dragState.from !== c.id;
     const isDraggingSelf = dragState?.kind === "conv" && dragState.from === c.id;
     const statusMark = renderStatus(st);
-    const meta = [c.local && "保存在这台电脑上", c.folder && lastName(c.folder), new Date(c.updated_at * 1000).toLocaleString()].filter(Boolean).join(" · ");
+    const meta = [
+      c.local && "保存在这台电脑上",
+      c.folder && lastName(c.folder),
+      new Date(c.updated_at * 1000).toLocaleString(),
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const fullTitle = listTitle(c.title);
     const tip = isHandedTask(c.title) ? `${fullTitle}\n${c.title}…` : fullTitle; // 交来的任务：悬停时看得到原来那句
 
@@ -413,14 +498,33 @@ export function Sidebar({
         data-drag-conv={canDrag ? c.id : undefined}
         data-dragging={isDraggingSelf || undefined}
         data-drop={isDropOver ? (dragState.after ? "after" : "before") : undefined}
-        className={"conv" + (isCur ? " cur" : "") + (c.archived ? " is-arc" : "") + (shimmerTitle ? " is-shimmer" : "") + (canDrag ? " is-drag" : "")}
+        className={
+          "conv" +
+          (isCur ? " cur" : "") +
+          (c.archived ? " is-arc" : "") +
+          (shimmerTitle ? " is-shimmer" : "") +
+          (canDrag ? " is-drag" : "")
+        }
         onPointerDown={(e) => {
           prefetchPage(c.id, useC2.getState().prefs.active);
           if (canDrag) startPointerDrag("conv", c.id, e);
         }}
-        onClick={() => { if (isClickSuppressed()) return; open(c.id); }}
-        onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(c.id); } }}
-        onContextMenu={(e) => { if (c.project_id) return; e.preventDefault(); setMenu({ c, x: e.clientX, y: e.clientY, open: true }); }}
+        onClick={() => {
+          if (isClickSuppressed()) return;
+          open(c.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open(c.id);
+          }
+        }}
+        onContextMenu={(e) => {
+          if (c.project_id) return;
+          e.preventDefault();
+          setMenu({ c, x: e.clientX, y: e.clientY, open: true });
+        }}
         title={meta ? `${tip}\n${meta}` : tip}
       >
         {sidebarStatusSide === "left" && statusMark && <span className="conv-lead">{statusMark}</span>}
@@ -429,17 +533,33 @@ export function Sidebar({
         <span className="conv-tail">
           {moving === c.id ? <span className="run-ring" aria-label="正在搬运" /> : null}
           {sidebarStatusSide === "right" && statusMark}
-          {wsChip ? <span className="conv-ws">{wsChip}</span> : timeLabel && <span className="conv-time">{timeLabel}</span>}
+          {wsChip ? (
+            <span className="conv-ws">{wsChip}</span>
+          ) : (
+            timeLabel && <span className="conv-time">{timeLabel}</span>
+          )}
         </span>
         {!c.project_id && (
           <span className="conv-acts" onClick={(e) => e.stopPropagation()}>
             {c.archived && !c.local && (
-              <button type="button" className="conv-act" title="取消归档" aria-label="取消归档" onClick={() => archive(c.id, false)}>
+              <button
+                type="button"
+                className="conv-act"
+                title="取消归档"
+                aria-label="取消归档"
+                onClick={() => archive(c.id, false)}
+              >
                 <RestoreIcon size={14} />
               </button>
             )}
             {c.archived && (
-              <button type="button" className="conv-act is-danger" title="删除对话" aria-label="删除对话" onClick={() => void doRemove(c)}>
+              <button
+                type="button"
+                className="conv-act is-danger"
+                title="删除对话"
+                aria-label="删除对话"
+                onClick={() => void doRemove(c)}
+              >
                 <TrashIcon size={14} />
               </button>
             )}
@@ -448,7 +568,10 @@ export function Sidebar({
               className="conv-act"
               aria-label="更多"
               title="更多操作"
-              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ c, x: r.left, y: r.bottom + 2, open: true }); }}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu({ c, x: r.left, y: r.bottom + 2, open: true });
+              }}
             >
               <MoreIcon size={14} />
             </button>
@@ -458,11 +581,18 @@ export function Sidebar({
     );
   };
 
-  const keepShown = (c: Session) => c.id === current || c.id === splitSession || !!unreadSessions[c.id] || !!awaitingSessions[c.id];
+  const keepShown = (c: Session) =>
+    c.id === current || c.id === splitSession || !!unreadSessions[c.id] || !!awaitingSessions[c.id];
   /** 别的对话交来的任务收进组末的「子任务」行；正在跑、等你处理、正开着、分屏开着的留在外面。
    *  做完没读的也收：主会话已经拿到报告，一次交十个，做完不该又撑开十行 */
-  const tucked = (c: Session) => isHandedTask(c.title) && !c.running && c.id !== current && c.id !== splitSession && statusOf(c) !== "awaiting";
-  const groupBody = (key: string, list: Session[], opts?: { showWsChip?: boolean; draggable?: boolean }, preview = true) => {
+  const tucked = (c: Session) =>
+    isHandedTask(c.title) && !c.running && c.id !== current && c.id !== splitSession && statusOf(c) !== "awaiting";
+  const groupBody = (
+    key: string,
+    list: Session[],
+    opts?: { showWsChip?: boolean; draggable?: boolean },
+    preview = true,
+  ) => {
     const sub = list.filter(tucked);
     const main = sub.length ? list.filter((c) => !sub.includes(c)) : list;
     const subKey = key + ":sub";
@@ -472,11 +602,20 @@ export function Sidebar({
       <>
         {preview ? limited(key, main, opts) : main.map((c) => row(c, opts))}
         {sub.length > 0 && (
-          <button type="button" className="conv-more conv-sub" aria-expanded={openSub} onClick={() => toggleExpand(subKey)}
-            title="其他对话交给 ChatGPT、Gemini 的任务">
+          <button
+            type="button"
+            className="conv-more conv-sub"
+            aria-expanded={openSub}
+            onClick={() => toggleExpand(subKey)}
+            title="其他对话交给 ChatGPT、Gemini 的任务"
+          >
             <ChevronDownIcon size={12} className="conv-sub-chev" />
             <span>子任务（{sub.length}）</span>
-            {unread > 0 && <span className="conv-sub-unread" aria-label={`${unread} 个未读`}>{unread}</span>}
+            {unread > 0 && (
+              <span className="conv-sub-unread" aria-label={`${unread} 个未读`}>
+                {unread}
+              </span>
+            )}
           </button>
         )}
         {openSub && sub.map((c) => row(c, { ...opts, draggable: false }))}
@@ -563,13 +702,11 @@ export function Sidebar({
               if (ws.list.length === 0 && !hasChildren && ws.path) newChatIn(ws.path);
               else toggleFoldedGroup(ws.key, ws.name);
             }}
-            title={ws.list.length === 0 && !hasChildren && ws.path ? `${ws.path}（点击新建对话）` : (ws.path || ws.name)}
+            title={ws.list.length === 0 && !hasChildren && ws.path ? `${ws.path}（点击新建对话）` : ws.path || ws.name}
           >
             <span className="day-name">{ws.name}</span>
             {ws.hint && <span className="day-hint">{ws.hint}</span>}
-            {(ws.list.length > 0 || hasChildren) && (
-              <ChevronDownIcon size={12} className="day-chev" />
-            )}
+            {(ws.list.length > 0 || hasChildren) && <ChevronDownIcon size={12} className="day-chev" />}
             {isFolded && ws.list.length > 0 && <span className="day-count">{ws.list.length}</span>}
             {wsFoldStatus && <span className="day-status">{renderStatus(wsFoldStatus)}</span>}
           </button>
@@ -601,8 +738,14 @@ export function Sidebar({
             </div>
           )}
         </div>
-        {ws.list.length > 0 && (isFolded ? shown.map((c) => row(c, { draggable: true })) : groupBody("f:" + ws.key, ws.list, { draggable: true }))}
-        {isFolded && subInfo.cur && !shown.some((c) => c.id === subInfo.cur!.id) && row(subInfo.cur, { showWsChip: true })}
+        {ws.list.length > 0 &&
+          (isFolded
+            ? shown.map((c) => row(c, { draggable: true }))
+            : groupBody("f:" + ws.key, ws.list, { draggable: true }))}
+        {isFolded &&
+          subInfo.cur &&
+          !shown.some((c) => c.id === subInfo.cur!.id) &&
+          row(subInfo.cur, { showWsChip: true })}
         {!isFolded && hasChildren && children!.map(renderTreeNode)}
       </section>
     );
@@ -640,11 +783,15 @@ export function Sidebar({
     );
   };
 
-  const hasContent = runningList.length > 0
-    || projects.size > 0
-    || (sidebarDateView ? dateGroups.size > 0
-      : sidebarGroup === "flat" ? flatList.length > 0
-        : sidebarGroup === "tree" ? (treeSpecialTop.length + treeNodes.length + treeSpecialBottom.length) > 0
+  const hasContent =
+    runningList.length > 0 ||
+    projects.size > 0 ||
+    (sidebarDateView
+      ? dateGroups.size > 0
+      : sidebarGroup === "flat"
+        ? flatList.length > 0
+        : sidebarGroup === "tree"
+          ? treeSpecialTop.length + treeNodes.length + treeSpecialBottom.length > 0
           : wsGroups.length > 0);
 
   const brandMode = brandTheme.brandMode || "default";
@@ -664,16 +811,25 @@ export function Sidebar({
     >
       <div
         className="side-top"
-        onContextMenu={(e) => { e.preventDefault(); setNavMenu({ x: e.clientX, y: e.clientY, open: true }); }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setNavMenu({ x: e.clientX, y: e.clientY, open: true });
+        }}
       >
         {brandMode !== "hidden" && (
           <div className="brand" aria-label={brandName}>
             {brandMode === "custom" ? (
               <>
-                {brandTheme.brandIcon ? <img className="brand-custom-img" src={brandTheme.brandIcon} alt="" /> : <UrdMark />}
+                {brandTheme.brandIcon ? (
+                  <img className="brand-custom-img" src={brandTheme.brandIcon} alt="" />
+                ) : (
+                  <UrdMark />
+                )}
                 <span className="brand-custom-name">{brandName}</span>
               </>
-            ) : <UrdLogo />}
+            ) : (
+              <UrdLogo />
+            )}
           </div>
         )}
         <button type="button" className="newchat" onClick={newChat} title={keys("新对话（Cmd+N）")}>
@@ -685,7 +841,12 @@ export function Sidebar({
         </button>
 
         {entries.search && (
-          <button type="button" className="side-nav" onClick={() => openSearch("all")} title={keys("全局搜索对话、文件夹与技能（Cmd+K）")}>
+          <button
+            type="button"
+            className="side-nav"
+            onClick={() => openSearch("all")}
+            title={keys("全局搜索对话、文件夹与技能（Cmd+K）")}
+          >
             <span className="nav-ic">
               <SearchIcon className="ni ni-search" />
             </span>
@@ -695,7 +856,12 @@ export function Sidebar({
         )}
 
         {entries.skills && (
-          <button type="button" className="side-nav" onClick={() => openSearch("skills")} title="浏览命令、技能与常用片段">
+          <button
+            type="button"
+            className="side-nav"
+            onClick={() => openSearch("skills")}
+            title="浏览命令、技能与常用片段"
+          >
             <span className="nav-ic">
               <ZapIcon className="ni ni-bolt" />
             </span>
@@ -704,7 +870,12 @@ export function Sidebar({
         )}
 
         {entries.shortcuts && (
-          <button type="button" className="side-nav" onClick={() => setShortcutsOpen(true)} title={keys("查看全部键盘快捷键（Cmd+/）")}>
+          <button
+            type="button"
+            className="side-nav"
+            onClick={() => setShortcutsOpen(true)}
+            title={keys("查看全部键盘快捷键（Cmd+/）")}
+          >
             <span className="nav-ic">
               <KeyboardIcon className="ni ni-keys" />
             </span>
@@ -714,7 +885,12 @@ export function Sidebar({
         )}
 
         {entries.project && curFolder && (
-          <button type="button" className="side-nav" onClick={() => useProject.getState().openPage(curFolder)} title={`「${folderBaseName(curFolder)}」的固定资料、约定、记住的决定和设计规范`}>
+          <button
+            type="button"
+            className="side-nav"
+            onClick={() => useProject.getState().openPage(curFolder)}
+            title={`「${folderBaseName(curFolder)}」的固定资料、约定、记住的决定和设计规范`}
+          >
             <span className="nav-ic">
               <ProjectIcon className="ni ni-folder" />
             </span>
@@ -723,7 +899,12 @@ export function Sidebar({
         )}
 
         {isCoreMode && entries.schedules && (
-          <button type="button" className="side-nav" onClick={() => useC2.getState().openSettings("schedules")} title="到点自动发一条消息">
+          <button
+            type="button"
+            className="side-nav"
+            onClick={() => useC2.getState().openSettings("schedules")}
+            title="到点自动发一条消息"
+          >
             <span className="nav-ic">
               <ClockIcon className="ni ni-keys" />
             </span>
@@ -784,67 +965,92 @@ export function Sidebar({
           </button>
         </div>
 
-        <Popover open={viewOpen} onClose={() => setViewOpen(false)} anchor={viewBtn} side="below-left" className="ws-view-pop" label="对话视图">
+        <Popover
+          open={viewOpen}
+          onClose={() => setViewOpen(false)}
+          anchor={viewBtn}
+          side="below-left"
+          className="ws-view-pop"
+          label="对话视图"
+        >
           <div role="menu" className="pop-body" onKeyDown={menuKeys}>
-            {([
-              ["active", "工作区"],
-              ["archived", arcCount ? `已归档（${arcCount}）` : "已归档"],
-              ["all", "全部"],
-            ] as [SidebarFilter, string][]).map(([id, label]) => (
-              <PopItem key={id} tick={sidebarFilter === id} onClick={() => { setSidebarFilter(id); setViewOpen(false); }}>{label}</PopItem>
+            {(
+              [
+                ["active", "工作区"],
+                ["archived", arcCount ? `已归档（${arcCount}）` : "已归档"],
+                ["all", "全部"],
+              ] as [SidebarFilter, string][]
+            ).map(([id, label]) => (
+              <PopItem
+                key={id}
+                tick={sidebarFilter === id}
+                onClick={() => {
+                  setSidebarFilter(id);
+                  setViewOpen(false);
+                }}
+              >
+                {label}
+              </PopItem>
             ))}
           </div>
         </Popover>
 
-        <Popover open={optsOpen} onClose={() => setOptsOpen(false)} anchor={optsBtn} side="below-right" className="side-opts-pop" label="分组、排序与筛选">
+        <Popover
+          open={optsOpen}
+          onClose={() => setOptsOpen(false)}
+          anchor={optsBtn}
+          side="below-right"
+          className="side-opts-pop"
+          label="分组、排序与筛选"
+        >
           <div role="menu" className="pop-body" onKeyDown={menuKeys}>
             <div className="pop-label">分组方式</div>
             <PopItem
               tick={!sidebarDateView && sidebarGroup === "workspace"}
               icon={<FolderIcon size={16} />}
               onClick={() => setSidebarGroup("workspace")}
-            >按工作区</PopItem>
+            >
+              按工作区
+            </PopItem>
             <PopItem
               tick={!sidebarDateView && sidebarGroup === "tree"}
               icon={<FolderTreeIcon />}
               onClick={() => setSidebarGroup("tree")}
-            >按工作区树</PopItem>
+            >
+              按工作区树
+            </PopItem>
             <PopItem
               tick={!sidebarDateView && sidebarGroup === "flat"}
               icon={<ListIcon />}
               onClick={() => setSidebarGroup("flat")}
-            >单列表</PopItem>
+            >
+              单列表
+            </PopItem>
 
             <div className="pop-sep" role="separator" />
             <div className="pop-label">排序方式</div>
-            <PopItem
-              tick={sidebarSort === "manual"}
-              icon={<ManualSortIcon />}
-              onClick={() => setSidebarSort("manual")}
-            >手动排序</PopItem>
-            <PopItem
-              tick={sidebarSort === "recent"}
-              icon={<HistoryIcon />}
-              onClick={() => setSidebarSort("recent")}
-            >最近更新</PopItem>
+            <PopItem tick={sidebarSort === "manual"} icon={<ManualSortIcon />} onClick={() => setSidebarSort("manual")}>
+              手动排序
+            </PopItem>
+            <PopItem tick={sidebarSort === "recent"} icon={<HistoryIcon />} onClick={() => setSidebarSort("recent")}>
+              最近更新
+            </PopItem>
 
             <div className="pop-sep" role="separator" />
             <div className="pop-label">筛选对话</div>
-            <PopItem
-              tick={sidebarFilter === "active"}
-              icon={<EyeOffIcon />}
-              onClick={() => setSidebarFilter("active")}
-            >隐藏已归档</PopItem>
-            <PopItem
-              tick={sidebarFilter === "all"}
-              icon={<MessageIcon />}
-              onClick={() => setSidebarFilter("all")}
-            >全部对话（显示已归档）</PopItem>
+            <PopItem tick={sidebarFilter === "active"} icon={<EyeOffIcon />} onClick={() => setSidebarFilter("active")}>
+              隐藏已归档
+            </PopItem>
+            <PopItem tick={sidebarFilter === "all"} icon={<MessageIcon />} onClick={() => setSidebarFilter("all")}>
+              全部对话（显示已归档）
+            </PopItem>
             <PopItem
               tick={sidebarFilter === "archived"}
               icon={<ArchiveIcon />}
               onClick={() => setSidebarFilter("archived")}
-            >仅显示已归档</PopItem>
+            >
+              仅显示已归档
+            </PopItem>
           </div>
         </Popover>
       </div>
@@ -865,9 +1071,7 @@ export function Sidebar({
             </section>
           ))
         ) : sidebarGroup === "flat" ? (
-          <section className="grp-flat">
-            {groupBody("flat", flatList, { draggable: true }, false)}
-          </section>
+          <section className="grp-flat">{groupBody("flat", flatList, { draggable: true }, false)}</section>
         ) : sidebarGroup === "tree" ? (
           <>
             {treeSpecialTop.map((ws) => renderWsGroup(ws, 0))}
@@ -878,13 +1082,13 @@ export function Sidebar({
           wsGroups.map((ws) => renderWsGroup(ws, 0))
         )}
 
-        {!hasContent && (
-          <div className="hint">{sidebarFilter === "archived" ? "没有已归档的对话" : "还没有对话"}</div>
-        )}
+        {!hasContent && <div className="hint">{sidebarFilter === "archived" ? "没有已归档的对话" : "还没有对话"}</div>}
 
         {[...projects].map(([p, list]) => (
           <section key={p} className="grp-date">
-            <div className="day"><StarIcon size={12} /> {p}</div>
+            <div className="day">
+              <StarIcon size={12} /> {p}
+            </div>
             {groupBody("p:" + p, list)}
           </section>
         ))}
@@ -892,73 +1096,163 @@ export function Sidebar({
 
       <SidebarFooter />
 
-      <Popover open={!!navMenu?.open} onClose={() => setNavMenu((m) => m && { ...m, open: false })} at={navMenu ? { x: navMenu.x, y: navMenu.y } : undefined} label="编辑侧栏入口">
+      <Popover
+        open={!!navMenu?.open}
+        onClose={() => setNavMenu((m) => m && { ...m, open: false })}
+        at={navMenu ? { x: navMenu.x, y: navMenu.y } : undefined}
+        label="编辑侧栏入口"
+      >
         <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           <div className="pop-label">编辑侧栏入口</div>
-          <PopItem tick={entries.search} onClick={() => toggleSidebarEntry("search")}>{keys("搜索（⌘K）")}</PopItem>
-          <PopItem tick={entries.skills} onClick={() => toggleSidebarEntry("skills")}>技能与命令</PopItem>
-          <PopItem tick={entries.shortcuts} onClick={() => toggleSidebarEntry("shortcuts")}>{keys("快捷键总表（⌘/）")}</PopItem>
-          <PopItem tick={entries.project} onClick={() => toggleSidebarEntry("project")}>项目资料</PopItem>
+          <PopItem tick={entries.search} onClick={() => toggleSidebarEntry("search")}>
+            {keys("搜索（⌘K）")}
+          </PopItem>
+          <PopItem tick={entries.skills} onClick={() => toggleSidebarEntry("skills")}>
+            技能与命令
+          </PopItem>
+          <PopItem tick={entries.shortcuts} onClick={() => toggleSidebarEntry("shortcuts")}>
+            {keys("快捷键总表（⌘/）")}
+          </PopItem>
+          <PopItem tick={entries.project} onClick={() => toggleSidebarEntry("project")}>
+            项目资料
+          </PopItem>
         </div>
       </Popover>
 
-      <Popover open={!!menu?.open} onClose={closeMenu} at={menu ? { x: menu.x, y: menu.y } : undefined} label="对话菜单">
+      <Popover
+        open={!!menu?.open}
+        onClose={closeMenu}
+        at={menu ? { x: menu.x, y: menu.y } : undefined}
+        label="对话菜单"
+      >
         {menu && (
           <div role="menu" className="pop-body" onKeyDown={menuKeys}>
-            <PopItem onClick={() => { useC2.getState().openSplit(menu.c.id); closeMenu(); }}>在分屏右侧打开</PopItem>
+            <PopItem
+              onClick={() => {
+                useC2.getState().openSplit(menu.c.id);
+                closeMenu();
+              }}
+            >
+              在分屏右侧打开
+            </PopItem>
             {!menu.c.local && <PopItem onClick={() => doRename(menu.c)}>重命名…</PopItem>}
-            {!menu.c.local && <PopItem onClick={() => { archive(menu.c.id, !menu.c.archived); closeMenu(); }}>{menu.c.archived ? "移出归档" : "归档"}</PopItem>}
-            <PopItem onClick={() => { useC2.getState().markUnread(menu.c.id); closeMenu(); }}>标为未读</PopItem>
-            <PopItem onClick={() => { void navigator.clipboard.writeText(menu.c.id).catch(() => {}); closeMenu(); }}>复制对话 ID</PopItem>
+            {!menu.c.local && (
+              <PopItem
+                onClick={() => {
+                  archive(menu.c.id, !menu.c.archived);
+                  closeMenu();
+                }}
+              >
+                {menu.c.archived ? "移出归档" : "归档"}
+              </PopItem>
+            )}
+            <PopItem
+              onClick={() => {
+                useC2.getState().markUnread(menu.c.id);
+                closeMenu();
+              }}
+            >
+              标为未读
+            </PopItem>
+            <PopItem
+              onClick={() => {
+                void navigator.clipboard.writeText(menu.c.id).catch(() => {});
+                closeMenu();
+              }}
+            >
+              复制对话 ID
+            </PopItem>
             <ShareItem c={menu.c} onDone={closeMenu} />
             <MoveItem c={menu.c} onDone={closeMenu} />
             <div className="pop-sep" role="separator" />
-            <PopItem danger onClick={() => doRemove(menu.c)}>删除…</PopItem>
+            <PopItem danger onClick={() => doRemove(menu.c)}>
+              删除…
+            </PopItem>
           </div>
         )}
       </Popover>
-      <Popover open={!!pmenu?.open} onClose={closePmenu} at={pmenu ? { x: pmenu.x, y: pmenu.y } : undefined} label="项目菜单">
-        {pmenu && (() => {
-          const { path } = pmenu;
-          const shown = folderDisplayName(path, alias);
-          const all = inFolder(path);
-          const live = all.filter((c) => !c.archived).length;
-          const inList = folders.some((f) => normKey(f) === normKey(path));
-          return (
-            <div role="menu" className="pop-body" onKeyDown={menuKeys}>
-              <PopItem icon={<ProjectIcon />}
-                onClick={() => { closePmenu(); useProject.getState().openPage(path); }}>项目资料</PopItem>
-              <PopItem icon={<PencilIcon />}
-                onClick={() => renameProject(path, shown)}>重命名</PopItem>
-              <PopItem icon={<FolderOpenIcon />}
-                onClick={() => { closePmenu(); void revealLocal(path); }}>在 {FILE_MANAGER} 中显示</PopItem>
-              <PopItem icon={<CopyIcon />}
-                desc={path} onClick={() => { closePmenu(); copyLocalPath(path); }}>复制路径</PopItem>
-              <div className="pop-sep" role="separator" />
-              {inList ? (
-                <PopItem icon={<CloseIcon />}
-                  onClick={() => unlistProject(path, shown)}>从工作区列表移除</PopItem>
-              ) : (
-                <PopItem icon={<FolderPlusIcon />}
-                  onClick={() => { closePmenu(); void addAllowedFolder(path, true); }}>加回工作区列表</PopItem>
-              )}
-              {all.length > 0 && (
-                <>
-                  {live > 0 ? (
-                    <PopItem icon={<ArchiveIcon />}
-                      onClick={() => archiveProject(path, true)}>归档全部对话（{live}）</PopItem>
-                  ) : (
-                    <PopItem icon={<RestoreIcon />}
-                      onClick={() => archiveProject(path, false)}>全部移出归档</PopItem>
-                  )}
-                  <div className="pop-sep" role="separator" />
-                  <PopItem danger icon={<TrashIcon />}
-                    onClick={() => deleteProject(path, shown)}>删除工作区对话</PopItem>
-                </>
-              )}
-            </div>
-          );
-        })()}
+      <Popover
+        open={!!pmenu?.open}
+        onClose={closePmenu}
+        at={pmenu ? { x: pmenu.x, y: pmenu.y } : undefined}
+        label="项目菜单"
+      >
+        {pmenu &&
+          (() => {
+            const { path } = pmenu;
+            const shown = folderDisplayName(path, alias);
+            const all = inFolder(path);
+            const live = all.filter((c) => !c.archived).length;
+            const inList = folders.some((f) => normKey(f) === normKey(path));
+            return (
+              <div role="menu" className="pop-body" onKeyDown={menuKeys}>
+                <PopItem
+                  icon={<ProjectIcon />}
+                  onClick={() => {
+                    closePmenu();
+                    useProject.getState().openPage(path);
+                  }}
+                >
+                  项目资料
+                </PopItem>
+                <PopItem icon={<PencilIcon />} onClick={() => renameProject(path, shown)}>
+                  重命名
+                </PopItem>
+                <PopItem
+                  icon={<FolderOpenIcon />}
+                  onClick={() => {
+                    closePmenu();
+                    void revealLocal(path);
+                  }}
+                >
+                  在 {FILE_MANAGER} 中显示
+                </PopItem>
+                <PopItem
+                  icon={<CopyIcon />}
+                  desc={path}
+                  onClick={() => {
+                    closePmenu();
+                    copyLocalPath(path);
+                  }}
+                >
+                  复制路径
+                </PopItem>
+                <div className="pop-sep" role="separator" />
+                {inList ? (
+                  <PopItem icon={<CloseIcon />} onClick={() => unlistProject(path, shown)}>
+                    从工作区列表移除
+                  </PopItem>
+                ) : (
+                  <PopItem
+                    icon={<FolderPlusIcon />}
+                    onClick={() => {
+                      closePmenu();
+                      void addAllowedFolder(path, true);
+                    }}
+                  >
+                    加回工作区列表
+                  </PopItem>
+                )}
+                {all.length > 0 && (
+                  <>
+                    {live > 0 ? (
+                      <PopItem icon={<ArchiveIcon />} onClick={() => archiveProject(path, true)}>
+                        归档全部对话（{live}）
+                      </PopItem>
+                    ) : (
+                      <PopItem icon={<RestoreIcon />} onClick={() => archiveProject(path, false)}>
+                        全部移出归档
+                      </PopItem>
+                    )}
+                    <div className="pop-sep" role="separator" />
+                    <PopItem danger icon={<TrashIcon />} onClick={() => deleteProject(path, shown)}>
+                      删除工作区对话
+                    </PopItem>
+                  </>
+                )}
+              </div>
+            );
+          })()}
       </Popover>
       {!peek && <Grip onResize={onResize} />}
     </aside>
@@ -968,15 +1262,27 @@ export function Sidebar({
 function Grip({ onResize }: { onResize: (w: number) => void }) {
   const start = useRef<[number, number] | null>(null);
   return (
-    <div className="grip" onMouseDown={(e) => {
-      e.preventDefault();
-      // 窄窗口里样式会把侧栏压窄（max-width）：从看得到的宽度拖起，也不拖过那个上限
-      const side = e.currentTarget.parentElement!, cap = parseFloat(getComputedStyle(side).maxWidth) || 440;
-      const zoom = pageZoom();
-      start.current = [e.clientX, side.getBoundingClientRect().width / zoom];
-      const move = (ev: MouseEvent) => { if (start.current) onResize(Math.max(200, Math.min(440, cap, start.current[1] + (ev.clientX - start.current[0]) / zoom))); };
-      const up = () => { start.current = null; removeEventListener("mousemove", move); removeEventListener("mouseup", up); };
-      addEventListener("mousemove", move); addEventListener("mouseup", up);
-    }} />
+    <div
+      className="grip"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        // 窄窗口里样式会把侧栏压窄（max-width）：从看得到的宽度拖起，也不拖过那个上限
+        const side = e.currentTarget.parentElement!,
+          cap = parseFloat(getComputedStyle(side).maxWidth) || 440;
+        const zoom = pageZoom();
+        start.current = [e.clientX, side.getBoundingClientRect().width / zoom];
+        const move = (ev: MouseEvent) => {
+          if (start.current)
+            onResize(Math.max(200, Math.min(440, cap, start.current[1] + (ev.clientX - start.current[0]) / zoom)));
+        };
+        const up = () => {
+          start.current = null;
+          removeEventListener("mousemove", move);
+          removeEventListener("mouseup", up);
+        };
+        addEventListener("mousemove", move);
+        addEventListener("mouseup", up);
+      }}
+    />
   );
 }

@@ -9,12 +9,18 @@ import type { ChatEvent } from "../../src/timeline";
 afterEach(async () => {
   for (const k of Object.keys(fake.on)) delete fake.on[k];
   // 服务器收下，发件箱清空，不留给别的测试
-  for (const m of got("chat_send")) { await chat({ t: "event", session: "", kind: "accepted", text: m.id }); await chat({ t: "event", session: m.session, kind: "user", text: m.text }); }
+  for (const m of got("chat_send")) {
+    await chat({ t: "event", session: "", kind: "accepted", text: m.id });
+    await chat({ t: "event", session: m.session, kind: "user", text: m.text });
+  }
 });
 
 test("带大图的消息传得慢，不当成断线去查连接；小消息照旧 3 秒查一次", async () => {
   let probes = 0;
-  fake.on.probe_link = () => { probes++; return null; };
+  fake.on.probe_link = () => {
+    probes++;
+    return null;
+  };
   await push("c2ly-usage", { me: "m1", cloud: true });
   await list(conv("a"));
   useC2.getState().open("a");

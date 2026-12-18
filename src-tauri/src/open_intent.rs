@@ -66,15 +66,28 @@ pub enum LaunchAction {
 }
 
 pub(crate) fn artifact(id: &str) -> Option<LaunchAction> {
-    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
-        .then(|| LaunchAction::Artifact(id.into()))
+    (!id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+    .then(|| LaunchAction::Artifact(id.into()))
 }
 
 pub fn parse_deep_link(raw: &str) -> Option<LaunchAction> {
     let url = Url::parse(raw).ok()?;
-    if url.scheme() == "urd" && url.host_str().is_some_and(|h| h.eq_ignore_ascii_case("artifact")) {
+    if url.scheme() == "urd"
+        && url
+            .host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case("artifact"))
+    {
         // Url 会折叠 ../ 等路径段，校验原始路径。
-        let path = raw.split(['?', '#']).next()?.split_once("://")?.1.split_once('/')?.1;
+        let path = raw
+            .split(['?', '#'])
+            .next()?
+            .split_once("://")?
+            .1
+            .split_once('/')?
+            .1;
         return artifact(path);
     }
     let action = url
@@ -155,7 +168,11 @@ pub struct OpenIntents(Mutex<Inner>);
 impl OpenIntent {
     pub fn draft(text: String, images: Vec<String>) -> Option<Self> {
         let prompt = (!text.trim().is_empty()).then_some(text);
-        (prompt.is_some() || !images.is_empty()).then_some(Self { prompt, images, ..Default::default() })
+        (prompt.is_some() || !images.is_empty()).then_some(Self {
+            prompt,
+            images,
+            ..Default::default()
+        })
     }
 }
 
@@ -177,7 +194,11 @@ impl OpenIntents {
     }
 
     fn deliver(app: &AppHandle, intent: OpenIntent) {
-        let _ = app.emit_to(EventTarget::webview_window("main"), "urd-open-intent", intent);
+        let _ = app.emit_to(
+            EventTarget::webview_window("main"),
+            "urd-open-intent",
+            intent,
+        );
     }
 
     fn take(&self) -> Vec<OpenIntent> {
@@ -223,7 +244,9 @@ mod tests {
     }
 
     fn main_intent(action: LaunchAction) -> OpenIntent {
-        let LaunchAction::Main(intent) = action else { panic!("expected main window") };
+        let LaunchAction::Main(intent) = action else {
+            panic!("expected main window")
+        };
         intent
     }
 
@@ -243,7 +266,10 @@ mod tests {
                 assert_eq!(parse_launch(&args, Path::new(".")), expected, "{args:?}");
             }
         }
-        assert_eq!(parse_launch(&["urd".into(), "--artifact".into()], Path::new(".")), None);
+        assert_eq!(
+            parse_launch(&["urd".into(), "--artifact".into()], Path::new(".")),
+            None
+        );
     }
 
     #[test]
@@ -251,11 +277,18 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let cwd = dunce::canonicalize(temp.path()).unwrap();
         let legacy = launch(&["urd", "."], &cwd).unwrap();
-        assert!(serde_json::to_value(legacy).unwrap().get("target").is_none());
+        assert!(serde_json::to_value(legacy)
+            .unwrap()
+            .get("target")
+            .is_none());
         assert_eq!(
-            launch(&["urd", "--urd-cwd", cwd.to_str().unwrap(), "."], cwd.parent().unwrap())
-                .unwrap()
-                .folder.as_deref(),
+            launch(
+                &["urd", "--urd-cwd", cwd.to_str().unwrap(), "."],
+                cwd.parent().unwrap()
+            )
+            .unwrap()
+            .folder
+            .as_deref(),
             cwd.to_str()
         );
         let child = cwd.join("子 目录");
@@ -282,14 +315,24 @@ mod tests {
         assert_eq!(intent.prompt.as_deref(), Some("看看 README"));
         assert_eq!(
             launch(
-                &["urd", "--urd-cli", "--urd-cwd", cwd.to_str().unwrap(), ".", "看看 README"],
+                &[
+                    "urd",
+                    "--urd-cli",
+                    "--urd-cwd",
+                    cwd.to_str().unwrap(),
+                    ".",
+                    "看看 README"
+                ],
                 cwd.parent().unwrap()
             ),
             Some(intent)
         );
         // 内部参数只在开头认，用户提示词里写到的照原样留着
         assert_eq!(
-            launch(&["urd", "解释", "--urd-cwd", "用法"], &cwd).unwrap().prompt.as_deref(),
+            launch(&["urd", "解释", "--urd-cwd", "用法"], &cwd)
+                .unwrap()
+                .prompt
+                .as_deref(),
             Some("解释 --urd-cwd 用法")
         );
     }
@@ -361,11 +404,19 @@ mod tests {
         if let Some(intent) = OpenIntent::draft(" ".into(), vec!["shot.png".into()]) {
             queue.enqueue(intent);
         }
-        assert_eq!(queue.take(), vec![OpenIntent {
-            prompt: Some("  第一行\n第二行".into()), ..Default::default()
-        }, OpenIntent {
-            images: vec!["shot.png".into()], ..Default::default()
-        }]);
+        assert_eq!(
+            queue.take(),
+            vec![
+                OpenIntent {
+                    prompt: Some("  第一行\n第二行".into()),
+                    ..Default::default()
+                },
+                OpenIntent {
+                    images: vec!["shot.png".into()],
+                    ..Default::default()
+                }
+            ]
+        );
     }
 
     #[test]

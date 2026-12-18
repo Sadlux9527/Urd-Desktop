@@ -7,7 +7,10 @@ const projectLocks = new Map<string, Promise<unknown>>();
 export function withSnapLock<T>(projectId: string, fn: () => Promise<T>): Promise<T> {
   const prev = projectLocks.get(projectId) || Promise.resolve();
   const next = prev.catch(() => {}).then(fn);
-  projectLocks.set(projectId, next.catch(() => {}));
+  projectLocks.set(
+    projectId,
+    next.catch(() => {}),
+  );
   return next;
 }
 
@@ -20,11 +23,12 @@ export function projectSnapId(folderReal: string): string {
     h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
     h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
   }
-  const base = (folderReal.split("/").filter(Boolean).pop() || "proj")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 20) || "proj";
+  const base =
+    (folderReal.split("/").filter(Boolean).pop() || "proj")
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 20) || "proj";
   return `${base}-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(4, "0").slice(0, 4)}`;
 }
 
@@ -58,7 +62,9 @@ export function gitEnv(repoDir: string, workTree: string, indexFile?: string): R
 let cachedHomeReal: string | null = null;
 
 /** 防止误把根目录、主目录或 C2Refresh 自身当作快照工作区。 */
-export async function resolveWorkTree(folder: string): Promise<{ ok: true; real: string; dataDir: string; projectId: string } | { ok: false; error: string }> {
+export async function resolveWorkTree(
+  folder: string,
+): Promise<{ ok: true; real: string; dataDir: string; projectId: string } | { ok: false; error: string }> {
   const h = await native.hello();
   if (!h?.dataDir) return { ok: false, error: "原生通道不可用" };
   const [st, homeSt] = await Promise.all([
@@ -85,7 +91,12 @@ export async function resolveWorkTree(folder: string): Promise<{ ok: true; real:
   return { ok: true, real, dataDir: dataReal, projectId: projectSnapId(real) };
 }
 
-export async function readMeta(dataDir: string, pid: string, folder: string, strict = false): Promise<SnapshotMetaFile> {
+export async function readMeta(
+  dataDir: string,
+  pid: string,
+  folder: string,
+  strict = false,
+): Promise<SnapshotMetaFile> {
   const path = `${dataDir}/${META_REL(pid)}`;
   const txt = await native.readText(path, 4 * 1024 * 1024).catch(async (error) => {
     // 记录失败时不能把没读到的旧快照清空。只有文件确实不存在才能新建。
@@ -108,7 +119,9 @@ export async function readMeta(dataDir: string, pid: string, folder: string, str
           ...(typeof parsed.gcBackoffUntilMs === "number" ? { gcBackoffUntilMs: parsed.gcBackoffUntilMs } : {}),
         };
       }
-    } catch { /* 损坏则重建元数据视图 */ }
+    } catch {
+      /* 损坏则重建元数据视图 */
+    }
     if (strict) throw new Error("快照元数据损坏");
   }
   return { projectId: pid, folder, snapshots: [], lastLarge: [], snapsSinceGc: 0 };
@@ -176,11 +189,16 @@ const PACK_TEMP_RE = /^tmp_(?:pack|idx|bitmap|rev|mtimes)_/;
 export async function cleanPackTemps(dataDir: string, pid: string): Promise<number> {
   let removed = 0;
   const packRel = `${REPO_REL(pid)}/objects/pack`;
-  const listed = await native.call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel }).catch(() => null);
+  const listed = await native
+    .call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel })
+    .catch(() => null);
   if (listed?.entries?.length) {
     for (const entry of listed.entries) {
       if (PACK_TEMP_RE.test(entry.name)) {
-        const ok = await native.call("fs.remove", { path: `${packRel}/${entry.name}` }).then(() => true, () => false);
+        const ok = await native.call("fs.remove", { path: `${packRel}/${entry.name}` }).then(
+          () => true,
+          () => false,
+        );
         if (ok) removed++;
       }
     }
@@ -196,13 +214,21 @@ export async function cleanPackTemps(dataDir: string, pid: string): Promise<numb
 /** 检查仓库里是否存在正式 .pack 文件（仅有松散对象时用 git prune 即可释放，无需全量 repack）。 */
 export async function hasPackFiles(pid: string): Promise<boolean> {
   const packRel = `${REPO_REL(pid)}/objects/pack`;
-  const listed = await native.call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel }).catch(() => null);
+  const listed = await native
+    .call<{ entries?: Array<{ name: string }> }>("fs.list", { path: packRel })
+    .catch(() => null);
   return !!listed?.entries?.some((entry) => entry.name.endsWith(".pack") && !PACK_TEMP_RE.test(entry.name));
 }
 
 /** 数据目录所在磁盘的剩余空间；给了 repoDir 就顺便算快照仓库多大。 */
-export async function checkDiskAndRepoSize(dataDir: string, repoDir?: string): Promise<{ freeBytes: number; repoBytes: number }> {
-  const r = await native.call<{ freeBytes: number; sizeBytes: number }>("fs.usage", { path: dataDir, ...(repoDir ? { sizeOf: repoDir } : {}) });
+export async function checkDiskAndRepoSize(
+  dataDir: string,
+  repoDir?: string,
+): Promise<{ freeBytes: number; repoBytes: number }> {
+  const r = await native.call<{ freeBytes: number; sizeBytes: number }>("fs.usage", {
+    path: dataDir,
+    ...(repoDir ? { sizeOf: repoDir } : {}),
+  });
   return { freeBytes: r.freeBytes, repoBytes: r.sizeBytes };
 }
 
@@ -239,13 +265,18 @@ async function findLargeNonIgnored(
   if (!hasIndex) return fromScan();
 
   // 增量：比较索引与工作区，加上未跟踪文件（otherRes）；不让 unborn HEAD 把所有索引项变成候选
-  const diffRes = await native.runGit(["diff-files", "--name-only", "-z"], { cwd: workTree, env, maxOutput: 4 * 1024 * 1024 });
+  const diffRes = await native.runGit(["diff-files", "--name-only", "-z"], {
+    cwd: workTree,
+    env,
+    maxOutput: 4 * 1024 * 1024,
+  });
   if (diffRes.code !== 0) requireCompleteGitCandidates(diffRes, "读取增量大文件候选失败");
   if (needsFullCandidateScan(diffRes, otherRes)) return fromScan();
   const diffOutput = diffRes.stdout;
   const otherOutput = otherRes.stdout;
-  const toCheck = collectGitCandidates(diffOutput, otherOutput, prevLarge)
-    .filter((rel) => rel && !isIgnored(rel) && !rel.startsWith(".git/"));
+  const toCheck = collectGitCandidates(diffOutput, otherOutput, prevLarge).filter(
+    (rel) => rel && !isIgnored(rel) && !rel.startsWith(".git/"),
+  );
   const large: SkippedLargeFile[] = [];
   let addBytes = 0;
   for (let i = 0; i < toCheck.length; i += 32) {
@@ -263,21 +294,26 @@ async function findLargeNonIgnored(
   return { large, addBytes };
 }
 
-const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
-const IGNORE_HINT = "可以在工作区根目录的 .gitignore 里排除放资料的文件夹（比如一行写「资料/」），工作区不是 Git 仓库也管用";
+const fmtBytes = (n: number) =>
+  n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
+const IGNORE_HINT =
+  "可以在工作区根目录的 .gitignore 里排除放资料的文件夹（比如一行写「资料/」），工作区不是 Git 仓库也管用";
 
 /** 写入快照仓库专用的 info/exclude（只影响快照仓库，不碰真实项目的 .gitignore / .git/info/exclude）。 */
 async function writeSnapExclude(pid: string, large: SkippedLargeFile[], extraIgnored: string[] = []): Promise<void> {
   const seen = new Set<string>();
-  const lines = [
-    "# C2 snapshot auto-exclude (files above size limit + real repo local excludes)",
-    ".git/",
-  ];
+  const lines = ["# C2 snapshot auto-exclude (files above size limit + real repo local excludes)", ".git/"];
   for (const x of large) {
-    if (!seen.has(x.path)) { seen.add(x.path); lines.push(escapeGitExclude(x.path)); }
+    if (!seen.has(x.path)) {
+      seen.add(x.path);
+      lines.push(escapeGitExclude(x.path));
+    }
   }
   for (const p of extraIgnored) {
-    if (!seen.has(p)) { seen.add(p); lines.push(escapeGitExclude(p)); }
+    if (!seen.has(p)) {
+      seen.add(p);
+      lines.push(escapeGitExclude(p));
+    }
   }
   await native.writeData(`${REPO_REL(pid)}/info/exclude`, lines.join("\n") + "\n");
 }
@@ -330,7 +366,10 @@ export async function findProtectedConflicts(
       }
     }
     // 里面的 Git 仓库和被忽略的文件夹一样：不在快照里，按同一套规矩拦
-    for (const [ig, reason] of [...ignoredList.map((p) => [p, "ignored"] as const), ...repos.map((p) => [p, "repo"] as const)]) {
+    for (const [ig, reason] of [
+      ...ignoredList.map((p) => [p, "ignored"] as const),
+      ...repos.map((p) => [p, "repo"] as const),
+    ]) {
       // 整个文件夹被忽略：快照要写进去的位置上现在有东西才算会盖掉被忽略的文件
       // （或者半路上有个文件、符号链接挡着要建的文件夹：Git 会把它删掉换成实体文件夹）
       if (ig.endsWith("/") && tp.startsWith(ig)) {
@@ -398,11 +437,23 @@ export async function captureWorktree(
   // 若工作区本身是 Git 仓库，并行读取快照与真实仓库的 --exclude-standard，把仅在真实仓库本地排除的文件同步到快照 exclude。
   // --directory：整个被忽略的文件夹只列一行，不然 node_modules、target 这类会列出几十万个文件、超过输出上限
   const [ignRes, realIgn, otherRes] = await Promise.all([
-    native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], { cwd: workTree, env, maxOutput: 4 * 1024 * 1024 }),
+    native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], {
+      cwd: workTree,
+      env,
+      maxOutput: 4 * 1024 * 1024,
+    }),
     realGitDot?.exists
-      ? native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], { cwd: workTree, env: { GIT_OPTIONAL_LOCKS: "0" }, maxOutput: 4 * 1024 * 1024 })
+      ? native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], {
+          cwd: workTree,
+          env: { GIT_OPTIONAL_LOCKS: "0" },
+          maxOutput: 4 * 1024 * 1024,
+        })
       : Promise.resolve(null),
-    native.runGit(["ls-files", "--others", "--exclude-standard", "-z"], { cwd: workTree, env, maxOutput: 4 * 1024 * 1024 }),
+    native.runGit(["ls-files", "--others", "--exclude-standard", "-z"], {
+      cwd: workTree,
+      env,
+      maxOutput: 4 * 1024 * 1024,
+    }),
   ]);
   requireCompleteGitCandidates(ignRes, "读取快照忽略清单失败");
   if (otherRes.code !== 0) requireCompleteGitCandidates(otherRes, "读取未跟踪文件失败");
@@ -423,7 +474,8 @@ export async function captureWorktree(
   const ignoredList = [...ignoredSet];
   // 整棵树扫一遍（大文件 + 嵌套仓库）：用得着才扫，只扫一次
   let scanned: Promise<TreeScan> | null = null;
-  const scanTree = () => (scanned ??= native.call<TreeScan>("fs.large", { path: workTree, minBytes: maxFileBytes, skip: ignoredList }));
+  const scanTree = () =>
+    (scanned ??= native.call<TreeScan>("fs.large", { path: workTree, minBytes: maxFileBytes, skip: ignoredList }));
   const isIgnored = ignoredMatcher(ignoredSet);
   // 项目里面的另一个 Git 仓库，ls-files 只列出文件夹名（带 /）。Git 存不了里面的文件，还没有提交的会让 git add 整个失败，所以不收。
   // 未跟踪清单超过输出上限被截断时，后面的仓库会漏掉：改用整棵树扫出来的
@@ -432,10 +484,23 @@ export async function captureWorktree(
     : otherRes.stdout.split("\0").filter((p) => p.endsWith("/") && !ignoredSet.has(p));
 
   checkDeadline?.();
-  const { large: skippedLarge, addBytes } = await findLargeNonIgnored(workTree, repoDir, env, hasIndex, prevLarge, isIgnored, maxFileBytes, otherRes, scanTree, checkDeadline);
+  const { large: skippedLarge, addBytes } = await findLargeNonIgnored(
+    workTree,
+    repoDir,
+    env,
+    hasIndex,
+    prevLarge,
+    isIgnored,
+    maxFileBytes,
+    otherRes,
+    scanTree,
+    checkDeadline,
+  );
   checkDeadline?.();
   if (maxCaptureBytes !== undefined && addBytes > maxCaptureBytes) {
-    throw new Error(`这次要存的文件有 ${fmtBytes(addBytes)}，超过快照一次 ${fmtBytes(maxCaptureBytes)} 的上限。${IGNORE_HINT}`);
+    throw new Error(
+      `这次要存的文件有 ${fmtBytes(addBytes)}，超过快照一次 ${fmtBytes(maxCaptureBytes)} 的上限。${IGNORE_HINT}`,
+    );
   }
   await writeSnapExclude(pid, skippedLarge, [...realLocalOnlyIgnored, ...skippedRepos]);
 
@@ -444,7 +509,10 @@ export async function captureWorktree(
   if (toEvict.length && hasIndex) {
     for (let i = 0; i < toEvict.length; i += 200) {
       checkDeadline?.();
-      await native.runGit(["rm", "-r", "--cached", "--ignore-unmatch", "-f", "--", ...toEvict.slice(i, i + 200)], { cwd: workTree, env });
+      await native.runGit(["rm", "-r", "--cached", "--ignore-unmatch", "-f", "--", ...toEvict.slice(i, i + 200)], {
+        cwd: workTree,
+        env,
+      });
     }
   }
 

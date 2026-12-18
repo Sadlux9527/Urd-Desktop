@@ -14,7 +14,9 @@ export function BtwReturnBar() {
   return (
     <div className="btw-bar" role="status">
       <span>当前是临时旁路提问（/btw），问完后可一键归档并回到原对话。</span>
-      <button type="button" className="p-btn primary" onClick={finishBtw}>归档并回到原对话</button>
+      <button type="button" className="p-btn primary" onClick={finishBtw}>
+        归档并回到原对话
+      </button>
     </div>
   );
 }
@@ -28,7 +30,12 @@ export function BtwModal() {
   useEffect(() => {
     if (!open) return;
     setQ("");
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !composing(e)) { e.preventDefault(); setBtwOpen(false); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !composing(e)) {
+        e.preventDefault();
+        setBtwOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setBtwOpen]);
@@ -38,19 +45,31 @@ export function BtwModal() {
   const submit = async () => {
     if (!q.trim() || busy) return;
     setBusy(true);
-    try { await startBtw(q); } finally { setBusy(false); }
+    try {
+      await startBtw(q);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="set-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setBtwOpen(false); }}>
+    <div
+      className="set-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setBtwOpen(false);
+      }}
+    >
       <div className="df-modal" role="dialog" aria-modal="true" aria-label="旁路提问 /btw">
         <div className="set-top">
           <h2>旁路提问（/btw）</h2>
-          <button type="button" className="ghost icon" onClick={() => setBtwOpen(false)} aria-label="关闭"><CloseIcon /></button>
+          <button type="button" className="ghost icon" onClick={() => setBtwOpen(false)} aria-label="关闭">
+            <CloseIcon />
+          </button>
         </div>
         <div className="df-body">
           <div className="df-warn">
-            说明：C2 没有共享上下文的原生旁路，此处会附带当前对话的精简摘要开启一个临时对话提问（会多消耗一次额度）；问完可一键归档并回到原对话，不打断当前主线。
+            说明：C2
+            没有共享上下文的原生旁路，此处会附带当前对话的精简摘要开启一个临时对话提问（会多消耗一次额度）；问完可一键归档并回到原对话，不打断当前主线。
           </div>
           <textarea
             autoFocus
@@ -61,11 +80,16 @@ export function BtwModal() {
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !e.shiftKey)) { e.preventDefault(); submit(); }
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
+                e.preventDefault();
+                submit();
+              }
             }}
           />
           <div className="df-acts">
-            <button type="button" className="ghost" onClick={() => setBtwOpen(false)}>取消</button>
+            <button type="button" className="ghost" onClick={() => setBtwOpen(false)}>
+              取消
+            </button>
             <button type="button" className="primary" disabled={busy || !q.trim()} onClick={submit}>
               {busy ? "正在打开临时对话…" : "发送旁路提问"}
             </button>
@@ -77,11 +101,13 @@ export function BtwModal() {
 }
 
 export function CrossSessionModal() {
-  const { mode, sessions, current } = useC2(useShallow((s) => ({
-    mode: s.crossOpen,
-    sessions: s.sessions,
-    current: s.current,
-  })));
+  const { mode, sessions, current } = useC2(
+    useShallow((s) => ({
+      mode: s.crossOpen,
+      sessions: s.sessions,
+      current: s.current,
+    })),
+  );
   const { setCrossOpen, fetchSessionDigest, insertDraft, sendToSession, localNote } = useC2.getState();
   const [targetId, setTargetId] = useState("");
   const [msg, setMsg] = useState("");
@@ -95,7 +121,12 @@ export function CrossSessionModal() {
     setErr("");
     setMsg("");
     setTargetId(others[0]?.id || "");
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !composing(e)) { e.preventDefault(); setCrossOpen(null); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !composing(e)) {
+        e.preventDefault();
+        setCrossOpen(null);
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -106,7 +137,8 @@ export function CrossSessionModal() {
 
   const runRef = async () => {
     if (!targetId || busy) return;
-    setBusy(true); setErr("");
+    setBusy(true);
+    setErr("");
     try {
       const digest = await fetchSessionDigest(targetId);
       const title = displayTitle(target?.title, targetId);
@@ -122,7 +154,8 @@ export function CrossSessionModal() {
 
   const runSend = async () => {
     if (!targetId || !msg.trim() || busy) return;
-    setBusy(true); setErr("");
+    setBusy(true);
+    setErr("");
     try {
       await sendToSession(targetId, msg);
       setCrossOpen(null);
@@ -134,11 +167,18 @@ export function CrossSessionModal() {
   };
 
   return (
-    <div className="set-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setCrossOpen(null); }}>
+    <div
+      className="set-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setCrossOpen(null);
+      }}
+    >
       <div className="df-modal" role="dialog" aria-modal="true" aria-label="跨对话协作">
         <div className="set-top">
           <h2>跨对话协作</h2>
-          <button type="button" className="ghost icon" onClick={() => setCrossOpen(null)} aria-label="关闭"><CloseIcon /></button>
+          <button type="button" className="ghost icon" onClick={() => setCrossOpen(null)} aria-label="关闭">
+            <CloseIcon />
+          </button>
         </div>
         <div className="df-body">
           <Segments<"ref" | "send">
@@ -181,13 +221,20 @@ export function CrossSessionModal() {
               )}
               {err && <div className="p-err">{err}</div>}
               <div className="df-acts">
-                <button type="button" className="ghost" onClick={() => setCrossOpen(null)}>取消</button>
+                <button type="button" className="ghost" onClick={() => setCrossOpen(null)}>
+                  取消
+                </button>
                 {mode === "ref" ? (
                   <button type="button" className="primary" disabled={busy || !targetId} onClick={runRef}>
                     {busy ? "读取记录中…" : "附入当前输入框"}
                   </button>
                 ) : (
-                  <button type="button" className="primary" disabled={busy || !targetId || !msg.trim()} onClick={runSend}>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || !targetId || !msg.trim()}
+                    onClick={runSend}
+                  >
                     {busy ? "发送中…" : "发送到该对话"}
                   </button>
                 )}

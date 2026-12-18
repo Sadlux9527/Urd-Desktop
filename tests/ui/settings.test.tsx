@@ -27,7 +27,9 @@ test("改一个开关：马上生效，也写进了存设置的文件，重启�
 test("切到外观页选深色：整个界面跟着变，存了下来", async () => {
   await tab("外观与动效");
   const modes = page.getByRole("radiogroup", { name: "外观模式" });
-  const color = () => getComputedStyle(document.documentElement).getPropertyValue("color-scheme") + getComputedStyle(document.body).backgroundColor;
+  const color = () =>
+    getComputedStyle(document.documentElement).getPropertyValue("color-scheme") +
+    getComputedStyle(document.body).backgroundColor;
   await userEvent.click(modes.getByRole("radio", { name: "浅色" }));
   const light = color();
   await userEvent.click(modes.getByRole("radio", { name: "深色" }));
@@ -56,7 +58,13 @@ test("去掉账号在「…」里，点了还要确认；取消就什么都不�
 test("切账号后，长期指令不再是上一个账号的", async () => {
   await tab("长期指令");
   await chat({ t: "instructions", text: "甲的长期指令" });
-  const text = () => page.getByRole("dialog").getByRole("textbox").elements().map((x) => (x as HTMLTextAreaElement).value).join();
+  const text = () =>
+    page
+      .getByRole("dialog")
+      .getByRole("textbox")
+      .elements()
+      .map((x) => (x as HTMLTextAreaElement).value)
+      .join();
   await expect.poll(text).toContain("甲的长期指令");
   await switchTo("c2");
   await vi.waitFor(() => expect(useC2.getState().prefs.active).toBe("c2"));
@@ -144,7 +152,9 @@ test("已经存过主题设置时，保留原来的 Claude 配色和衬线正文
   await expect.element(palettes.getByRole("radio", { name: "Urd" })).toHaveAttribute("aria-checked", "false");
 
   await userEvent.click(page.getByRole("radiogroup", { name: "外观分类" }).getByRole("radio", { name: "文字" }));
-  await expect.element(page.getByRole("button", { name: /正文字体/ }).getByText("Anthropic 衬线", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: /正文字体/ }).getByText("Anthropic 衬线", { exact: true }))
+    .toBeVisible();
 });
 
 test("自定义强调色太浅时，按钮上的字换成深色；够深的照旧用白字；没自定义就不动", () => {
@@ -191,8 +201,10 @@ test("提示片段可编辑、改名不留旧条目，编辑中可取消", async
 
   await expect.element(page.getByText(";code-review")).toBeVisible();
   await expect.element(page.getByText(";review")).not.toBeInTheDocument();
-  await expect.poll(() => useC2.getState().prefs.snippets).toEqual([
-    { n: "code-review", v: "请重点检查边界条件和错误处理" },
-    { n: "sum", v: "总结要点" },
-  ]);
+  await expect
+    .poll(() => useC2.getState().prefs.snippets)
+    .toEqual([
+      { n: "code-review", v: "请重点检查边界条件和错误处理" },
+      { n: "sum", v: "总结要点" },
+    ]);
 });

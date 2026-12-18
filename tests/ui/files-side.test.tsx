@@ -17,11 +17,20 @@ beforeEach(async () => {
   put("/work/b.txt", "乙文件");
   put("/work/docs/c.md", "# 丙\n");
   await list(conv("a", "甲", { folder: "/work", on_computer: true }));
-  st().open("a"); st().setPanel(true); st().setPanelTab("files");
+  st().open("a");
+  st().setPanel(true);
+  st().setPanelTab("files");
   await page.viewport(1280, 800);
 });
-const wide = async () => { st().setPanelWidth(820); await show(<RightPanel />); };
-const narrow = async () => { st().setPanelWidth(420); await show(<RightPanel />); await st().openPanelFile("a.txt"); };
+const wide = async () => {
+  st().setPanelWidth(820);
+  await show(<RightPanel />);
+};
+const narrow = async () => {
+  st().setPanelWidth(420);
+  await show(<RightPanel />);
+  await st().openPanelFile("a.txt");
+};
 
 test("面板够宽：打开文件后目录树还在左边，点另一个文件直接换，展开的文件夹还展开着", async () => {
   await wide();
@@ -65,8 +74,10 @@ test("面板窄时拉出来的目录树：按 Esc、点旁边都收起，文件�
   await expect.element(row("b.txt")).toBeVisible();
   // 点文件页最右边那一条（拉出来的目录树最多占八成五宽，盖不到这里），落在遮罩上
   const file = document.querySelector<HTMLElement>(".p-fileview")!.getBoundingClientRect();
-  const x = file.right - file.width * 0.05, y = (file.top + file.bottom) / 2;
-  const under = document.elementFromPoint(x, y) as HTMLElement, r = under.getBoundingClientRect();
+  const x = file.right - file.width * 0.05,
+    y = (file.top + file.bottom) / 2;
+  const under = document.elementFromPoint(x, y) as HTMLElement,
+    r = under.getBoundingClientRect();
   await userEvent.click(page.elementLocator(under), { position: { x: x - r.left, y: y - r.top } });
   await expect.element(row("b.txt")).not.toBeVisible();
   await expect.element(page.getByText("甲文件")).toBeVisible();

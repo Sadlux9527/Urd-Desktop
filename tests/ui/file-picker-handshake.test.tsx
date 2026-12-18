@@ -7,14 +7,24 @@ import { IS_WIN } from "../../src/paths";
 import { useC2 } from "../../src/store";
 
 let dlg: () => unknown = () => ({ cancelled: true });
-let dlgCalls = 0, browserClicks = 0, seq = 0;
-const onBrowserPick = (e: Event) => { if (e.target instanceof HTMLInputElement && e.target.type === "file") { e.preventDefault(); browserClicks++; } };
+let dlgCalls = 0,
+  browserClicks = 0,
+  seq = 0;
+const onBrowserPick = (e: Event) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === "file") {
+    e.preventDefault();
+    browserClicks++;
+  }
+};
 
 beforeEach(async () => {
   dlgCalls = browserClicks = 0;
   fake.on.native = ({ op }) => {
     if (op === "hello") throw "握手没成";
-    if (op === "dlg.open") { dlgCalls++; return dlg(); }
+    if (op === "dlg.open") {
+      dlgCalls++;
+      return dlg();
+    }
     return {};
   };
   document.addEventListener("click", onBrowserPick, true);
@@ -45,7 +55,9 @@ test("握手没成但选文件可用：选工作区文件夹照样走原生，�
 });
 
 test("有通道但没有选文件这个操作：照旧提示实际的错误，不退回浏览器文件框", async () => {
-  dlg = () => { throw "unknown op dlg.open"; };
+  dlg = () => {
+    throw "unknown op dlg.open";
+  };
   await show(<Composer />);
   await pickInComposer();
   await expect.poll(notes).toEqual(["打不开选文件窗口：unknown op dlg.open"]);

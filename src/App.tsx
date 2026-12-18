@@ -35,7 +35,9 @@ const SearchPalette = lazy(() => import("./components/SearchPalette").then((m) =
 const ShortcutsModal = lazy(() => import("./components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
 const BtwModal = lazy(() => import("./components/DevFlowModals").then((m) => ({ default: m.BtwModal })));
 const BtwReturnBar = lazy(() => import("./components/DevFlowModals").then((m) => ({ default: m.BtwReturnBar })));
-const CrossSessionModal = lazy(() => import("./components/DevFlowModals").then((m) => ({ default: m.CrossSessionModal })));
+const CrossSessionModal = lazy(() =>
+  import("./components/DevFlowModals").then((m) => ({ default: m.CrossSessionModal })),
+);
 const ProjectPage = lazy(() => import("./components/ProjectPage").then((m) => ({ default: m.ProjectPage })));
 const DecisionDialog = lazy(() => import("./components/ProjectPage").then((m) => ({ default: m.DecisionDialog })));
 
@@ -44,39 +46,49 @@ type Pane = "primary" | "secondary";
 type PaneFind = { pane: Pane; account: string; session: string; request: FindRequest };
 const paneOf = (target: EventTarget | null): Pane | undefined =>
   target instanceof Element
-    ? target.closest(".secondary-pane") ? "secondary" : target.closest(".primary-pane") ? "primary" : undefined
+    ? target.closest(".secondary-pane")
+      ? "secondary"
+      : target.closest(".primary-pane")
+        ? "primary"
+        : undefined
     : undefined;
 
 export default function App() {
-  useEffect(() => isShell ? watchMainExit() : undefined, []);
-  useEffect(() => isShell ? watchKeepAwake() : undefined, []);
-  useEffect(() => isShell ? watchOpenIntents() : undefined, []);
-  useEffect(() => isShell ? watchTrayBadge(isPopout) : undefined, []);
-  useEffect(() => ownsCore ? watchCloudPortRestore() : undefined, []);
-  const s = useC2(useShallow((s) => ({
-    current: s.current,
-    account: s.prefs.active,
-    error: s.error,
-    splitSession: s.splitSession,
-    splitRatio: s.splitRatio,
-    panelOpen: s.panelOpen,
-    settingsOpen: !!s.settingsTab,
-    searchOpen: s.searchOpen,
-    shortcutsOpen: s.shortcutsOpen,
-    btwOpen: s.btwOpen,
-    btwReturn: !!s.btwReturnSession,
-    crossOpen: !!s.crossOpen,
-  })));
-  const ui = useUiPrefs(useShallow((u) => ({
-    sidebarCollapsedMode: u.sidebarCollapsedMode,
-    sidebarPeek: u.sidebarPeek,
-    composerGap: u.composerGap,
-    chatWidth: u.chatWidth,
-  })));
+  useEffect(() => (isShell ? watchMainExit() : undefined), []);
+  useEffect(() => (isShell ? watchKeepAwake() : undefined), []);
+  useEffect(() => (isShell ? watchOpenIntents() : undefined), []);
+  useEffect(() => (isShell ? watchTrayBadge(isPopout) : undefined), []);
+  useEffect(() => (ownsCore ? watchCloudPortRestore() : undefined), []);
+  const s = useC2(
+    useShallow((s) => ({
+      current: s.current,
+      account: s.prefs.active,
+      error: s.error,
+      splitSession: s.splitSession,
+      splitRatio: s.splitRatio,
+      panelOpen: s.panelOpen,
+      settingsOpen: !!s.settingsTab,
+      searchOpen: s.searchOpen,
+      shortcutsOpen: s.shortcutsOpen,
+      btwOpen: s.btwOpen,
+      btwReturn: !!s.btwReturnSession,
+      crossOpen: !!s.crossOpen,
+    })),
+  );
+  const ui = useUiPrefs(
+    useShallow((u) => ({
+      sidebarCollapsedMode: u.sidebarCollapsedMode,
+      sidebarPeek: u.sidebarPeek,
+      composerGap: u.composerGap,
+      chatWidth: u.chatWidth,
+    })),
+  );
   const projPageOpen = useProject((p) => !!p.page);
   const projDraftOpen = useProject((p) => !!p.draft);
   const [panelLoaded, setPanelLoaded] = useState(s.panelOpen);
-  useEffect(() => { if (s.panelOpen && !panelLoaded) setPanelLoaded(true); }, [s.panelOpen, panelLoaded]);
+  useEffect(() => {
+    if (s.panelOpen && !panelLoaded) setPanelLoaded(true);
+  }, [s.panelOpen, panelLoaded]);
   const [side, setSide] = useState(() => Number(localStorage.getItem("c2-refresh-side")) || 268);
   const [hidden, setHidden] = useState(false);
   const [peeking, setPeeking] = useState(false);
@@ -96,13 +108,18 @@ export default function App() {
       if (!hasOpenPopovers()) setPeeking(false);
     }, 180);
   };
-  useEffect(() => { if (!hidden || !ui.sidebarPeek) setPeeking(false); }, [hidden, ui.sidebarPeek]);
+  useEffect(() => {
+    if (!hidden || !ui.sidebarPeek) setPeeking(false);
+  }, [hidden, ui.sidebarPeek]);
   useEffect(() => () => clearTimeout(peekTimer.current), []);
   // 悬停预览展开时：持续记录指针位置，并在弹层关闭（如侧栏外单击 / Esc）后立即复判是否应收起，不必等下一次 pointermove
   useEffect(() => {
     if (!peeking) return;
     const checkTarget = (el: Element | null) => {
-      if (hasOpenPopovers()) { clearTimeout(peekTimer.current); return; }
+      if (hasOpenPopovers()) {
+        clearTimeout(peekTimer.current);
+        return;
+      }
       if (el?.closest(PEEK_KEEP_SEL)) {
         clearTimeout(peekTimer.current);
         return;
@@ -117,7 +134,10 @@ export default function App() {
       checkTarget(e.target as Element | null);
     };
     const offPop = subscribePopovers(() => {
-      if (hasOpenPopovers()) { clearTimeout(peekTimer.current); return; }
+      if (hasOpenPopovers()) {
+        clearTimeout(peekTimer.current);
+        return;
+      }
       const p = lastPointer.current;
       const el = p ? document.elementFromPoint(p.x, p.y) : null;
       checkTarget(el);
@@ -140,21 +160,35 @@ export default function App() {
     const st = useC2.getState();
     const session = pane === "secondary" ? st.splitSession : st.current;
     if (!session) return false;
-    const account = st.prefs.active, focus = ++findFocus.current;
+    const account = st.prefs.active,
+      focus = ++findFocus.current;
     setFind((prev) => ({
-      pane, account, session,
-      request: { focus, seed: query !== undefined ? { id: focus, query }
-        : prev?.pane === pane && prev.session === session && prev.account === account ? prev.request.seed : undefined },
+      pane,
+      account,
+      session,
+      request: {
+        focus,
+        seed:
+          query !== undefined
+            ? { id: focus, query }
+            : prev?.pane === pane && prev.session === session && prev.account === account
+              ? prev.request.seed
+              : undefined,
+      },
     }));
     return true;
   }, []);
   const findFullTextHit = useCallback((query: string) => openFind("primary", query), [openFind]);
-  if (find && (find.account !== s.account || find.session !== (find.pane === "primary" ? s.current : s.splitSession))) setFind(null);
+  if (find && (find.account !== s.account || find.session !== (find.pane === "primary" ? s.current : s.splitSession)))
+    setFind(null);
   const rememberPane = (e: React.FocusEvent | React.PointerEvent) => {
     const pane = paneOf(e.target);
     if (pane) focusedPane.current = pane;
   };
-  const resize = (w: number) => { setSide(w); localStorage.setItem("c2-refresh-side", String(w)); };
+  const resize = (w: number) => {
+    setSide(w);
+    localStorage.setItem("c2-refresh-side", String(w));
+  };
 
   // 支持浏览器新开窗口 URL 参数 ?session=<id> 直接打开对应对话
   useEffect(() => {
@@ -205,14 +239,22 @@ export default function App() {
       if (k === "f") {
         const target = ev.target;
         // 弹窗开着时焦点不一定在弹窗里，看页面上有没有，不看焦点在哪
-        if (ev.defaultPrevented || inTerminal(target) || (target instanceof Element && target.closest(".p-edit-area")) || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+        if (
+          ev.defaultPrevented ||
+          inTerminal(target) ||
+          (target instanceof Element && target.closest(".p-edit-area")) ||
+          document.querySelector('dialog[open], [aria-modal="true"]')
+        )
+          return;
         const st = useC2.getState();
         const side = paneOf(target) ?? focusedPane.current;
-        if (openFind(st.splitSession && (side === "secondary" || !st.current) ? "secondary" : "primary")) ev.preventDefault();
+        if (openFind(st.splitSession && (side === "secondary" || !st.current) ? "secondary" : "primary"))
+          ev.preventDefault();
       } else if (k === "k") {
         ev.preventDefault();
         const st = useC2.getState();
-        if (st.searchOpen) st.closeSearch(); else st.openSearch("all");
+        if (st.searchOpen) st.closeSearch();
+        else st.openSearch("all");
       } else if (k === "n") {
         ev.preventDefault();
         useC2.getState().newChat();
@@ -222,7 +264,8 @@ export default function App() {
       } else if (k === ",") {
         ev.preventDefault();
         const st = useC2.getState();
-        if (st.settingsTab) st.closeSettings(); else st.openSettings("general");
+        if (st.settingsTab) st.closeSettings();
+        else st.openSettings("general");
       } else if (k === "/") {
         ev.preventDefault();
         const st = useC2.getState();
@@ -234,7 +277,8 @@ export default function App() {
       } else if (k === "\\") {
         ev.preventDefault();
         const st = useC2.getState();
-        if (st.splitSession) st.closeSplit(); else st.openSplit();
+        if (st.splitSession) st.closeSplit();
+        else st.openSplit();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -256,12 +300,14 @@ export default function App() {
           const sessionId = a.closest(".split-chat") ? state.splitSession : a.closest(".chat") ? state.current : null;
           const session = state.sessions.find((s) => s.id === sessionId);
           if (session && sessionInCloud(state, session)) {
-            void forwardPreview(port, href).then((opened) => {
-              if (!opened) return;
-              const { setPanelTab, setPanel } = useC2.getState();
-              setPanelTab("preview");
-              setPanel(true);
-            }).catch((error) => useC2.setState({ error: portErrorText(error) }));
+            void forwardPreview(port, href)
+              .then((opened) => {
+                if (!opened) return;
+                const { setPanelTab, setPanel } = useC2.getState();
+                setPanelTab("preview");
+                setPanel(true);
+              })
+              .catch((error) => useC2.setState({ error: portErrorText(error) }));
             return;
           }
         }
@@ -298,21 +344,34 @@ export default function App() {
         />
       )}
       <main className="main">
-        <Header
-          sideHidden={hidden}
-          onToggleSide={() => setHidden(!hidden)}
-        />
+        <Header sideHidden={hidden} onToggleSide={() => setHidden(!hidden)} />
         <ConnBar />
         <UpdateBar />
         <AppUpdateBar />
-        {s.btwReturn && <Suspense fallback={null}><BtwReturnBar /></Suspense>}
-        {s.error && <div className="connbar err" onClick={() => useC2.setState({ error: "" })}>{s.error}（点击关闭）</div>}
-        <div className={"split-stage" + (s.splitSession ? " is-split" : "")} ref={stageRef} onFocusCapture={rememberPane} onPointerDownCapture={rememberPane}>
+        {s.btwReturn && (
+          <Suspense fallback={null}>
+            <BtwReturnBar />
+          </Suspense>
+        )}
+        {s.error && (
+          <div className="connbar err" onClick={() => useC2.setState({ error: "" })}>
+            {s.error}（点击关闭）
+          </div>
+        )}
+        <div
+          className={"split-stage" + (s.splitSession ? " is-split" : "")}
+          ref={stageRef}
+          onFocusCapture={rememberPane}
+          onPointerDownCapture={rememberPane}
+        >
           <div className="primary-pane" style={s.splitSession ? { flex: s.splitRatio } : undefined}>
             {s.current ? (
               <>
                 <Chat findRequest={find?.pane === "primary" ? find.request : undefined} closeFind={closeFind} />
-                <div className="dock"><Consents /><Composer /></div>
+                <div className="dock">
+                  <Consents />
+                  <Composer />
+                </div>
               </>
             ) : (
               <HomeView />
@@ -332,26 +391,66 @@ export default function App() {
                     if (rect.width <= 0) return;
                     useC2.getState().setSplitRatio((ev.clientX - rect.left) / rect.width);
                   };
-                  const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); };
+                  const up = () => {
+                    removeEventListener("mousemove", move);
+                    removeEventListener("mouseup", up);
+                  };
                   addEventListener("mousemove", move);
                   addEventListener("mouseup", up);
                 }}
               />
               <div className="secondary-pane" style={{ flex: 1 - s.splitRatio }}>
-                <Suspense fallback={null}><SplitPane findRequest={find?.pane === "secondary" ? find.request : undefined} closeFind={closeFind} /></Suspense>
+                <Suspense fallback={null}>
+                  <SplitPane
+                    findRequest={find?.pane === "secondary" ? find.request : undefined}
+                    closeFind={closeFind}
+                  />
+                </Suspense>
               </div>
             </>
           )}
         </div>
       </main>
-      {panelLoaded && <Suspense fallback={null}><RightPanel /></Suspense>}
-      {s.settingsOpen && <Suspense fallback={null}><SettingsModal /></Suspense>}
-      {s.searchOpen && <Suspense fallback={null}><SearchPalette onFullTextHit={findFullTextHit} /></Suspense>}
-      {s.shortcutsOpen && <Suspense fallback={null}><ShortcutsModal /></Suspense>}
-      {s.btwOpen && <Suspense fallback={null}><BtwModal /></Suspense>}
-      {s.crossOpen && <Suspense fallback={null}><CrossSessionModal /></Suspense>}
-      {projPageOpen && <Suspense fallback={null}><ProjectPage /></Suspense>}
-      {projDraftOpen && <Suspense fallback={null}><DecisionDialog /></Suspense>}
+      {panelLoaded && (
+        <Suspense fallback={null}>
+          <RightPanel />
+        </Suspense>
+      )}
+      {s.settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal />
+        </Suspense>
+      )}
+      {s.searchOpen && (
+        <Suspense fallback={null}>
+          <SearchPalette onFullTextHit={findFullTextHit} />
+        </Suspense>
+      )}
+      {s.shortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsModal />
+        </Suspense>
+      )}
+      {s.btwOpen && (
+        <Suspense fallback={null}>
+          <BtwModal />
+        </Suspense>
+      )}
+      {s.crossOpen && (
+        <Suspense fallback={null}>
+          <CrossSessionModal />
+        </Suspense>
+      )}
+      {projPageOpen && (
+        <Suspense fallback={null}>
+          <ProjectPage />
+        </Suspense>
+      )}
+      {projDraftOpen && (
+        <Suspense fallback={null}>
+          <DecisionDialog />
+        </Suspense>
+      )}
       <AgentLoginDialog />
       <DialogHost />
       {ownsCore && <CoreDialogs />}

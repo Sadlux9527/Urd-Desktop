@@ -28,7 +28,8 @@ for (const via of ["user event", "history", "created"] as const) {
     await state().send("没收到 accepted", []);
     const msg = got("chat_send")[0];
     if (via === "created") await event("new", "created");
-    else if (via === "history") await history(session, [{ id: 1, at: Math.floor(Date.now() / 1000), kind: "user", text: msg.text }]);
+    else if (via === "history")
+      await history(session, [{ id: 1, at: Math.floor(Date.now() / 1000), kind: "user", text: msg.text }]);
     else await event(session, "user", msg.text);
     expect(forgotten).toEqual([msg.id]);
   });

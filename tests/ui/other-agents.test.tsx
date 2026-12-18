@@ -35,8 +35,14 @@ const openWithTurn = async (id: string) => {
 
 test("侧栏和顶栏标出是哪个助手；Claude 的对话不标", async () => {
   await openWithTurn("cx");
-  await show(<><Sidebar width={268} onResize={() => {}} /><Header sideHidden={false} onToggleSide={() => {}} /></>);
-  const row = (title: string) => [...document.querySelectorAll(".conv")].find((x) => x.querySelector(".t")?.textContent === title)!;
+  await show(
+    <>
+      <Sidebar width={268} onResize={() => {}} />
+      <Header sideHidden={false} onToggleSide={() => {}} />
+    </>,
+  );
+  const row = (title: string) =>
+    [...document.querySelectorAll(".conv")].find((x) => x.querySelector(".t")?.textContent === title)!;
   await expect.poll(() => row("修登录页")?.textContent).toContain("ChatGPT");
   expect(row("写测试").textContent).not.toContain("ChatGPT");
   await expect.element(page.getByRole("banner").getByText("ChatGPT", { exact: true })).toBeVisible();
@@ -73,12 +79,14 @@ test("对话菜单：ChatGPT 的对话没有完整记录、原始 JSONL 导出�
   await show(<Header sideHidden={false} onToggleSide={() => {}} />);
   await userEvent.click(page.getByRole("button", { name: "对话操作" }));
   await expect.element(page.getByRole("menuitem", { name: /导出 Markdown/ })).toBeVisible();
-  for (const name of [/导出完整记录/, /导出原始 JSONL/, /移到这台电脑/]) expect(page.getByRole("menuitem", { name }).elements()).toHaveLength(0);
+  for (const name of [/导出完整记录/, /导出原始 JSONL/, /移到这台电脑/])
+    expect(page.getByRole("menuitem", { name }).elements()).toHaveLength(0);
   await userEvent.keyboard("{Escape}");
 
   await openWithTurn("cl");
   await userEvent.click(page.getByRole("button", { name: "对话操作" }));
-  for (const name of [/导出完整记录/, /导出原始 JSONL/, /^移到这台电脑/]) await expect.element(page.getByRole("menuitem", { name })).toBeVisible();
+  for (const name of [/导出完整记录/, /导出原始 JSONL/, /^移到这台电脑/])
+    await expect.element(page.getByRole("menuitem", { name })).toBeVisible();
   await userEvent.keyboard("{Escape}");
 });
 
@@ -104,8 +112,14 @@ test("输入框：ChatGPT 的对话不给 Claude 的模型和强度，只显示�
 
 test("斜杠命令：ChatGPT 的对话里不列 /compact、/goal，直接打 /goal 不发出去", async () => {
   await openWithTurn("cx");
-  await show(<><Chat /><Composer /></>);
-  const opts = () => [...document.querySelectorAll(".popup [role=option]")].map((x) => x.textContent!.split(/[^/\w-]/)[0]);
+  await show(
+    <>
+      <Chat />
+      <Composer />
+    </>,
+  );
+  const opts = () =>
+    [...document.querySelectorAll(".popup [role=option]")].map((x) => x.textContent!.split(/[^/\w-]/)[0]);
   await userEvent.fill(box, "/");
   await expect.poll(opts).toContain("/btw");
   expect(opts()).not.toContain("/compact");
@@ -126,14 +140,23 @@ test("自动移到这台电脑：跳过 ChatGPT 的对话", async () => {
   // ChatGPT 的那个更旧，按理该先搬
   void moveTick();
   await expect.poll(() => got("conv_move").map((m) => m.session)).toEqual(["cl"]);
-  await event("cl", "conv_error", JSON.stringify({ session: "cl", error: "this conversation is in use again; it stays on the server" }));
+  await event(
+    "cl",
+    "conv_error",
+    JSON.stringify({ session: "cl", error: "this conversation is in use again; it stays on the server" }),
+  );
   await vi.waitFor(() => expect(useC2.getState().convMove).toBeNull());
 });
 
 test("ChatGPT 没登录：服务器不收这条，字放回输入框，原因是中文", async () => {
   useC2.getState().open("cx");
   await history("cx", []);
-  await show(<><Chat /><Composer /></>);
+  await show(
+    <>
+      <Chat />
+      <Composer />
+    </>,
+  );
   await userEvent.fill(box, "接着改");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(got("chat_send").map((m) => m.text)).toEqual(["接着改"]));

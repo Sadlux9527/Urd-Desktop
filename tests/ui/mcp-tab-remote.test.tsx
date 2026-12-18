@@ -29,7 +29,10 @@ test("连上以后只留使用范围，不再显示首次登录的说明", async
 
 test("远程卡片只显示网址，超时后可按提示重连", async () => {
   let requested: unknown;
-  fake.on.mcp_reconnect = (a) => { requested = a; return []; };
+  fake.on.mcp_reconnect = (a) => {
+    requested = a;
+    return [];
+  };
   await failed("did not start in 30 s");
   await expect.element(page.getByText("远程", { exact: true })).toBeVisible();
   await expect.element(page.getByText(url, { exact: true })).toBeVisible();

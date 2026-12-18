@@ -21,12 +21,13 @@ useDisk({
   "pty.write": () => ({}),
   "pty.kill": () => ({}),
 });
-const highlighted = () => [...(CSS.highlights?.get("chat-find-current") ?? [])].map((range) => {
-  const r = document.createRange();
-  r.setStart(range.startContainer, range.startOffset);
-  r.setEnd(range.endContainer, range.endOffset);
-  return r.toString();
-});
+const highlighted = () =>
+  [...(CSS.highlights?.get("chat-find-current") ?? [])].map((range) => {
+    const r = document.createRange();
+    r.setStart(range.startContainer, range.startOffset);
+    r.setEnd(range.endContainer, range.endOffset);
+    return r.toString();
+  });
 const assertHit = async (word: string, line: string, split = false) => {
   await expect.element(transcript(line, split)).toBeInViewport();
   await expect.poll(highlighted).toEqual([word]);
@@ -36,7 +37,8 @@ const shortcuts = {
   ctrl: () => userEvent.keyboard("{Control>}f{/Control}"),
 };
 // 每个用例一个新的对话 id：读到哪儿、翻过的旧页都按对话记着，不带到下一个用例
-let n = 0, main = "";
+let n = 0,
+  main = "";
 const start = async (events: ReturnType<typeof seal>, more = false, running = false) => {
   main = `main-${++n}`;
   await list(conv(main, "项目讨论", { folder: "/work", on_computer: true, running }));
@@ -70,11 +72,7 @@ test("1200 条对话：中文命中能从底部跳到视口并高亮", async () 
 });
 
 test("Ctrl+F 忽略英文大小写，支持跨 Markdown 行内样式和来回切换", async () => {
-  await start(seal([
-    user("Alpha 是第一处"),
-    text("第二处是 **AL**PHA，再说 alpha。"),
-    stats(),
-  ]));
+  await start(seal([user("Alpha 是第一处"), text("第二处是 **AL**PHA，再说 alpha。"), stats()]));
   await openFind("ctrl");
   await find.fill("aLpHa");
   await expect.element(count("1 / 3")).toBeVisible();
@@ -127,7 +125,8 @@ test("普通查找只查已加载内容，主动往上加载后继续找", async
 });
 
 test("从眼前的内容找起，不跳回对话开头；再往下到头就绕回第一处", async () => {
-  const early = "开头提过一次位置暗号", late = "最近又提了位置暗号";
+  const early = "开头提过一次位置暗号",
+    late = "最近又提了位置暗号";
   await start(seal([user(early), ...Array.from({ length: 80 }, (_, i) => user(`普通消息 ${i}`)), user(late)]));
   await expect.element(transcript(late)).toBeInViewport();
   await openFind();
@@ -161,7 +160,13 @@ test("加载并继续找：这一页没有就接着往前翻，翻到有命中�
 
 test("加载并继续找：往前翻的那一页和这一页的开头并在一起时，新翻出来的命中照样认得", async () => {
   const older = "更早一页的并页暗号";
-  const events = seal([user(older), call("exec", { command: "pnpm test" }), result("跑完了"), text("这一页也有并页暗号"), stats()]);
+  const events = seal([
+    user(older),
+    call("exec", { command: "pnpm test" }),
+    result("跑完了"),
+    text("这一页也有并页暗号"),
+    stats(),
+  ]);
   await start(events.slice(2), true);
   await openFind();
   await find.fill("并页暗号");
@@ -175,13 +180,17 @@ test("加载并继续找：往前翻的那一页和这一页的开头并在一�
 });
 
 test("只数页面上看得到的字：公式不重复数，列表符号不算，文件卡片和计划卡里的字找得到", async () => {
-  await start(seal([
-    user("看一下"),
-    text("公式 $x + 1 = 2$ 之后是 x 轴。"),
-    text("- 短横线开头的一行"),
-    ev("file", { path: "/out/汇总.xlsx", size: 10240, note: "10 月的卡片暗号" }),
-    ev("plan", { id: "p1", plan: "第一步：处理**计划暗号**" }),
-  ]), false, true);
+  await start(
+    seal([
+      user("看一下"),
+      text("公式 $x + 1 = 2$ 之后是 x 轴。"),
+      text("- 短横线开头的一行"),
+      ev("file", { path: "/out/汇总.xlsx", size: 10240, note: "10 月的卡片暗号" }),
+      ev("plan", { id: "p1", plan: "第一步：处理**计划暗号**" }),
+    ]),
+    false,
+    true,
+  );
   await openFind();
   await find.fill("x");
   // 公式里一处、正文一处、文件名 xlsx 里两处
@@ -191,7 +200,11 @@ test("只数页面上看得到的字：公式不重复数，列表符号不算�
   await expect.element(count("0 / 0")).toBeVisible();
   await find.fill("10");
   await expect.element(count("1 / 1")).toBeVisible();
-  await expect.poll(() => CSS.highlights?.get("chat-find-current")?.values().next().value?.startContainer.parentElement?.textContent).toBe("10 月的卡片暗号");
+  await expect
+    .poll(
+      () => CSS.highlights?.get("chat-find-current")?.values().next().value?.startContainer.parentElement?.textContent,
+    )
+    .toBe("10 月的卡片暗号");
   await find.fill("计划暗号");
   await expect.element(count("1 / 1")).toBeVisible();
   await expect.poll(highlighted).toEqual(["计划暗号"]);
@@ -216,7 +229,10 @@ test("分屏里加载并继续找：也一直往前翻到有命中的那一页�
   await list(conv(main, "左侧"), conv(side, "右侧"));
   st().openSplit(side);
   await chat({ t: "history", session: side, events: events.slice(2), more: true });
-  await page.getByRole("region", { name: "分屏对话窗格" }).getByPlaceholder(/发消息给/).click();
+  await page
+    .getByRole("region", { name: "分屏对话窗格" })
+    .getByPlaceholder(/发消息给/)
+    .click();
   await shortcuts.cmd();
   await find.fill("旧暗号");
   await page.getByRole("button", { name: "加载并继续找" }).click();
@@ -235,8 +251,15 @@ test("分屏里加载并继续找：也一直往前翻到有命中的那一页�
   await push("c2ly-status", "offline|session ended; reconnecting");
   await push("c2ly-status", "online");
   // 重连会刷新两栏的首页。不回包的话，按钮要等历史请求超时才恢复。
-  await expect.poll(() => got("chat_history").slice(asked.length)
-    .filter(m => m.before === null).map(m => m.session).sort()).toEqual([main, side].sort());
+  await expect
+    .poll(() =>
+      got("chat_history")
+        .slice(asked.length)
+        .filter((m) => m.before === null)
+        .map((m) => m.session)
+        .sort(),
+    )
+    .toEqual([main, side].sort());
   await history(main, []);
   await chat({ t: "history", session: side, events: events.slice(2), more: true });
   await expect.element(more).toBeEnabled();
@@ -248,13 +271,18 @@ test("两栏同一对话：分屏查找自动往前翻时让着正在读的摘�
   await start(events.slice(2), true);
   st().openSplit(main);
   await chat({ t: "history", session: main, events: events.slice(2), more: true });
-  await page.getByRole("region", { name: "分屏对话窗格" }).getByPlaceholder(/发消息给/).click();
+  await page
+    .getByRole("region", { name: "分屏对话窗格" })
+    .getByPlaceholder(/发消息给/)
+    .click();
   await shortcuts.cmd();
   await find.fill("旧暗号");
   const more = page.getByRole("button", { name: "加载并继续找" });
   await more.click();
   await expect.poll(() => got("chat_history").at(-1)).toMatchObject({ session: main, before: events[2].id });
-  const digest = st().fetchSessionDigest(main).catch((e: Error) => e.message);
+  const digest = st()
+    .fetchSessionDigest(main)
+    .catch((e: Error) => e.message);
   await expect.poll(() => got("chat_export")).toHaveLength(1);
   await chat({ t: "history", session: main, before: events[2].id, events: events.slice(1, 2), more: true });
   await expect.element(more).toBeEnabled();
@@ -350,7 +378,10 @@ test.each(["文件编辑器", "终端"] as const)("焦点在%s时不抢 ⌘F 和
   const editor = host === "文件编辑器";
   if (editor) {
     await st().openPanelFile("a.txt");
-    await page.getByRole("complementary", { name: "工作区侧栏" }).getByRole("button", { name: "编辑", exact: true }).click();
+    await page
+      .getByRole("complementary", { name: "工作区侧栏" })
+      .getByRole("button", { name: "编辑", exact: true })
+      .click();
   } else {
     st().setPanel(true);
     st().setPanelTab("terminal");

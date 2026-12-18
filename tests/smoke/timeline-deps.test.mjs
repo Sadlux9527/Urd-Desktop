@@ -81,5 +81,8 @@ function collectStaticDeps(entryFile) {
 
 test("timeline.ts static dependency graph does not pull in the preview module", () => {
   const { local } = collectStaticDeps(resolve(root, "src/timeline.ts"));
-  assert.ok(!local.includes("src/preview.ts"), `src/timeline.ts should not depend on src/preview.ts (full graph: ${local.join(", ")})`);
+  assert.ok(
+    !local.includes("src/preview.ts"),
+    `src/timeline.ts should not depend on src/preview.ts (full graph: ${local.join(", ")})`,
+  );
 });

@@ -13,17 +13,35 @@ function stage(u: Waiting, online: boolean) {
 
 /** session：哪个对话；首页是 null */
 export function Outbox({ session }: { session: string | null }) {
-  const account = useC2((s) => s.prefs.active), online = useC2((s) => s.status === "online");
-  const rows = useOutbox(useShallow((s) => s.list.filter((u) => u.shown && u.from !== "other" && u.account === account && whereOf(u) === session)));
-  const notes = useOutbox((s) => session === null ? s.returnNotes[sendScope(account, session)] : undefined);
+  const account = useC2((s) => s.prefs.active),
+    online = useC2((s) => s.status === "online");
+  const rows = useOutbox(
+    useShallow((s) =>
+      s.list.filter((u) => u.shown && u.from !== "other" && u.account === account && whereOf(u) === session),
+    ),
+  );
+  const notes = useOutbox((s) => (session === null ? s.returnNotes[sendScope(account, session)] : undefined));
   return (
     <div className="outbox" role="status">
-      {notes?.map((line, i) => <div className="note err" key={i}>{line}</div>)}
+      {notes?.map((line, i) => (
+        <div className="note err" key={i}>
+          {line}
+        </div>
+      ))}
       {rows.map((u) => (
         <div key={u.id} className="outbox-row">
           <span className="outbox-text">{splitMessage(u.typed).rest || "（附件）"}</span>
           <span className="outbox-stage">{stage(u, online)}</span>
-          {u.held && !u.sending && u.from === "main" && <button type="button" className="act" onClick={() => useC2.getState().takeBackSend(u.id)} title="先不发，放回输入框">取回</button>}
+          {u.held && !u.sending && u.from === "main" && (
+            <button
+              type="button"
+              className="act"
+              onClick={() => useC2.getState().takeBackSend(u.id)}
+              title="先不发，放回输入框"
+            >
+              取回
+            </button>
+          )}
         </div>
       ))}
     </div>

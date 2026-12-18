@@ -32,9 +32,19 @@ const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 let reactJs: Promise<string> | null = null;
-const loadReact = () => (reactJs ??= import("./vendor/react.iife.js?raw").then((m) => m.default).catch((e) => { reactJs = null; throw e; }));
+const loadReact = () =>
+  (reactJs ??= import("./vendor/react.iife.js?raw")
+    .then((m) => m.default)
+    .catch((e) => {
+      reactJs = null;
+      throw e;
+    }));
 let sucrase: Promise<typeof import("sucrase")> | null = null;
-const loadSucrase = () => (sucrase ??= import("sucrase").catch((e) => { sucrase = null; throw e; }));
+const loadSucrase = () =>
+  (sucrase ??= import("sucrase").catch((e) => {
+    sucrase = null;
+    throw e;
+  }));
 
 export interface BuildOpts {
   token: string;
@@ -52,15 +62,29 @@ export interface BuildOpts {
 }
 
 function head(o: BuildOpts, react = false): string {
-  const cfg = { token: o.token, id: o.id, react, standalone: !!o.standalone, app: !!o.app, data: o.standalone ? o.data ?? {} : undefined };
-  const design = o.design?.css ? `<style data-c2-design="v${o.design.v}">${o.design.css.replace(/<\/(style)/gi, "<\\/$1")}</style>` : "";
-  return `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escAttr(CSP)}">` +
+  const cfg = {
+    token: o.token,
+    id: o.id,
+    react,
+    standalone: !!o.standalone,
+    app: !!o.app,
+    data: o.standalone ? (o.data ?? {}) : undefined,
+  };
+  const design = o.design?.css
+    ? `<style data-c2-design="v${o.design.v}">${o.design.css.replace(/<\/(style)/gi, "<\\/$1")}</style>`
+    : "";
+  return (
+    `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escAttr(CSP)}">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<script>window.__C2ART__=${inlineJs(JSON.stringify(cfg))};\n${inlineJs(runtimeJs)}</script>` + design;
+    `<script>window.__C2ART__=${inlineJs(JSON.stringify(cfg))};\n${inlineJs(runtimeJs)}</script>` +
+    design
+  );
 }
 
 const BASE_CSS = `:root{color-scheme:light dark}html,body{margin:0}body{font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}`;
-const MD_CSS = BASE_CSS + `.md{max-width:760px;margin:0 auto;padding:24px 28px 48px}
+const MD_CSS =
+  BASE_CSS +
+  `.md{max-width:760px;margin:0 auto;padding:24px 28px 48px}
 .md h1,.md h2,.md h3{line-height:1.3;margin:1.4em 0 .5em}.md h1{font-size:1.7em}.md h2{font-size:1.35em}.md h3{font-size:1.12em}
 .md pre{padding:10px 12px;border-radius:8px;background:rgba(127,127,127,.12);overflow:auto;font-size:13px}
 .md code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace}.md :not(pre)>code{padding:1px 4px;border-radius:4px;background:rgba(127,127,127,.14)}
@@ -119,15 +143,24 @@ export async function buildPage(kind: ArtKind, source: string, o: BuildOpts): Pr
     case "html":
       return wrapHtml(source, o);
     case "svg":
-      return page(o, BASE_CSS + "html,body{height:100%}body{display:grid;place-items:center}body>svg{max-width:100%;max-height:100vh;height:auto}",
-        source.replace(/^\s*<\?xml[^>]*>\s*/i, ""));
+      return page(
+        o,
+        BASE_CSS +
+          "html,body{height:100%}body{display:grid;place-items:center}body>svg{max-width:100%;max-height:100vh;height:auto}",
+        source.replace(/^\s*<\?xml[^>]*>\s*/i, ""),
+      );
     case "markdown": {
       return page(o, MD_CSS, `<article class="md">${md(source)}</article>`);
     }
     case "jsx":
     case "tsx": {
       const [react, js] = await Promise.all([loadReact(), transpile(kind, source)]);
-      return page(o, BASE_CSS + "#root{min-height:100vh}", `<div id="root"></div><script>${inlineJs(react)}</script><script>${MOUNT_HEAD}${inlineJs(js)}${MOUNT_TAIL}</script>`, true);
+      return page(
+        o,
+        BASE_CSS + "#root{min-height:100vh}",
+        `<div id="root"></div><script>${inlineJs(react)}</script><script>${MOUNT_HEAD}${inlineJs(js)}${MOUNT_TAIL}</script>`,
+        true,
+      );
     }
     case "sheet": {
       const cfg = { version: o.version ?? 1, source, title: o.title };

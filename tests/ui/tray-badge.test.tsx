@@ -20,7 +20,9 @@ afterEach(() => {
 
 test("只同步阻塞数，合并连续变化，相同数量不重发，处理完只清一次", async () => {
   const calls: number[] = [];
-  fake.on.set_attention_badge = ({ blocking }) => { calls.push(blocking); };
+  fake.on.set_attention_badge = ({ blocking }) => {
+    calls.push(blocking);
+  };
   await list(conv("ordinary"));
   await show(<App />, false);
   await expect.poll(() => calls).toEqual([0]);
@@ -36,12 +38,17 @@ test("只同步阻塞数，合并连续变化，相同数量不重发，处理�
 
 test("合批时间过了以后，数量没变、只动了普通未读都不再发", async () => {
   const calls: number[] = [];
-  fake.on.set_attention_badge = ({ blocking }) => { calls.push(blocking); };
+  fake.on.set_attention_badge = ({ blocking }) => {
+    calls.push(blocking);
+  };
   const { watchTrayBadge } = await import("../../src/tray-badge");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const stop = watchTrayBadge(false)!;
   // 等合批窗口过去，再让桥上的 Promise 跑完
-  const settle = async () => { await vi.advanceTimersByTimeAsync(100); for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  const settle = async () => {
+    await vi.advanceTimersByTimeAsync(100);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
   try {
     await settle();
     rememberReturnNote(sendScope("c1", "a"), "失败");

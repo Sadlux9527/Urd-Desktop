@@ -6,15 +6,28 @@ import { useDrafts } from "./drafts";
 import { useC2 } from "./store";
 
 /** 引用从哪来：文件页、改动页带路径和行号；回答里的没有 */
-export interface QuoteSrc { path: string; from?: number; to?: number; /** 改动页选的全是删掉的行，行号是改之前的 */ old?: boolean }
-export interface Picked { text: string; src?: QuoteSrc }
+export interface QuoteSrc {
+  path: string;
+  from?: number;
+  to?: number;
+  /** 改动页选的全是删掉的行，行号是改之前的 */ old?: boolean;
+}
+export interface Picked {
+  text: string;
+  src?: QuoteSrc;
+}
 
 export { isQuote } from "./attach/format";
 
 /** 统一换行，去掉首尾空行和每行行尾空白 */
 export function tidy(text: string): string {
-  const lines = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").split("\n").map((l) => l.trimEnd());
-  let a = 0, b = lines.length;
+  const lines = text
+    .replace(/\r\n?/g, "\n")
+    .replace(/ /g, " ")
+    .split("\n")
+    .map((l) => l.trimEnd());
+  let a = 0,
+    b = lines.length;
   while (a < b && !lines[a].trim()) a++;
   while (b > a && !lines[b - 1].trim()) b--;
   return lines.slice(a, b).join("\n");
@@ -36,14 +49,25 @@ function rangeOf(src: QuoteSrc | undefined, lines: number): string {
 export function quoteBlock(p: Picked): SentAttachment | null {
   const body = tidy(p.text);
   if (!body) return null;
-  return rawBlock({ name: p.src ? where(p.src) : "引用", type: "quote", path: p.src?.path, range: rangeOf(p.src, body.split("\n").length) }, body);
+  return rawBlock(
+    {
+      name: p.src ? where(p.src) : "引用",
+      type: "quote",
+      path: p.src?.path,
+      range: rangeOf(p.src, body.split("\n").length),
+    },
+    body,
+  );
 }
 
 /** > 开头的几行；有出处时第一行写出处 */
 export function quoteLines(p: Picked): string {
   const body = tidy(p.text);
   if (!body) return "";
-  const q = body.split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n");
+  const q = body
+    .split("\n")
+    .map((l) => (l ? `> ${l}` : ">"))
+    .join("\n");
   return p.src ? `${where(p.src)}\n${q}` : q;
 }
 
@@ -53,7 +77,8 @@ const elOf = (n: Node) => (n instanceof Element ? n : n.parentElement);
 
 /** 回答正文里的一段：起止在同一条回答里，而且这条已经输出完（正在输出的会重画，选区会丢） */
 export function answerPick(r: Range, text: string): Picked | null {
-  const s = elOf(r.startContainer), e = elOf(r.endContainer);
+  const s = elOf(r.startContainer),
+    e = elOf(r.endContainer);
   const a = s?.closest(".m.ai");
   if (!a || a !== e?.closest(".m.ai") || a.classList.contains("streaming")) return null;
   if (!s?.closest(".prose") || !e?.closest(".prose")) return null;
@@ -66,7 +91,8 @@ function rowsIn(r: Range, all: Iterable<HTMLElement>): HTMLElement[] {
   const last = rows.at(-1);
   if (rows.length > 1 && last?.contains(r.endContainer)) {
     const t = document.createRange();
-    t.setStart(last, 0); t.setEnd(r.endContainer, r.endOffset);
+    t.setStart(last, 0);
+    t.setEnd(r.endContainer, r.endOffset);
     if (!t.toString()) rows.pop();
   }
   return rows;
@@ -74,14 +100,18 @@ function rowsIn(r: Range, all: Iterable<HTMLElement>): HTMLElement[] {
 
 /** 右侧面板：代码和改动带路径、行号，其他文件（排版好的 Markdown、PDF、Word）只带路径 */
 export function panelPick(r: Range, text: string): Picked | null {
-  const s = elOf(r.startContainer), e = elOf(r.endContainer);
+  const s = elOf(r.startContainer),
+    e = elOf(r.endContainer);
   if (!s || !e) return null;
   const code = s.closest(".p-code");
   if (code && code === e.closest(".p-code")) {
     const rel = code.closest(".p-fileview")?.getAttribute("data-rel");
     const rows = rowsIn(r, code.querySelectorAll<HTMLElement>(".p-code-ln"));
     if (!rel || !rows.length) return null;
-    return { text: rows.map((x) => x.querySelector(".tx")?.textContent ?? "").join("\n"), src: { path: rel, from: Number(rows[0].dataset.ln), to: Number(rows.at(-1)!.dataset.ln) } };
+    return {
+      text: rows.map((x) => x.querySelector(".tx")?.textContent ?? "").join("\n"),
+      src: { path: rel, from: Number(rows[0].dataset.ln), to: Number(rows.at(-1)!.dataset.ln) },
+    };
   }
   const diff = s.closest(".p-diff");
   if (diff && diff === e.closest(".p-diff")) {
@@ -91,12 +121,16 @@ export function panelPick(r: Range, text: string): Picked | null {
     const cell = (x: HTMLElement, sel: string) => x.querySelector(sel)?.textContent ?? "";
     const ops = rows.map((x) => cell(x, ".sg").trim());
     const num = (i: number) => rows.map((x) => Number(x.querySelectorAll(".ln")[i]?.textContent) || 0).filter(Boolean);
-    const news = num(1), olds = num(0);
+    const news = num(1),
+      olds = num(0);
     // 选到了删掉的行：照差异的样子每行前面写 + / -，不然分不清哪行是删掉的
     const del = ops.includes("-");
     const body = rows.map((x, i) => (del ? `${ops[i] || " "} ` : "") + cell(x, ".tx")).join("\n");
     const ln = news.length ? news : olds;
-    return { text: body, src: { path: file, from: Math.min(...ln), to: Math.max(...ln), old: !news.length || undefined } };
+    return {
+      text: body,
+      src: { path: file, from: Math.min(...ln), to: Math.max(...ln), old: !news.length || undefined },
+    };
   }
   const fv = s.closest(".p-fileview");
   if (fv && fv === e.closest(".p-fileview") && !s.closest(".p-toolbar") && !e.closest(".p-toolbar")) {
@@ -121,7 +155,11 @@ export function quoteToSplit(p: Picked): boolean {
   const q = quoteLines(p);
   const s = useC2.getState();
   if (!q || !s.splitSession) return false;
-  useDrafts.getState().setText(`${s.prefs.active || ""}::${s.splitSession}`, (t) => (t.trim() ? `${t.replace(/\s+$/, "")}\n\n${q}\n\n` : `${q}\n\n`));
+  useDrafts
+    .getState()
+    .setText(`${s.prefs.active || ""}::${s.splitSession}`, (t) =>
+      t.trim() ? `${t.replace(/\s+$/, "")}\n\n${q}\n\n` : `${q}\n\n`,
+    );
   requestAnimationFrame(() => {
     const ta = document.querySelector<HTMLTextAreaElement>(".split-dock textarea");
     if (!ta) return;

@@ -6,11 +6,13 @@ import { useC2 } from "../../src/store";
 import type { ChatEvent } from "../../src/timeline";
 import { seal, stats, text, user } from "../unit/events";
 
-const full = seal(Array.from({ length: 24 }, (_, i) => [
-  user(`Question ${i + 1}`),
-  text(`Answer ${i + 1}\n\n${"This line should wrap in a narrow window. ".repeat(6)}`),
-  stats(),
-]).flat());
+const full = seal(
+  Array.from({ length: 24 }, (_, i) => [
+    user(`Question ${i + 1}`),
+    text(`Answer ${i + 1}\n\n${"This line should wrap in a narrow window. ".repeat(6)}`),
+    stats(),
+  ]).flat(),
+);
 const cut = 36;
 const latest = full.slice(cut);
 const box = () => document.querySelector<HTMLElement>(".chat")!;
@@ -25,10 +27,12 @@ const bottomGap = () => box().scrollHeight - box().scrollTop - box().clientHeigh
 async function start(id: string, events = latest) {
   await list(conv(id));
   useC2.getState().open(id);
-  await show(<div style={{ display: "flex", flexDirection: "column", height: 460, width: 380 }}>
-    <Chat />
-    <button onClick={() => void useC2.getState().exportChat("md")}>Export Markdown</button>
-  </div>);
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", height: 460, width: 380 }}>
+      <Chat />
+      <button onClick={() => void useC2.getState().exportChat("md")}>Export Markdown</button>
+    </div>,
+  );
   await reply(id, events, true);
   await expect.element(more).toBeEnabled();
   await expect.poll(bottomGap).toBeLessThan(2);
@@ -38,15 +42,30 @@ async function start(id: string, events = latest) {
 async function press(key: "Home" | "PageUp") {
   const el = box();
   el.focus({ preventScroll: true });
-  const from = el.scrollTop, t0 = performance.now();
-  let finished = false, min = from, scrolls = 0, firstScroll = "无", ended = "无", keydown = "没到列表";
+  const from = el.scrollTop,
+    t0 = performance.now();
+  let finished = false,
+    min = from,
+    scrolls = 0,
+    firstScroll = "无",
+    ended = "无",
+    keydown = "没到列表";
   const at = () => `${Math.round(performance.now() - t0)}ms`;
-  const onEnd = () => { if (!finished) ended = `${at()} 在 ${el.scrollTop}`; finished = true; };
+  const onEnd = () => {
+    if (!finished) ended = `${at()} 在 ${el.scrollTop}`;
+    finished = true;
+  };
   // 12-09 发版机上 Home 后停在 227：记下这次到过的最小位置，分清「没到过顶」还是「到顶后被拉走」。
   // 12-13 digest 那条「最小到过」等于起点却收到 scrollend：再记 scroll 次数、按键有没有到列表、scrollend 什么时候来
-  const onScroll = () => { if (!scrolls++) firstScroll = `${at()} 在 ${el.scrollTop}`; min = Math.min(min, el.scrollTop); };
-  const onKey = (e: KeyboardEvent) => { keydown = `${at()}，取消 ${e.defaultPrevented}`; };
-  const why = () => `按 ${key}：从 ${from}，最小到过 ${min}，现在 ${el.scrollTop}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，` +
+  const onScroll = () => {
+    if (!scrolls++) firstScroll = `${at()} 在 ${el.scrollTop}`;
+    min = Math.min(min, el.scrollTop);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    keydown = `${at()}，取消 ${e.defaultPrevented}`;
+  };
+  const why = () =>
+    `按 ${key}：从 ${from}，最小到过 ${min}，现在 ${el.scrollTop}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，` +
     `scroll ${scrolls} 次（第一次 ${firstScroll}），scrollend ${ended}，keydown ${keydown}，焦点 ${document.activeElement === el ? "在列表上" : document.activeElement?.tagName}`;
   el.addEventListener("scrollend", onEnd);
   el.addEventListener("scroll", onScroll);
@@ -77,7 +96,9 @@ async function scrollTo(top: number) {
   const el = box();
   let scrolled = false;
   const event = "onscrollend" in el ? "scrollend" : "scroll";
-  const onScroll = () => { scrolled = true; };
+  const onScroll = () => {
+    scrolled = true;
+  };
   el.addEventListener(event, onScroll, { once: true });
   try {
     // 写之前、写完当场读、事件到了以后各记一次：当场就差是当时滚不到那么远，事后才差是被什么挪了
@@ -86,8 +107,13 @@ async function scrollTo(top: number) {
     const wrote = `写完当场 ${el.scrollTop}`;
     await expect.poll(() => scrolled).toBe(true);
     // 12-09、12-14 发版机上差 82px：写完以后视口上方的行换字体矮了一行字（字体现在由 mount 先加载）。再挂看字体状态和列宽
-    const rows = [...el.querySelectorAll<HTMLElement>(".col > *")].map((r) => `${r.dataset.laidOut ? "L" : "-"}${r.getBoundingClientRect().height.toFixed(1)}`);
-    expect(Math.abs(el.scrollTop - top), `${was}，${wrote}，差 ${el.scrollTop - top}，scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，列宽 ${el.querySelector(".col")?.clientWidth}，字体 ${document.fonts.status}，行 ${rows.join(" ")}`).toBeLessThan(2);
+    const rows = [...el.querySelectorAll<HTMLElement>(".col > *")].map(
+      (r) => `${r.dataset.laidOut ? "L" : "-"}${r.getBoundingClientRect().height.toFixed(1)}`,
+    );
+    expect(
+      Math.abs(el.scrollTop - top),
+      `${was}，${wrote}，差 ${el.scrollTop - top}，scrollTop ${el.scrollTop}，目标 ${top}，scrollHeight ${el.scrollHeight}，clientHeight ${el.clientHeight}，列宽 ${el.querySelector(".col")?.clientWidth}，字体 ${document.fonts.status}，行 ${rows.join(" ")}`,
+    ).toBeLessThan(2);
   } finally {
     el.removeEventListener(event, onScroll);
   }
@@ -96,8 +122,10 @@ async function scrollTo(top: number) {
 test("主对话向上读时只请求一页，旧页插入和晚到的图片都不挪动视线", async () => {
   const id = "auto-image";
   const canvas = document.createElement("canvas");
-  canvas.width = 160; canvas.height = 320;
-  const b64 = canvas.toDataURL().split(",")[1], size = atob(b64).length;
+  canvas.width = 160;
+  canvas.height = 320;
+  const b64 = canvas.toDataURL().split(",")[1],
+    size = atob(b64).length;
   let release!: () => void;
   const imageBytes = new Promise<object>((resolve) => {
     release = () => resolve({ b64, size, length: size, eof: true, mtimeMs: 1 });
@@ -120,7 +148,9 @@ test("主对话向上读时只请求一页，旧页插入和晚到的图片都�
     expect(older()).toHaveLength(1);
     const mark = box().querySelector(".m.user")!;
     const before = topOf(mark);
-    const fetched = full.slice(0, cut).map((e) => e.id === cut - 1 ? { ...e, text: `${e.text}\n\n![Late picture](late-history.png)` } : e);
+    const fetched = full
+      .slice(0, cut)
+      .map((e) => (e.id === cut - 1 ? { ...e, text: `${e.text}\n\n![Late picture](late-history.png)` } : e));
     await reply(id, fetched, false, cut + 1);
     const placeholder = page.getByText("Late picture", { exact: true });
     await expect.element(placeholder).toBeInTheDocument();
@@ -144,7 +174,12 @@ test("机器忙、按 Home 之后画面晚了才开始滚，到顶照样自动�
   const id = "auto-busy";
   await start(id);
   // 发版机上见过：按键之后主线程被占了一阵，第一下滚动事件来得晚。这里在按键之后把主线程占 300 毫秒
-  const busy = () => { const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ } };
+  const busy = () => {
+    const t = performance.now();
+    while (performance.now() - t < 300) {
+      /* 模拟机器忙 */
+    }
+  };
   window.addEventListener("keydown", busy, { once: true });
   await press("Home");
   await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }]);
@@ -158,12 +193,16 @@ test("机器忙、按 Home 滚到一半卡住一阵，到顶照样自动加载�
   // 在还没进自动翻页两屏线的第一下滚动里，把主线程占 300 毫秒。React 的 onScroll 在根上捕获阶段先跑完，
   // 停手计时已经在走。慢机器上第一下就可能进了两屏线（12-14 CI 上见过），那次没测到什么，算跳过；
   // 先后顺序由「停手计时先到、下一帧才接着滚」那条用假计时器保证
-  let stalledAt = -1, n = 0;
+  let stalledAt = -1,
+    n = 0;
   const busy = () => {
     const top = box().scrollTop;
     if (n++ > 0 || top < box().clientHeight * 2) return;
     stalledAt = top;
-    const t = performance.now(); while (performance.now() - t < 300) { /* 模拟机器忙 */ }
+    const t = performance.now();
+    while (performance.now() - t < 300) {
+      /* 模拟机器忙 */
+    }
   };
   box().addEventListener("scroll", busy);
   try {
@@ -210,7 +249,8 @@ test("停手计时先到、下一帧才接着滚：不算停手，到顶照样�
 test("刚按了一下方向键就点「加载更早的内容」，上面的行变高时正在读的位置不动", async () => {
   const id = "auto-click-after-key";
   await start(id);
-  const el = box(), mark = question(20).element();
+  const el = box(),
+    mark = question(20).element();
   const before = topOf(mark);
   const raf = window.requestAnimationFrame.bind(window);
   const realFrame = () => new Promise((r) => raf(r));
@@ -223,7 +263,8 @@ test("刚按了一下方向键就点「加载更早的内容」，上面的行�
     const above = el.querySelector<HTMLElement>(".col > .row-skip, .col > [data-item]")!;
     above.style.minHeight = `${above.getBoundingClientRect().height + 200}px`;
     // 停手计时不往前走：等它补的话，画面已经跳过一下了。只等真的两帧，让 ResizeObserver 跑完
-    await realFrame(); await realFrame();
+    await realFrame();
+    await realFrame();
     expect(Math.abs(topOf(mark) - before)).toBeLessThan(2);
   } finally {
     vi.useRealTimers();
@@ -286,7 +327,10 @@ test("没有推进游标时不会重复自动翻页，另一个会话不受影�
   await expect.poll(bottomGap).toBeLessThan(2);
   await scrollTo(box().clientHeight * 4);
   await press("Home");
-  await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }, { session: other, before: cut + 1 }]);
+  await expect.poll(older).toMatchObject([
+    { session: id, before: cut + 1 },
+    { session: other, before: cut + 1 },
+  ]);
   await reply(other, full.slice(0, cut), false, cut + 1);
 });
 
@@ -305,17 +349,29 @@ test("自动翻页回包前切走，切回来往上读照样自动翻页", async
   await expect.element(more).toBeEnabled();
   await scrollTo(box().clientHeight * 4);
   await press("Home");
-  await expect.poll(older).toMatchObject([{ session: id, before: cut + 1 }, { session: id, before: cut + 1 }]);
+  await expect.poll(older).toMatchObject([
+    { session: id, before: cut + 1 },
+    { session: id, before: cut + 1 },
+  ]);
   await reply(id, full.slice(0, cut), false, cut + 1);
 });
 
 test.each(["export", "digest"])("向上滚动不抢占主动读取，完成后可自动翻页：%s", async (mode) => {
   const id = `auto-${mode}`;
   let written = "";
-  fake.on.save_text = ({ text }) => { written = text; return "Export.md"; };
+  fake.on.save_text = ({ text }) => {
+    written = text;
+    return "Export.md";
+  };
   try {
     await start(id);
-    const digest = mode === "digest" ? useC2.getState().fetchSessionDigest(id).catch((e: Error) => e.message) : undefined;
+    const digest =
+      mode === "digest"
+        ? useC2
+            .getState()
+            .fetchSessionDigest(id)
+            .catch((e: Error) => e.message)
+        : undefined;
     if (!digest) await page.getByRole("button", { name: "Export Markdown" }).click();
     await expect.poll(() => got("chat_export")).toHaveLength(1);
     const newest = [user("Newest exported message")];
@@ -341,7 +397,10 @@ test.each(["export", "digest"])("向上滚动不抢占主动读取，完成后�
 
 test("只有向上滚进两屏内才自动翻页，短首屏、程序滚动和恢复位置不会触发", async () => {
   const id = "auto-gesture";
-  await start(id, full.slice(-3).map((e) => e.kind === "text" ? { ...e, text: "Short answer" } : e));
+  await start(
+    id,
+    full.slice(-3).map((e) => (e.kind === "text" ? { ...e, text: "Short answer" } : e)),
+  );
   await press("Home");
   expect(older()).toHaveLength(0);
 

@@ -8,11 +8,13 @@ import { useUiPrefs } from "../../src/ui-prefs";
 import { dropPage } from "../../src/history-cache";
 import { seal, stats, text, user } from "../unit/events";
 
-const all = seal(Array.from({ length: 24 }, (_, i) => [
-  user(`Turn ${i + 1}`),
-  text(`Reply ${i + 1}\n\n${"A paragraph that wraps on a narrow window. ".repeat(8 + i % 5)}`),
-  stats(),
-]).flat());
+const all = seal(
+  Array.from({ length: 24 }, (_, i) => [
+    user(`Turn ${i + 1}`),
+    text(`Reply ${i + 1}\n\n${"A paragraph that wraps on a narrow window. ".repeat(8 + (i % 5))}`),
+    stats(),
+  ]).flat(),
+);
 const cut = 36;
 const box = () => document.querySelector<HTMLElement>(".chat")!;
 const topOf = (el: Element) => el.getBoundingClientRect().top - box().getBoundingClientRect().top;
@@ -32,9 +34,11 @@ afterEach(() => {
 
 function View() {
   const current = useC2((s) => s.current);
-  return <div style={{ display: "flex", flexDirection: "column", height: 460, width: 380 }}>
-    {current ? <Chat /> : <div>Home</div>}
-  </div>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: 460, width: 380 }}>
+      {current ? <Chat /> : <div>Home</div>}
+    </div>
+  );
 }
 
 async function start(id: string) {
@@ -52,7 +56,9 @@ test("打开对话的首屏回包丢了，重新加载只发一次", async () =>
     await list(conv(id));
     useC2.getState().open(id);
     await vi.advanceTimersByTimeAsync(60_000);
-  } finally { vi.useRealTimers(); }
+  } finally {
+    vi.useRealTimers();
+  }
   await show(<View />);
   const reload = page.getByRole("button", { name: "重新加载" });
   await expect.element(reload).toBeVisible();

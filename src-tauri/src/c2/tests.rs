@@ -29,7 +29,10 @@ fn only_last_artifact_can_end_an_artifact_only_session() {
     assert!(!should_exit("artifact-a", true, false, true), "另有成品");
     assert!(!should_exit("pop-1", false, false, false), "在后台继续");
     assert!(!should_exit("pop-1", true, false, false), "收回面板");
-    assert!(!should_exit("artifact-a", false, false, false), "Cmd+H 或已唤回主窗");
+    assert!(
+        !should_exit("artifact-a", false, false, false),
+        "Cmd+H 或已唤回主窗"
+    );
 }
 
 #[test]
@@ -47,7 +50,16 @@ async fn unexpected_exit_clears_running_and_reports_failure() {
         let mut events = core.events.lock().unwrap();
         events.reset();
         let generation = events.generation;
-        events.queue_question(generation, Ask { tool: "fixture".into(), summary: "".into(), reply }).unwrap();
+        events
+            .queue_question(
+                generation,
+                Ask {
+                    tool: "fixture".into(),
+                    summary: "".into(),
+                    reply,
+                },
+            )
+            .unwrap();
         generation
     };
     for panics in [true, false] {
@@ -58,20 +70,39 @@ async fn unexpected_exit_clears_running_and_reports_failure() {
         let local = commands::ports::port_forward(3000, Some(0)).await.unwrap();
         exit.send(()).unwrap();
         let mut emitted = None;
-        watch_connection(&core, generation, task, finished, |event| emitted = Some(event)).await;
-        assert!(!core.is_running().await, "finished connection still reports running");
-        assert_eq!(commands::ports::port_list(), json!([]), "unexpected exit left a port forwarding listener");
+        watch_connection(&core, generation, task, finished, |event| {
+            emitted = Some(event)
+        })
+        .await;
+        assert!(
+            !core.is_running().await,
+            "finished connection still reports running"
+        );
+        assert_eq!(
+            commands::ports::port_list(),
+            json!([]),
+            "unexpected exit left a port forwarding listener"
+        );
         drop(wait_for_port_release(local).await);
         let emitted = emitted.unwrap();
         assert_eq!(emitted.generation, generation);
         assert_eq!(emitted.name, "c2ly-status");
         assert_eq!(emitted.payload, "stopped|连接任务异常退出");
-        assert_eq!(core.events.lock().unwrap().snapshot()["events"][0]["payload"], emitted.payload);
+        assert_eq!(
+            core.events.lock().unwrap().snapshot()["events"][0]["payload"],
+            emitted.payload
+        );
     }
-    assert!(answer.await.is_err(), "unanswered permission must not survive the task");
+    assert!(
+        answer.await.is_err(),
+        "unanswered permission must not survive the task"
+    );
 }
 
-fn controlled_connection(generation: u64, panics: bool) -> (
+fn controlled_connection(
+    generation: u64,
+    panics: bool,
+) -> (
     oneshot::Sender<()>,
     tauri::async_runtime::JoinHandle<()>,
     oneshot::Sender<bool>,
@@ -83,7 +114,17 @@ fn controlled_connection(generation: u64, panics: bool) -> (
         assert!(!panics, "controlled connection failure");
     }));
     let (finished, completed) = oneshot::channel();
-    (exit, task, finished, Running { generation, ctl: Control::new(), wake: Arc::new(Notify::new()), completed })
+    (
+        exit,
+        task,
+        finished,
+        Running {
+            generation,
+            ctl: Control::new(),
+            wake: Arc::new(Notify::new()),
+            completed,
+        },
+    )
 }
 
 #[tokio::test]
@@ -97,7 +138,9 @@ async fn stopped_connection_observer_ignores_a_new_generation() {
     exit.send(()).unwrap();
     let state = &core;
     tokio::join!(
-        watch_connection(&core, 1, task, finished, |_| panic!("stopped connection reported failure")),
+        watch_connection(&core, 1, task, finished, |_| panic!(
+            "stopped connection reported failure"
+        )),
         async move {
             halt(state, &mut life).await.unwrap();
             state.events.lock().unwrap().reset();
@@ -110,7 +153,9 @@ async fn stopped_connection_observer_ignores_a_new_generation() {
     exit_new.send(()).unwrap();
     let mut life = core.lifecycle.lock().await;
     tokio::join!(
-        watch_connection(&core, 2, task_new, finished_new, |_| panic!("stopped connection reported failure")),
+        watch_connection(&core, 2, task_new, finished_new, |_| panic!(
+            "stopped connection reported failure"
+        )),
         async move {
             halt(state, &mut life).await.unwrap();
             drop(life);
@@ -164,11 +209,7 @@ fn run_in_child(name: &str) -> bool {
     }
     {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                &format!("c2::tests::{name}"),
-                "--nocapture",
-            ])
+            .args(["--exact", &format!("c2::tests::{name}"), "--nocapture"])
             .env(CHILD, "1")
             .env_remove("C2LY_KEY_FILE")
             .env("NO_PROXY", "")
@@ -183,7 +224,6 @@ fn run_in_child(name: &str) -> bool {
     }
     true
 }
-
 
 async fn loopback() {
     let root = tempfile::tempdir().unwrap();
@@ -239,7 +279,10 @@ async fn loopback() {
         }
     );
     let rejection = failure.unwrap_err().to_string();
-    assert!(rejection.contains("407 Proxy Authentication Required"), "{rejection}");
+    assert!(
+        rejection.contains("407 Proxy Authentication Required"),
+        "{rejection}"
+    );
     c2ly_core::set_proxy(None);
     c2ly_core::tls::set_pin(Some(pin.clone()));
     let mut outbox = Events::default();
@@ -251,16 +294,24 @@ async fn loopback() {
     let dir = root.path().to_owned();
     let (chats, mut chat_rx) = mpsc::unbounded_channel();
     let run = tokio::spawn(async move {
-        run_registration(&url, "fixture-invite".into(), dir, run_ctl, Arc::new(Notify::new()), consent, &|line| {
-            if line == "status:online" {
-                c2ly_core::chat::send(ClientMsg::ChatList).unwrap();
-            }
-            if let Some(payload) = line.strip_prefix("chat:") {
-                chats
-                    .send(serde_json::from_str::<Value>(payload).unwrap())
-                    .unwrap();
-            }
-        })
+        run_registration(
+            &url,
+            "fixture-invite".into(),
+            dir,
+            run_ctl,
+            Arc::new(Notify::new()),
+            consent,
+            &|line| {
+                if line == "status:online" {
+                    c2ly_core::chat::send(ClientMsg::ChatList).unwrap();
+                }
+                if let Some(payload) = line.strip_prefix("chat:") {
+                    chats
+                        .send(serde_json::from_str::<Value>(payload).unwrap())
+                        .unwrap();
+                }
+            },
+        )
         .await;
     });
     for first in [true, false] {
@@ -284,8 +335,9 @@ async fn loopback() {
         .await
         .unwrap();
         assert!(path.contains("early=1"), "连接地址没带 early=1：{path}");
-        let quick = c2ly_protocol::QuickLogin::from_header(&quick.expect("升级请求里没有 x-c2ly-login"))
-            .expect("x-c2ly-login 解不开");
+        let quick =
+            c2ly_protocol::QuickLogin::from_header(&quick.expect("升级请求里没有 x-c2ly-login"))
+                .expect("x-c2ly-login 解不开");
         let (tx, mut control, mut device) = mux(ws);
         let ClientMsg::Hello {
             device_id,
@@ -298,10 +350,17 @@ async fn loopback() {
             panic!("expected hello")
         };
         assert_eq!(device_id, expected);
-        assert_eq!(invite.as_deref(), if first { Some("fixture-invite") } else { None });
+        assert_eq!(
+            invite.as_deref(),
+            if first { Some("fixture-invite") } else { None }
+        );
         assert!(takeover);
         // 请求头里的 Hello 就是随后那一帧，签名绑定本机钉住的证书（login v3）
-        let ClientMsg::Hello { device_id: quick_id, .. } = &quick.hello else {
+        let ClientMsg::Hello {
+            device_id: quick_id,
+            ..
+        } = &quick.hello
+        else {
             panic!("x-c2ly-login 里不是 hello")
         };
         assert_eq!(quick_id, &device_id);
@@ -351,7 +410,8 @@ async fn loopback() {
         if first {
             assert_eq!(send_tracked(&mut outbox, pending.clone(), true), Ok(true));
             assert_eq!(outbox.snapshot()["outbox"][0]["sent"], true);
-            let ClientMsg::ChatSend { id, text, .. } = recv_json(&mut control).await.unwrap() else {
+            let ClientMsg::ChatSend { id, text, .. } = recv_json(&mut control).await.unwrap()
+            else {
                 panic!("expected tracked send");
             };
             assert_eq!(id.as_deref(), Some("tracked"));
@@ -364,12 +424,20 @@ async fn loopback() {
         // 其他助手的状态（agents_get 的回复和登录结束时的推送）要转到窗口：0.1.53 的核心把它丢了
         tx.send_json(
             PLANE_CONTROL,
-            &ServerMsg::Agents { state: json!({"on": true, "agents": [{"id": "codex", "signed_in": false}]}) },
+            &ServerMsg::Agents {
+                state: json!({"on": true, "agents": [{"id": "codex", "signed_in": false}]}),
+            },
         )
         .await
         .unwrap();
         let agents = chat_rx.recv().await.unwrap();
-        assert_eq!((agents["t"].as_str(), agents["state"]["agents"][0]["id"].as_str()), (Some("agents"), Some("codex")));
+        assert_eq!(
+            (
+                agents["t"].as_str(),
+                agents["state"]["agents"][0]["id"].as_str()
+            ),
+            (Some("agents"), Some("codex"))
+        );
         if first {
             tx.send_json(PLANE_DEVICE,&RpcRequest{id:1,method:"tools/call".into(),params:json!({"name":"fs_write","arguments":{"path":"first.txt","text":"test"}})}).await.unwrap();
             let question = questions.recv().await.unwrap();
@@ -408,7 +476,14 @@ fn allowing_the_mouse_and_keyboard_for_a_while() {
         let mut events = core.events.lock().unwrap();
         let generation = events.generation;
         let id = events
-            .queue_question(generation, Ask { tool: tool.into(), summary: "click at 1, 2".into(), reply })
+            .queue_question(
+                generation,
+                Ask {
+                    tool: tool.into(),
+                    summary: "click at 1, 2".into(),
+                    reply,
+                },
+            )
             .unwrap()
             .seq;
         (id, answered)
@@ -463,9 +538,12 @@ async fn port_loopback() {
     use commands::ports::{port_forward, port_list, port_stop};
 
     let root = tempfile::tempdir().unwrap();
-    identity::Identity::decode("device-key".into(), Zeroizing::new(STANDARD.encode([28; 32])))
-        .unwrap()
-        .install();
+    identity::Identity::decode(
+        "device-key".into(),
+        Zeroizing::new(STANDARD.encode([28; 32])),
+    )
+    .unwrap()
+    .install();
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
     let state = Core::default();
@@ -474,11 +552,18 @@ async fn port_loopback() {
     let dir = root.path().to_owned();
     let (online, mut ready) = mpsc::unbounded_channel();
     let task = tauri::async_runtime::JoinHandle::Tokio(tokio::spawn(async move {
-        run_device_loop(&url, None, dir, run_ctl, Consent::new(Mode::AskAll), &|line| {
-            if line == "status:online" {
-                online.send(()).unwrap();
-            }
-        })
+        run_device_loop(
+            &url,
+            None,
+            dir,
+            run_ctl,
+            Consent::new(Mode::AskAll),
+            &|line| {
+                if line == "status:online" {
+                    online.send(()).unwrap();
+                }
+            },
+        )
         .await;
     }));
     let (finished, completed) = oneshot::channel();
@@ -505,7 +590,8 @@ async fn port_loopback() {
         send_port_event(&tx, "port_error", json!({"id": id, "error": error})).await;
         assert_eq!(rejected.read(&mut [0]).await.unwrap(), 0);
         // 核心先关本机连接，再在外层任务里记错误、减连接数：等它记完（外层 20 秒期限兔底）。
-        let expected = json!([{"remote": remote, "local": local, "connections": 1, "error": error}]);
+        let expected =
+            json!([{"remote": remote, "local": local, "connections": 1, "error": error}]);
         while port_list() != expected {
             tokio::task::yield_now().await;
         }
@@ -516,7 +602,10 @@ async fn port_loopback() {
         // before trying a new connection, with the original stream still open.
         drop(wait_for_port_release(local).await);
         assert_eq!(
-            TcpStream::connect(("127.0.0.1", local)).await.unwrap_err().kind(),
+            TcpStream::connect(("127.0.0.1", local))
+                .await
+                .unwrap_err()
+                .kind(),
             std::io::ErrorKind::ConnectionRefused
         );
         exchange_port_bytes(&mut browser, &tx, &mut control, "live").await;
@@ -525,12 +614,20 @@ async fn port_loopback() {
         assert!(recv_json::<ClientMsg>(&mut control).await.is_err());
         let (tx, mut control) = accept_port_server(&listener).await;
         ready.recv().await.unwrap();
-        assert_eq!(browser.read(&mut [0]).await.unwrap(), 0, "reconnect left an old stream open");
+        assert_eq!(
+            browser.read(&mut [0]).await.unwrap(),
+            0,
+            "reconnect left an old stream open"
+        );
 
         let local = port_forward(remote, Some(local)).await.unwrap();
         let mut life = state.lifecycle.lock().await;
         halt(&state, &mut life).await.unwrap();
-        assert_eq!(port_list(), json!([]), "halt left a port forwarding listener registered");
+        assert_eq!(
+            port_list(),
+            json!([]),
+            "halt left a port forwarding listener registered"
+        );
         let rebound = wait_for_port_release(local).await;
         assert_eq!(rebound.local_addr().unwrap().port(), local);
         drop(tx);
@@ -539,17 +636,47 @@ async fn port_loopback() {
     tokio::join!(observer, scenario);
 }
 
-async fn accept_port_server(listener: &TcpListener) -> (c2ly_protocol::transport::MuxSender, c2ly_protocol::transport::PlaneRx) {
+async fn accept_port_server(
+    listener: &TcpListener,
+) -> (
+    c2ly_protocol::transport::MuxSender,
+    c2ly_protocol::transport::PlaneRx,
+) {
     let (tcp, _) = listener.accept().await.unwrap();
     let ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
     let (tx, mut control, _device) = mux(ws);
-    assert!(matches!(recv_json(&mut control).await.unwrap(), ClientMsg::Hello { .. }));
-    tx.send_json(PLANE_CONTROL, &ServerMsg::Challenge { nonce: "fixture".into(), cert: None, proof: None }).await.unwrap();
-    assert!(matches!(recv_json(&mut control).await.unwrap(), ClientMsg::Proof { .. }));
-    tx.send_json(PLANE_CONTROL, &ServerMsg::Welcome {
-        proto: PROTOCOL_VERSION, server: "test".into(), session_id: "s".into(),
-        member: None, zip: false, cert: None, proof: None,
-    }).await.unwrap();
+    assert!(matches!(
+        recv_json(&mut control).await.unwrap(),
+        ClientMsg::Hello { .. }
+    ));
+    tx.send_json(
+        PLANE_CONTROL,
+        &ServerMsg::Challenge {
+            nonce: "fixture".into(),
+            cert: None,
+            proof: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        recv_json(&mut control).await.unwrap(),
+        ClientMsg::Proof { .. }
+    ));
+    tx.send_json(
+        PLANE_CONTROL,
+        &ServerMsg::Welcome {
+            proto: PROTOCOL_VERSION,
+            server: "test".into(),
+            session_id: "s".into(),
+            member: None,
+            zip: false,
+            cert: None,
+            proof: None,
+        },
+    )
+    .await
+    .unwrap();
     (tx, control)
 }
 
@@ -562,9 +689,16 @@ async fn receive_port_open(control: &mut c2ly_protocol::transport::PlaneRx, remo
 }
 
 async fn send_port_event(tx: &c2ly_protocol::transport::MuxSender, kind: &str, body: Value) {
-    tx.send_json(PLANE_CONTROL, &ServerMsg::ChatEvent {
-        session: String::new(), kind: kind.into(), text: body.to_string(),
-    }).await.unwrap();
+    tx.send_json(
+        PLANE_CONTROL,
+        &ServerMsg::ChatEvent {
+            session: String::new(),
+            kind: kind.into(),
+            text: body.to_string(),
+        },
+    )
+    .await
+    .unwrap();
 }
 
 async fn exchange_port_bytes(
@@ -577,7 +711,11 @@ async fn exchange_port_bytes(
     browser.write_all(outgoing).await.unwrap();
     let mut received = Vec::new();
     while received.len() < outgoing.len() {
-        let ClientMsg::PortData { stream: actual, data } = recv_json(control).await.unwrap() else {
+        let ClientMsg::PortData {
+            stream: actual,
+            data,
+        } = recv_json(control).await.unwrap()
+        else {
             panic!("expected port_data");
         };
         assert_eq!(actual, stream);
@@ -586,7 +724,12 @@ async fn exchange_port_bytes(
     assert_eq!(received, outgoing);
 
     let incoming = b"\xffcloud to browser\x00";
-    send_port_event(tx, "port_data", json!({"stream": stream, "data": STANDARD.encode(incoming)})).await;
+    send_port_event(
+        tx,
+        "port_data",
+        json!({"stream": stream, "data": STANDARD.encode(incoming)}),
+    )
+    .await;
     let mut received = [0; 18];
     browser.read_exact(&mut received).await.unwrap();
     assert_eq!(&received, incoming);
@@ -596,7 +739,9 @@ async fn wait_for_port_release(port: u16) -> TcpListener {
     loop {
         match TcpListener::bind(("127.0.0.1", port)).await {
             Ok(listener) => return listener,
-            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => tokio::task::yield_now().await,
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+                tokio::task::yield_now().await
+            }
             Err(error) => panic!("could not bind released port {port}: {error}"),
         }
     }

@@ -20,7 +20,11 @@ export function useProjectCards(folder: string | null | undefined, isNew: boolea
   const [dropped, setDropped] = useState<{ scope: string; keys: Set<string> }>({ scope: "", keys: new Set() });
   const seq = useRef(0);
 
-  useEffect(() => { P.available().then(setOk).catch(() => setOk(false)); }, []);
+  useEffect(() => {
+    P.available()
+      .then(setOk)
+      .catch(() => setOk(false));
+  }, []);
   // 换了项目或账号：立刻清空旧作用域结果与忽略记录，绝不因 400ms 防抖或异步延迟带出旧项目资料
   useEffect(() => {
     setDropped({ scope, keys: new Set() });
@@ -29,24 +33,40 @@ export function useProjectCards(folder: string | null | undefined, isNew: boolea
   }, [scope]);
 
   useEffect(() => {
-    if (!ok || !folder || !isNew) { setCtx(null); return; }
+    if (!ok || !folder || !isNew) {
+      setCtx(null);
+      return;
+    }
     let live = true;
     const myScope = scope;
     P.contextBlock(folder)
-      .then((b) => { if (live) setCtx(b ? { scope: myScope, rev, item: b } : null); })
-      .catch(() => { if (live) setCtx(null); });
-    return () => { live = false; };
+      .then((b) => {
+        if (live) setCtx(b ? { scope: myScope, rev, item: b } : null);
+      })
+      .catch(() => {
+        if (live) setCtx(null);
+      });
+    return () => {
+      live = false;
+    };
   }, [ok, folder, isNew, rev, scope]);
 
   const q = text.trim();
   useEffect(() => {
     const my = ++seq.current;
     const myScope = scope;
-    if (!ok || !folder || q.length < 2 || q.startsWith("/") || q.startsWith("!")) { setHits(null); return; }
+    if (!ok || !folder || q.length < 2 || q.startsWith("/") || q.startsWith("!")) {
+      setHits(null);
+      return;
+    }
     const t = setTimeout(() => {
       P.searchBlocks(folder, q)
-        .then((h) => { if (seq.current === my) setHits({ scope: myScope, rev, query: q, items: h }); })
-        .catch(() => { if (seq.current === my) setHits(null); });
+        .then((h) => {
+          if (seq.current === my) setHits({ scope: myScope, rev, query: q, items: h });
+        })
+        .catch(() => {
+          if (seq.current === my) setHits(null);
+        });
     }, DEBOUNCE);
     return () => clearTimeout(t);
   }, [ok, folder, q, rev, scope]);
@@ -54,7 +74,7 @@ export function useProjectCards(folder: string | null | undefined, isNew: boolea
   const activeDrop = dropped.scope === scope ? dropped.keys : null;
   const activeCtx = isNew && ctx?.scope === scope && ctx.rev === rev ? ctx.item : null;
   const activeHits = hits?.scope === scope && hits.rev === rev && hits.query === q ? hits.items : [];
-  const cards = [activeCtx, ...activeHits].filter((c): c is SentAttachment => !!c && !(activeDrop?.has(c.key ?? c.raw)));
+  const cards = [activeCtx, ...activeHits].filter((c): c is SentAttachment => !!c && !activeDrop?.has(c.key ?? c.raw));
   return {
     cards,
     remove(i: number) {
@@ -67,6 +87,10 @@ export function useProjectCards(folder: string | null | undefined, isNew: boolea
       });
     },
     /** 发出去以后：清掉检索结果和去掉记录 */
-    reset() { seq.current++; setHits(null); setDropped({ scope, keys: new Set() }); },
+    reset() {
+      seq.current++;
+      setHits(null);
+      setDropped({ scope, keys: new Set() });
+    },
   };
 }

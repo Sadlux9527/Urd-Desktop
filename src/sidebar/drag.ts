@@ -23,7 +23,12 @@ export function useSidebarDrag({
   dropConvRef.current = onDropConv;
 
   // 组件卸载（例如 Hover Peek 侧栏收起）时强制解除监听与 body 态
-  useEffect(() => () => { cleanupRef.current?.(); }, []);
+  useEffect(
+    () => () => {
+      cleanupRef.current?.();
+    },
+    [],
+  );
 
   const hitAt = (kind: DragKind, x: number, y: number): { over: string; after: boolean } | null => {
     const attr = kind === "ws" ? "data-drag-ws" : "data-drag-conv";
@@ -63,7 +68,10 @@ export function useSidebarDrag({
       }
       const hit = hitAt(kind, ev.clientX, ev.clientY);
       if (!hit) {
-        if (latest) { latest = null; setDragState(null); }
+        if (latest) {
+          latest = null;
+          setDragState(null);
+        }
         return;
       }
       if (!latest || latest.over !== hit.over || latest.after !== hit.after) {

@@ -10,7 +10,17 @@ import { encode } from "../../src/popout-link";
 import { disk, put, textOf, useDisk } from "./disk";
 
 const dir = "/data/artifacts/a1234567";
-const meta = (id: string) => JSON.stringify({ id, title: id, kind: "sheet", session: null, current: 1, versions: [{ n: 1, kind: "sheet", at: 1, chars: 1 }], created: 1, updated: 1 });
+const meta = (id: string) =>
+  JSON.stringify({
+    id,
+    title: id,
+    kind: "sheet",
+    session: null,
+    current: 1,
+    versions: [{ n: 1, kind: "sheet", at: 1, chars: 1 }],
+    created: 1,
+    updated: 1,
+  });
 const posted: any[] = [];
 /** 只有成品数据（data.json）写不进去 */
 let writeFails = false;
@@ -21,14 +31,29 @@ function artDisk() {
   useDisk({
     "fs.write": ({ path, text }: any) => {
       if (writeFails && path.endsWith("data.json")) throw new Error(`写不进去：${path}`);
-      put("/data/" + path, text); return { path, length: text.length };
+      put("/data/" + path, text);
+      return { path, length: text.length };
     },
-    "fs.list": () => ({ entries: [...new Set([...disk.keys()].filter((p) => p.startsWith("/data/artifacts/")).map((p) => p.split("/")[3]))].map((name) => ({ name, type: "dir" })) }),
+    "fs.list": () => ({
+      entries: [
+        ...new Set([...disk.keys()].filter((p) => p.startsWith("/data/artifacts/")).map((p) => p.split("/")[3])),
+      ].map((name) => ({ name, type: "dir" })),
+    }),
     "fs.remove": () => null,
-    hello: () => ({ bundleId: "test", platform: "mac", dataDir: "/data", win: 0, ops: ["fs.stat", "fs.read", "fs.write", "fs.list", "fs.remove", "win.open", "win.post"], limits: { readMax: 8 << 20 } }),
+    hello: () => ({
+      bundleId: "test",
+      platform: "mac",
+      dataDir: "/data",
+      win: 0,
+      ops: ["fs.stat", "fs.read", "fs.write", "fs.list", "fs.remove", "win.open", "win.post"],
+      limits: { readMax: 8 << 20 },
+    }),
     "win.hello": () => ({ win: 21 }),
     "win.open": () => ({ id: 21 }),
-    "win.post": ({ to, msg }: any) => { posted.push({ to, msg: JSON.parse(msg.j) }); return null; },
+    "win.post": ({ to, msg }: any) => {
+      posted.push({ to, msg: JSON.parse(msg.j) });
+      return null;
+    },
   });
   useArtifacts.setState({ list: [], openId: null, loaded: false });
 }
@@ -68,10 +93,17 @@ test("成品页弹出去以后点「预览成品」：那个窗口打开新存�
   artDisk();
   await popOut("artifacts");
   await emit("c2native", { type: "win.message", from: 21, msg: encode({ t: "ready" }) });
-  await show(<div className="code" data-art="svg"><code>{"<svg/>"}</code><button type="button">预览成品</button></div>);
+  await show(
+    <div className="code" data-art="svg">
+      <code>{"<svg/>"}</code>
+      <button type="button">预览成品</button>
+    </div>,
+  );
   await previewCodeBlock(page.getByRole("button").element() as HTMLElement, null);
   const id = useArtifacts.getState().openId;
-  await expect.poll(() => posted.filter((m) => m.msg.t === "artifact")).toEqual([{ to: 21, msg: { t: "artifact", id } }]);
+  await expect
+    .poll(() => posted.filter((m) => m.msg.t === "artifact"))
+    .toEqual([{ to: 21, msg: { t: "artifact", id } }]);
 
   // 弹出窗口那一侧：列表里原来没有它
   useArtifacts.setState({ list: [], openId: null, loaded: true });

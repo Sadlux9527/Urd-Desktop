@@ -46,7 +46,10 @@ export function ShortcutsModal() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); setShortcutsOpen(false); }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setShortcutsOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -55,11 +58,18 @@ export function ShortcutsModal() {
   if (!open) return null;
 
   return (
-    <div className="set-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShortcutsOpen(false); }}>
+    <div
+      className="set-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setShortcutsOpen(false);
+      }}
+    >
       <div className="keys-modal" role="dialog" aria-modal="true" aria-label="键盘快捷键">
         <div className="set-top">
           <h2>键盘快捷键</h2>
-          <button type="button" className="ghost icon" onClick={() => setShortcutsOpen(false)} aria-label="关闭"><CloseIcon /></button>
+          <button type="button" className="ghost icon" onClick={() => setShortcutsOpen(false)} aria-label="关闭">
+            <CloseIcon />
+          </button>
         </div>
         <div className="keys-grid">
           {GROUPS.map((g) => (

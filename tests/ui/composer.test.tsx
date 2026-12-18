@@ -34,7 +34,8 @@ test("Enter 发送并清空，Shift+Enter 换行", async () => {
 test("中文输入法选字时按 Enter 不会发出去", async () => {
   await userEvent.fill(box, "你好");
   // 两种引擎报法不同：Chromium 带 isComposing，Safari 在选字结束之后才来，只有 keyCode 229
-  for (const how of [{ isComposing: true }, { keyCode: 229 }]) el().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...how }));
+  for (const how of [{ isComposing: true }, { keyCode: 229 }])
+    el().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...how }));
   await new Promise((ok) => setTimeout(ok, 50));
   expect(sent()).toEqual([]);
   await expect.element(box).toHaveValue("你好");
@@ -71,7 +72,10 @@ test("斜杠菜单：打字筛选，方向键和 Enter 选中，Esc 关掉，都
   const all = menu.getByRole("option").elements().length;
   await userEvent.keyboard("co");
   await expect.poll(() => menu.getByRole("option").elements().length).toBeLessThan(all);
-  const names = menu.getByRole("option").elements().map((x) => x.textContent!);
+  const names = menu
+    .getByRole("option")
+    .elements()
+    .map((x) => x.textContent!);
   expect(names.length).toBeGreaterThan(1);
   await userEvent.keyboard("{ArrowDown}{Enter}");
   await expect.element(menu).not.toBeInTheDocument();
@@ -87,7 +91,8 @@ test("斜杠菜单：打字筛选，方向键和 Enter 选中，Esc 关掉，都
 test("斜杠菜单：方向键选到看不见的项，列表跟着滚过去", async () => {
   const menu = page.getByRole("listbox", { name: "补全" });
   const inView = () => {
-    const m = menu.element().getBoundingClientRect(), o = menu.getByRole("option", { selected: true }).element().getBoundingClientRect();
+    const m = menu.element().getBoundingClientRect(),
+      o = menu.getByRole("option", { selected: true }).element().getBoundingClientRect();
     return o.top >= m.top && o.bottom <= m.bottom;
   };
   await userEvent.fill(box, "");
@@ -104,7 +109,8 @@ test("斜杠菜单：方向键选到看不见的项，列表跟着滚过去", as
 });
 
 test("命令不用打全：字母按顺序出现就找得到，从头匹配的排前面", async () => {
-  const opts = () => [...document.querySelectorAll(".popup [role=option]")].map((x) => x.textContent!.split(/[^/\w-]/)[0]);
+  const opts = () =>
+    [...document.querySelectorAll(".popup [role=option]")].map((x) => x.textContent!.split(/[^/\w-]/)[0]);
   await userEvent.fill(box, "/c");
   await expect.poll(() => opts().slice(0, 5)).toEqual(["/compact", "/clear", "/context", "/cost", "/code-review"]);
   await userEvent.fill(box, "/cpt");
@@ -155,10 +161,12 @@ test("回答中按 Esc 需连按两次才停，超时重置，点停止按钮一
 
   // 停止按钮点一下直接停
   await userEvent.click(stopBtn);
-  await expect.poll(() => got("chat_stop")).toEqual([
-    { t: "chat_stop", session: "a" },
-    { t: "chat_stop", session: "a" },
-  ]);
+  await expect
+    .poll(() => got("chat_stop"))
+    .toEqual([
+      { t: "chat_stop", session: "a" },
+      { t: "chat_stop", session: "a" },
+    ]);
 });
 
 test("按一次 Esc 后按住不放、或接着打字，再按 Esc 都不算第二次", async () => {

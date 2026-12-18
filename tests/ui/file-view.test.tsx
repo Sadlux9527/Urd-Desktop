@@ -18,10 +18,15 @@ beforeEach(async () => {
   useDisk();
   for (const r of draftRels("/work")) setDraft("/work", r, null);
   await list(conv("a", "甲", { folder: "/work", on_computer: true }));
-  st().open("a"); st().setPanel(true); st().setPanelTab("files");
+  st().open("a");
+  st().setPanel(true);
+  st().setPanelTab("files");
 });
 /** 打开项目里的一个文件 */
-const open = async (rel: string, line?: number) => { await show(<RightPanel />); await st().openPanelFile(rel, line); };
+const open = async (rel: string, line?: number) => {
+  await show(<RightPanel />);
+  await st().openPanelFile(rel, line);
+};
 
 test("编辑：没保存的改动留着，再打开接着改，保存写进文件", async () => {
   put("/work/a.txt", "一\n二\n");
@@ -54,10 +59,12 @@ test("编辑期间文件被改了：先问，不直接盖掉", async () => {
 // ---- 各种文件 ----
 const text = (t: string | RegExp) => page.getByText(t, { exact: typeof t === "string" });
 const scroller = () => document.querySelector<HTMLElement>(".fv-scroll")!;
-const drawn = () => [...document.querySelectorAll<HTMLCanvasElement>(".fv-page canvas")].filter((c) => c.width > 0).length;
+const drawn = () =>
+  [...document.querySelectorAll<HTMLCanvasElement>(".fv-page canvas")].filter((c) => c.width > 0).length;
 const pages = (n: number, word = "Page") => textPdf(Array.from({ length: n }, (_, i) => `${word} ${i + 1}`));
 /** Claude 改了一个文件 */
-const claudeEdits = (path: string) => push("c2ly-activity", { tool: "fs_write", path, old: "", new: "x", ok: true, at: Date.now(), root: "/work" });
+const claudeEdits = (path: string) =>
+  push("c2ly-activity", { tool: "fs_write", path, old: "", new: "x", ok: true, at: Date.now(), root: "/work" });
 
 test("PDF：文字能选，滚到哪画到哪，离远了就放掉", async () => {
   put("/work/合同.pdf", pages(40));
@@ -76,7 +83,8 @@ test("PDF：文字能选，滚到哪画到哪，离远了就放掉", async () =>
 });
 
 test("看着一份 PDF 时在输入框加另一份，两边都正常", async () => {
-  put("/work/看.pdf", pages(30)); put("/u/附.pdf", pages(2, "Other"));
+  put("/work/看.pdf", pages(30));
+  put("/u/附.pdf", pages(2, "Other"));
   await open("看.pdf");
   await expect.element(text("Page 1")).toBeVisible();
   expect((await native.pdfInfo("/u/附.pdf", { text: true })).pages[1].text).toContain("Other 2");
@@ -93,7 +101,20 @@ test("Word：排好版的正文", async () => {
 });
 
 test("Excel：切工作表，点单元格看公式", async () => {
-  put("/work/账.xlsx", xlsx({ 一月: [["项目", "金额"], ["房租", 3000], ["合计", 3000]], 二月: [["水电", 120]] }, { B3: "SUM(B2:B2)" }));
+  put(
+    "/work/账.xlsx",
+    xlsx(
+      {
+        一月: [
+          ["项目", "金额"],
+          ["房租", 3000],
+          ["合计", 3000],
+        ],
+        二月: [["水电", 120]],
+      },
+      { B3: "SUM(B2:B2)" },
+    ),
+  );
   await open("账.xlsx");
   await expect.element(page.getByRole("cell", { name: "房租" })).toBeVisible();
   await userEvent.click(page.getByRole("cell", { name: "3000" }).last());
@@ -104,7 +125,13 @@ test("Excel：切工作表，点单元格看公式", async () => {
 });
 
 test("表格里合并的单元格占满它的范围，后面的格子不串位", async () => {
-  const bytes = xlsx({ 表: [["标题", "", "右"], ["", "", "下"], ["甲", "乙", "丙"]] });
+  const bytes = xlsx({
+    表: [
+      ["标题", "", "右"],
+      ["", "", "下"],
+      ["甲", "乙", "丙"],
+    ],
+  });
   const wb = XLSX.read(bytes, { type: "array" });
   wb.Sheets["表"]["!merges"] = [XLSX.utils.decode_range("A1:B2")];
   put("/work/合并.xlsx", new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" })));
@@ -138,7 +165,8 @@ test("看着长表格的末尾，文件被改短：还看得到内容", async ()
   await expect.element(text("第1行")).toBeVisible();
   scroller().scrollTop = scroller().scrollHeight;
   await expect.element(text("第5000行")).toBeVisible();
-  put("/work/长.csv", rows(60)); await claudeEdits("长.csv");
+  put("/work/长.csv", rows(60));
+  await claudeEdits("长.csv");
   await expect.element(text(/共 61 行/)).toBeVisible();
   // 当场就有，不是一段段慢慢退回来
   expect(text("第60行").query()).not.toBeNull();
@@ -169,7 +197,9 @@ test("图片：先适应宽度，点一下看原尺寸", async () => {
 });
 
 test("Markdown：排好版，能看源码；里面的相对链接和图片按它自己的文件夹找", async () => {
-  put("/work/docs/说明.md", "# 用法\n\n看[细节](细节.md)\n\n![图](img/a.png)\n"); put("/work/docs/细节.md", "# 第二页"); put("/work/docs/img/a.png", await png(30, 30));
+  put("/work/docs/说明.md", "# 用法\n\n看[细节](细节.md)\n\n![图](img/a.png)\n");
+  put("/work/docs/细节.md", "# 第二页");
+  put("/work/docs/img/a.png", await png(30, 30));
   await open("docs/说明.md");
   await expect.element(page.getByRole("heading", { name: "用法" })).toBeVisible();
   await expect.poll(() => document.querySelector<HTMLImageElement>(".fv-md img")?.naturalWidth).toBe(30);
@@ -204,8 +234,15 @@ test("超过 512 KB 的文本：显示开头一段，说清楚没显示完", asy
 
 test("打不开的：写出文件名和大小，可以用默认应用打开", async () => {
   const opened: string[] = [];
-  useDisk({ "ws.classify": (a) => ({ action: "open", path: a.path }), "ws.open": (a) => { opened.push(a.path); return {}; } });
-  put("/work/数据.bin", new Uint8Array(2048)); put("/work/坏.pdf", "不是 PDF");
+  useDisk({
+    "ws.classify": (a) => ({ action: "open", path: a.path }),
+    "ws.open": (a) => {
+      opened.push(a.path);
+      return {};
+    },
+  });
+  put("/work/数据.bin", new Uint8Array(2048));
+  put("/work/坏.pdf", "不是 PDF");
   await open("数据.bin");
   await expect.element(text(/2 KB/)).toBeVisible();
   await userEvent.click(button("用默认应用打开").last()); // 正文里那颗；工具栏的图标按钮同名
@@ -233,9 +270,11 @@ test("Claude 改了正在看的文件：自动换成新内容，滚动位置不�
 });
 
 test("窗口重新获得焦点、一轮结束时也会看文件有没有变", async () => {
-  put("/work/a.txt", "一"); await open("a.txt");
+  put("/work/a.txt", "一");
+  await open("a.txt");
   await expect.element(text("一")).toBeVisible();
-  put("/work/a.txt", "二"); window.dispatchEvent(new Event("focus"));
+  put("/work/a.txt", "二");
+  window.dispatchEvent(new Event("focus"));
   await expect.element(text("二")).toBeVisible();
   await list(conv("a", "甲", { folder: "/work", on_computer: true, running: true }));
   put("/work/a.txt", "三");
@@ -244,11 +283,14 @@ test("窗口重新获得焦点、一轮结束时也会看文件有没有变", as
 });
 
 test("正在编辑时不自动换掉", async () => {
-  put("/work/a.txt", "旧"); await open("a.txt");
+  put("/work/a.txt", "旧");
+  await open("a.txt");
   await userEvent.click(button("编辑"));
   const area = page.getByRole("textbox", { name: "编辑 a.txt" });
   await userEvent.fill(area, "我改的");
-  put("/work/a.txt", "Claude 改的"); await claudeEdits("a.txt"); window.dispatchEvent(new Event("focus"));
+  put("/work/a.txt", "Claude 改的");
+  await claudeEdits("a.txt");
+  window.dispatchEvent(new Event("focus"));
   await new Promise((r) => setTimeout(r, 200));
   await expect.element(area).toHaveValue("我改的");
 });
@@ -256,11 +298,25 @@ test("正在编辑时不自动换掉", async () => {
 // ---- 回答里的链接 ----
 test("点回答里的文件：项目里的在右侧打开，项目外的用默认应用打开", async () => {
   const opened: string[] = [];
-  useDisk({ "ws.classify": (a) => ({ action: "open", path: a.path }), "ws.open": (a) => { opened.push(a.path); return {}; } });
-  put("/work/报告.pdf", pages(1, "Report")); put("/tmp/外面.pdf", pages(1));
-  await history("a", [{ kind: "text", text: "写好了：[报告](/work/报告.pdf)，另一份在 [外面](/tmp/外面.pdf)" }] as never);
+  useDisk({
+    "ws.classify": (a) => ({ action: "open", path: a.path }),
+    "ws.open": (a) => {
+      opened.push(a.path);
+      return {};
+    },
+  });
+  put("/work/报告.pdf", pages(1, "Report"));
+  put("/tmp/外面.pdf", pages(1));
+  await history("a", [
+    { kind: "text", text: "写好了：[报告](/work/报告.pdf)，另一份在 [外面](/tmp/外面.pdf)" },
+  ] as never);
   st().setPanel(false);
-  await show(<div style={{ display: "flex", height: "100%" }}><Chat /><RightPanel /></div>);
+  await show(
+    <div style={{ display: "flex", height: "100%" }}>
+      <Chat />
+      <RightPanel />
+    </div>,
+  );
   await userEvent.click(text("报告"));
   await expect.element(text("Report 1")).toBeVisible();
   expect(opened).toEqual([]);
@@ -279,12 +335,26 @@ test("Markdown 文件里的未闭合强调符号按原文显示", async () => {
 
 test("工具栏只占一排：返回、路径、切换和打开方式在同一行；面板最窄时换行也不挤出去", async () => {
   put("/work/src/说明.md", "# 用法\n");
-  const rowOf = (el: Element) => { const r = el.getBoundingClientRect(); return [r.top, r.bottom]; };
-  const sameRow = (a: Element, b: Element) => { const [t1, b1] = rowOf(a), [t2, b2] = rowOf(b); return t1 < b2 && t2 < b1; };
+  const rowOf = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return [r.top, r.bottom];
+  };
+  const sameRow = (a: Element, b: Element) => {
+    const [t1, b1] = rowOf(a),
+      [t2, b2] = rowOf(b);
+    return t1 < b2 && t2 < b1;
+  };
   await open("src/说明.md");
-  const back = button("返回"), src = button("源码"), reveal = page.getByRole("button", { name: /访达|资源管理器/ });
+  const back = button("返回"),
+    src = button("源码"),
+    reveal = page.getByRole("button", { name: /访达|资源管理器/ });
   await expect.element(reveal).toBeVisible();
-  for (const b of [src, reveal, page.getByRole("button", { name: /^@$|插入到输入框/ }), page.getByRole("button", { name: /默认应用/ })])
+  for (const b of [
+    src,
+    reveal,
+    page.getByRole("button", { name: /^@$|插入到输入框/ }),
+    page.getByRole("button", { name: /默认应用/ }),
+  ])
     expect(sameRow(back.element(), b.element())).toBe(true);
 
   // 面板最窄的宽度：东西可以换到第二行，但每颗按钮都在面板里、字装得下

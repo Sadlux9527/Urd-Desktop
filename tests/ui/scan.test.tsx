@@ -23,12 +23,15 @@ let ocrAt: number[] = [];
 const pageTimes: number[] = [];
 let headGate: Promise<void> | null; // 识别某页之前先读 8 字节文件头，卡在这里时这页已经开始、还没画
 let heads = 0; // 开始识别的页数（读文件头的次数）
-let dropAt = 0, firstHead = 0, lastOcr = 0; // 诊断用：放进文件、第一页开始读、最后一次识别返回的时刻
+let dropAt = 0,
+  firstHead = 0,
+  lastOcr = 0; // 诊断用：放进文件、第一页开始读、最后一次识别返回的时刻
 
 const colorAt = async (img: { media_type: string; data: string }) => {
   const bmp = await createImageBitmap(new Blob([native.b64ToBytes(img.data) as BlobPart], { type: img.media_type }));
   // 普通 canvas：Windows 上的 Playwright WebKit 没有 OffscreenCanvas
-  const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height }), g = c.getContext("2d", { willReadFrequently: true })!;
+  const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height }),
+    g = c.getContext("2d", { willReadFrequently: true })!;
   g.drawImage(bmp, 0, 0);
   const px = [...g.getImageData(bmp.width >> 1, bmp.height >> 1, 1, 1).data].slice(0, 3);
   bmp.close();
@@ -46,21 +49,50 @@ const colorAt = async (img: { media_type: string; data: string }) => {
 beforeEach(async () => {
   pageTimes.length = 0;
   for (const k of Object.keys(disk)) delete disk[k];
-  conf = () => 1; gate = null; ocrAt = []; headGate = null; heads = 0; dropAt = firstHead = lastOcr = 0;
+  conf = () => 1;
+  gate = null;
+  ocrAt = [];
+  headGate = null;
+  heads = 0;
+  dropAt = firstHead = lastOcr = 0;
   fake.on.native = async ({ op, args, ...more }: any) => {
     const a = args ?? more;
-    if (op === "hello") return { bundleId: "test", platform: "mac", dataDir: "/data", ops: [], limits: { readMax: 8 << 20 } };
+    if (op === "hello")
+      return { bundleId: "test", platform: "mac", dataDir: "/data", ops: [], limits: { readMax: 8 << 20 } };
     const b = disk[a.path];
-    if (op === "fs.read" && a.offset === 0 && a.length === 8) { heads++; firstHead ||= performance.now(); await headGate; }
-    if (op === "fs.stat") return { path: a.path, exists: !!b, type: "file", size: b?.length ?? 0, mtimeMs: b?.length ?? 0 };
-    if (op === "fs.read" && b) { const part = b.subarray(a.offset ?? 0, (a.offset ?? 0) + (a.length > 0 ? a.length : b.length)); return { b64: native.bytesToB64(part), offset: a.offset ?? 0, length: part.length, size: b.length, eof: (a.offset ?? 0) + part.length >= b.length, mtimeMs: b.length }; }
+    if (op === "fs.read" && a.offset === 0 && a.length === 8) {
+      heads++;
+      firstHead ||= performance.now();
+      await headGate;
+    }
+    if (op === "fs.stat")
+      return { path: a.path, exists: !!b, type: "file", size: b?.length ?? 0, mtimeMs: b?.length ?? 0 };
+    if (op === "fs.read" && b) {
+      const part = b.subarray(a.offset ?? 0, (a.offset ?? 0) + (a.length > 0 ? a.length : b.length));
+      return {
+        b64: native.bytesToB64(part),
+        offset: a.offset ?? 0,
+        length: part.length,
+        size: b.length,
+        eof: (a.offset ?? 0) + part.length >= b.length,
+        mtimeMs: b.length,
+      };
+    }
     if (op === "ocr.image") {
       const n = a.page;
       ocrAt.push(n);
       await gate;
       lastOcr = performance.now();
       pageTimes.push(Math.round(lastOcr - dropAt));
-      return { text: conf(n) ? `第${n}页认出来的字` : "", avgConfidence: conf(n), width: 1, height: 1, page: n, ms: 1, lines: [] };
+      return {
+        text: conf(n) ? `第${n}页认出来的字` : "",
+        avgConfidence: conf(n),
+        width: 1,
+        height: 1,
+        page: n,
+        ms: 1,
+        lines: [],
+      };
     }
     throw "没有这个操作";
   };
@@ -70,7 +102,10 @@ beforeEach(async () => {
   await history("a", []);
   await show(<Composer />);
 });
-afterEach(() => { for (const k of Object.keys(fake.on)) delete fake.on[k]; useDrafts.setState({ buckets: {} }); });
+afterEach(() => {
+  for (const k of Object.keys(fake.on)) delete fake.on[k];
+  useDrafts.setState({ buckets: {} });
+});
 
 const drop = async (path: string, pages: Parameters<typeof scanPdf>[0], scale = 1) => {
   disk[path] = scanPdf(pages, scale);
@@ -86,15 +121,25 @@ const recognized = async (n: number, options?: { timeout: number }) => {
     await expect.element(page.getByText(new RegExp(`已识别 ${n} 页`)), options).toBeVisible();
   } catch (e) {
     const ms = (t: number) => (t ? `${Math.round(t - dropAt)}ms` : "没有");
-    const status = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "").find((t) => t.includes("扫描件")) ?? "找不到卡片";
-    throw Object.assign(e as Error, { message: `${(e as Error).message}\n放进文件后：第一页开始读 ${ms(firstHead)}，最后一次识别返回 ${ms(lastOcr)}，现在 ${ms(performance.now())}；开始读 ${heads} 页，识别过 ${ocrAt.length} 页，各页返回(ms) ${pageTimes.join(",")}；卡片：${status}` });
+    const status =
+      [...document.querySelectorAll("button")].map((b) => b.textContent ?? "").find((t) => t.includes("扫描件")) ??
+      "找不到卡片";
+    throw Object.assign(e as Error, {
+      message: `${(e as Error).message}\n放进文件后：第一页开始读 ${ms(firstHead)}，最后一次识别返回 ${ms(lastOcr)}，现在 ${ms(performance.now())}；开始读 ${heads} 页，识别过 ${ocrAt.length} 页，各页返回(ms) ${pageTimes.join(",")}；卡片：${status}`,
+    });
   }
 };
-const send = async () => { await userEvent.click(box); await userEvent.keyboard("{Enter}"); };
+const send = async () => {
+  await userEvent.click(box);
+  await userEvent.keyboard("{Enter}");
+};
 const sent = async () => {
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1), { timeout: 10_000 });
   const m = got("chat_send")[0];
-  return { text: m.text as string, pics: await Promise.all((m.images ?? []).map(colorAt)) as Awaited<ReturnType<typeof colorAt>>[] };
+  return {
+    text: m.text as string,
+    pics: (await Promise.all((m.images ?? []).map(colorAt))) as Awaited<ReturnType<typeof colorAt>>[],
+  };
 };
 
 test("三页的扫描件：不用点，自动识别；三页的图都附上，图上写着页码", async () => {
@@ -104,7 +149,10 @@ test("三页的扫描件：不用点，自动识别；三页的图都附上，�
   await send();
   const m = await sent();
   expect(m.pics.map((p) => p.page)).toEqual([1, 2, 3]);
-  for (const p of m.pics) { expect(p.side).toBe(1568); expect(p.labelled).toBe(true); }
+  for (const p of m.pics) {
+    expect(p.side).toBe(1568);
+    expect(p.labelled).toBe(true);
+  }
   expect(m.text).toContain("第2页认出来的字");
   expect(m.text.match(/附了这页的图/g)).toHaveLength(3);
   expect(m.text).toContain("以图为准");
@@ -135,7 +183,11 @@ test("自动附的图可以取消", async () => {
 
 test("双面扫描的空白背面不占附图的名额", async () => {
   conf = (n) => (n % 2 ? (n === 7 ? 0.3 : 1) : 0);
-  await drop("/u/双面.pdf", range(14).map((n) => (n % 2 ? color(n) : null)), SMALL);
+  await drop(
+    "/u/双面.pdf",
+    range(14).map((n) => (n % 2 ? color(n) : null)),
+    SMALL,
+  );
   await recognized(14, { timeout: 15_000 });
   await send();
   expect((await sent()).pics.map((p) => p.page)).toEqual([7]);
@@ -152,7 +204,9 @@ test("还没识别完就发：图都附得上的照常发", async () => {
 
 test("还没识别完就发，有的页又没附图：先问；选等识别完，好了自动发", async () => {
   let open!: () => void;
-  gate = new Promise((ok) => { open = ok; });
+  gate = new Promise((ok) => {
+    open = ok;
+  });
   await drop("/u/长.pdf", range(8).map(color), SMALL);
   await expect.element(page.getByText(/识别中/)).toBeVisible();
   await send();
@@ -169,13 +223,19 @@ test("窗口最小化或被挡住时照样识别、照样画页面图", async ()
   try {
     disk["/u/后台.pdf"] = scanPdf(range(2).map(color));
     expect((await native.ocr("/u/后台.pdf", 2)).text).toBe("第2页认出来的字");
-    expect((await colorAt({ media_type: "image/png", data: (await native.renderPage("/u/后台.pdf", 2)).png })).page).toBe(2);
-  } finally { raf.mockRestore(); }
+    expect(
+      (await colorAt({ media_type: "image/png", data: (await native.renderPage("/u/后台.pdf", 2)).png })).page,
+    ).toBe(2);
+  } finally {
+    raf.mockRestore();
+  }
 });
 
 test("点停止：不再识别后面的页", async () => {
   let open!: () => void;
-  headGate = new Promise((ok) => { open = ok; });
+  headGate = new Promise((ok) => {
+    open = ok;
+  });
   // 文件名在 PDF 解析前就有。等卡片确认是扫描件，再检查第 1 页的读请求。
   try {
     await drop("/u/长.pdf", range(8).map(color), 1 / 8);
@@ -186,10 +246,14 @@ test("点停止：不再识别后面的页", async () => {
     open();
     // 在途的第 1 页照常识别完，剩下 7 页没动
     await expect.element(page.getByRole("button", { name: "识别文字（7 页）" })).toBeVisible();
-    await expect.poll(() => useDrafts.getState().buckets["c1::a"]?.atts.find((x) => x.path === "/u/长.pdf")?.ocrBusy).toBe(false);
+    await expect
+      .poll(() => useDrafts.getState().buckets["c1::a"]?.atts.find((x) => x.path === "/u/长.pdf")?.ocrBusy)
+      .toBe(false);
     expect(heads).toBe(1);
     expect(ocrAt).toEqual([1]);
-  } finally { open(); } // 中途挂了也放掉卡住的读请求，不留给下一条
+  } finally {
+    open();
+  } // 中途挂了也放掉卡住的读请求，不留给下一条
 });
 
 test("附件太长：改成只给路径，让 Claude 自己打开", async () => {

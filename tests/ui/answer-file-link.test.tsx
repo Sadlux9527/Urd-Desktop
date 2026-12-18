@@ -13,7 +13,14 @@ test("回答里的项目文件链接：点了在右侧打开这个文件", async
   await list(conv("fl", "文件链接", { folder: "/work" }));
   useC2.getState().open("fl");
   await show(<Chat />);
-  await history("fl", seal([user("写在哪了"), text("写在 [说明.md](docs/%E8%AF%B4%E6%98%8E.md) 里，网页版见 [官网](https://example.com)。"), stats()]));
+  await history(
+    "fl",
+    seal([
+      user("写在哪了"),
+      text("写在 [说明.md](docs/%E8%AF%B4%E6%98%8E.md) 里，网页版见 [官网](https://example.com)。"),
+      stats(),
+    ]),
+  );
   const link = page.getByRole("link", { name: "说明.md", exact: true });
   await expect.element(link).toBeVisible();
   await userEvent.click(link);

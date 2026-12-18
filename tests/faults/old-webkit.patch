@@ -3,10 +3,10 @@ bug：旧系统不支持的正则写法导致启动失败（aafa667）
 变红：源码里没有旧 WebKit 不认识的正则写法
 
 diff --git a/src/markdown.ts b/src/markdown.ts
-index 8138658..10a227c 100644
+index 0fcbc7c..191d8af 100644
 --- a/src/markdown.ts
 +++ b/src/markdown.ts
-@@ -82,4 +82,4 @@ const mathInlineExt = {
+@@ -127,4 +127,4 @@ const mathInlineExt = {
      // 行内 $...$：首尾不紧跟空格、后面不直接接数字（避免把 $5 ... $10 当公式）；不用后行断言，兼容 macOS 12 / Safari < 16.4
 -    const m1 = /^\$(?!\s)((?:[^$\\\n]|\\.)+?)\$(?!\d)/.exec(src);
 -    if (m1 && !/\s$/.test(m1[1])) return { type: "mathInline", raw: m1[0], tex: m1[1], display: false };

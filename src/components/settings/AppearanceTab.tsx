@@ -3,14 +3,31 @@ import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { isCoreMode } from "../../bridge";
 import {
-  useUiPrefs, type ChatWidth, type ComposerGap, type SidebarCollapsedMode, type SidebarDensity, type SidebarEntryId,
+  useUiPrefs,
+  type ChatWidth,
+  type ComposerGap,
+  type SidebarCollapsedMode,
+  type SidebarDensity,
+  type SidebarEntryId,
   type SidebarStatusSide,
 } from "../../ui-prefs";
 import { keys } from "../../paths";
 import {
-  PALETTES, PROSE_SONG_STACK, contrastRatio, resolveCssColor, resolveCssHex, updateTheme, useTheme,
-  type Appearance, type BrandMode, type CodeFont, type CustomColors, type Motion, type ProseFont,
-  type Theme, type UiFont,
+  PALETTES,
+  PROSE_SONG_STACK,
+  contrastRatio,
+  resolveCssColor,
+  resolveCssHex,
+  updateTheme,
+  useTheme,
+  type Appearance,
+  type BrandMode,
+  type CodeFont,
+  type CustomColors,
+  type Motion,
+  type ProseFont,
+  type Theme,
+  type UiFont,
 } from "../../theme";
 import { saveHomePrefs, useHomePrefs, type HomeLayout } from "../Home";
 import { PopItem, Popover, Segments, Switch, menuKeys } from "../ui";
@@ -32,19 +49,49 @@ type FontOpt<T extends string> = { value: T; label: string; desc: string; family
 
 const PROSE_OPTS: FontOpt<ProseFont>[] = [
   { value: "serif", label: "Anthropic 衬线", desc: "长文阅读衬线体", family: "var(--dsh-claude-font-serif)" },
-  { value: "serif-song", label: "衬线 + 中文宋体", desc: "英文 Anthropic 衬线，中文思源宋体（没装则用系统宋体）", family: PROSE_SONG_STACK },
+  {
+    value: "serif-song",
+    label: "衬线 + 中文宋体",
+    desc: "英文 Anthropic 衬线，中文思源宋体（没装则用系统宋体）",
+    family: PROSE_SONG_STACK,
+  },
   { value: "sans", label: "无衬线", desc: "与界面一致的现代无衬线", family: "var(--dsw-font-family)" },
-  { value: "system", label: "系统默认", desc: "苹方 / SF Pro 原生体", family: "-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" },
+  {
+    value: "system",
+    label: "系统默认",
+    desc: "苹方 / SF Pro 原生体",
+    family: "-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif",
+  },
 ];
 const UI_OPTS: FontOpt<UiFont>[] = [
   { value: "default", label: "Anthropic Sans", desc: "默认 Claude 界面无衬线", family: "var(--dsw-font-family)" },
-  { value: "inter", label: "Inter", desc: "紧凑清晰的几何无衬线", family: "'Claude Style Inter',-apple-system,'PingFang SC',sans-serif" },
-  { value: "system", label: "系统默认", desc: "SF Pro / 苹方原生体", family: "-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC',sans-serif" },
+  {
+    value: "inter",
+    label: "Inter",
+    desc: "紧凑清晰的几何无衬线",
+    family: "'Claude Style Inter',-apple-system,'PingFang SC',sans-serif",
+  },
+  {
+    value: "system",
+    label: "系统默认",
+    desc: "SF Pro / 苹方原生体",
+    family: "-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC',sans-serif",
+  },
 ];
 const CODE_OPTS: FontOpt<CodeFont>[] = [
   { value: "anthropic", label: "Anthropic Mono", desc: "默认等宽代码体", family: "var(--dsh-claude-font-code)" },
-  { value: "jetbrains", label: "JetBrains Mono", desc: "高辨识度编程等宽体", family: "'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace" },
-  { value: "system", label: "系统等宽", desc: "SF Mono / Menlo 原生体", family: "ui-monospace,'SF Mono',Menlo,Monaco,monospace" },
+  {
+    value: "jetbrains",
+    label: "JetBrains Mono",
+    desc: "高辨识度编程等宽体",
+    family: "'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace",
+  },
+  {
+    value: "system",
+    label: "系统等宽",
+    desc: "SF Mono / Menlo 原生体",
+    family: "ui-monospace,'SF Mono',Menlo,Monaco,monospace",
+  },
 ];
 
 function TypefaceCard<T extends string>({
@@ -92,7 +139,15 @@ function TypefaceCard<T extends string>({
         <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           <div className="pop-label">{roleLabel}</div>
           {options.map((o) => (
-            <PopItem key={o.value} tick={o.value === value} desc={o.desc} onClick={() => { onChange(o.value); setOpen(false); }}>
+            <PopItem
+              key={o.value}
+              tick={o.value === value}
+              desc={o.desc}
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+            >
               <span style={{ fontFamily: o.family }}>{o.label}</span>
             </PopItem>
           ))}
@@ -120,11 +175,16 @@ function ZoomControl({
 }) {
   const pct = Math.round(value * 100);
   const [draft, setDraft] = useState(String(pct));
-  useEffect(() => { setDraft(String(pct)); }, [pct]);
+  useEffect(() => {
+    setDraft(String(pct));
+  }, [pct]);
 
   const commit = (raw: string) => {
     const n = Number(raw);
-    if (!Number.isFinite(n)) { setDraft(String(pct)); return; }
+    if (!Number.isFinite(n)) {
+      setDraft(String(pct));
+      return;
+    }
     const clamped = Math.min(max, Math.max(min, Math.round(n / (step * 100)) * step));
     onChange(Number(clamped.toFixed(2)));
     setDraft(String(Math.round(clamped * 100)));
@@ -133,7 +193,9 @@ function ZoomControl({
   return (
     <div className="zoom-ctl">
       {value !== 1 && (
-        <button type="button" className="zoom-reset" onClick={() => onChange(1)}>恢复默认</button>
+        <button type="button" className="zoom-reset" onClick={() => onChange(1)}>
+          恢复默认
+        </button>
       )}
       <div className="zoom-field">
         <input
@@ -144,12 +206,24 @@ function ZoomControl({
           onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
           onBlur={() => commit(draft)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); commit(draft); (e.currentTarget as HTMLInputElement).blur(); }
-            if (e.key === "ArrowUp") { e.preventDefault(); onChange(Math.min(max, Number((value + step).toFixed(2)))); }
-            if (e.key === "ArrowDown") { e.preventDefault(); onChange(Math.max(min, Number((value - step).toFixed(2)))); }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit(draft);
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              onChange(Math.min(max, Number((value + step).toFixed(2))));
+            }
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              onChange(Math.max(min, Number((value - step).toFixed(2))));
+            }
           }}
         />
-        <span className="zoom-unit" aria-hidden="true">%</span>
+        <span className="zoom-unit" aria-hidden="true">
+          %
+        </span>
         <div className="zoom-pop" role="presentation">
           <span className="zoom-end">{Math.round(min * 100)}%</span>
           <input
@@ -170,7 +244,11 @@ function ZoomControl({
 
 type LookPage = AppearanceSubTab;
 const LOOK_PAGES: { value: LookPage; label: string }[] = [
-  { value: "theme", label: "主题" }, { value: "type", label: "文字" }, { value: "home", label: "首页与动效" }, { value: "side", label: "侧栏与品牌" }, { value: "chat", label: "对话与输入" },
+  { value: "theme", label: "主题" },
+  { value: "type", label: "文字" },
+  { value: "home", label: "首页与动效" },
+  { value: "side", label: "侧栏与品牌" },
+  { value: "chat", label: "对话与输入" },
 ];
 
 const isLookPage = (v?: string): v is LookPage => LOOK_PAGES.some((p) => p.value === v);
@@ -216,150 +294,192 @@ export function AppearanceTab() {
     <div className="set-pane">
       <Segments<LookPage> label="外观分类" value={sub} onChange={setSub} options={LOOK_PAGES} />
 
-      {sub === "theme" && <>
-      <SettingRow title="外观模式">
-        <Segments<Appearance>
-          small
-          label="外观模式"
-          value={theme.appearance}
-          onChange={(a) => update({ appearance: a }, true)}
-          options={[{ value: "system", label: "跟随系统" }, { value: "light", label: "浅色" }, { value: "dark", label: "深色" }]}
-        />
-      </SettingRow>
-      <div className="set-block">
-        <div className="set-t">配色方案</div>
-        <div className="pal-grid" role="radiogroup" aria-label="配色方案">
-          {PALETTES.map((p) => {
-            const active = theme.palette === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={"dsh-card pal-card" + (active ? " is-active" : "")}
-                onClick={() => update({ palette: p.id }, true)}
-              >
-                <div className="pal-swatches" aria-hidden="true">
-                  {p.swatches.map((hex, i) => (
-                    <span key={i} className="pal-disc" style={{ color: hex }} />
-                  ))}
-                </div>
-                <div className="pal-name">{p.name}</div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="set-block">
-        <div className="set-head-row">
-          <div>
-            <div className="set-t">自定义颜色</div>
-            <div className="set-d">改当前配色里的某个颜色，看不清的会标黄</div>
+      {sub === "theme" && (
+        <>
+          <SettingRow title="外观模式">
+            <Segments<Appearance>
+              small
+              label="外观模式"
+              value={theme.appearance}
+              onChange={(a) => update({ appearance: a }, true)}
+              options={[
+                { value: "system", label: "跟随系统" },
+                { value: "light", label: "浅色" },
+                { value: "dark", label: "深色" },
+              ]}
+            />
+          </SettingRow>
+          <div className="set-block">
+            <div className="set-t">配色方案</div>
+            <div className="pal-grid" role="radiogroup" aria-label="配色方案">
+              {PALETTES.map((p) => {
+                const active = theme.palette === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={"dsh-card pal-card" + (active ? " is-active" : "")}
+                    onClick={() => update({ palette: p.id }, true)}
+                  >
+                    <div className="pal-swatches" aria-hidden="true">
+                      {p.swatches.map((hex, i) => (
+                        <span key={i} className="pal-disc" style={{ color: hex }} />
+                      ))}
+                    </div>
+                    <div className="pal-name">{p.name}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          {Object.keys(theme.custom).length > 0 && (
-            <button type="button" className="p-btn" onClick={() => update({ custom: {} })}>恢复预设</button>
-          )}
-        </div>
-        <div className="color-grid">
-          {COLOR_FIELDS.map((f) => {
-            const val = theme.custom[f.key] || "";
-            const ratio = ratios[f.key];
-            const low = ratio != null && ratio < f.minRatio;
-            return (
-              <div key={f.key} className="color-row">
-                <span className="color-name">{f.label}</span>
-                <input
-                  type="color"
-                  value={val || resolvedHex[f.key] || "#d97757"}
-                  aria-label={f.label}
-                  onChange={(e) => setCustom(f.key, e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="color-hex"
-                  value={val}
-                  placeholder="预设"
-                  onChange={(e) => setCustom(f.key, e.target.value.trim() || undefined)}
-                />
-                <span className={"contrast-tag" + (low ? " warn" : "")} title={`建议至少 ${f.minRatio}:1`}>
-                  {ratio != null ? `${ratio.toFixed(1)}:1${low ? " 偏低" : ""}` : "—"}
-                </span>
-                {val && <button type="button" className="p-btn" onClick={() => setCustom(f.key, undefined)}>重置</button>}
+
+          <div className="set-block">
+            <div className="set-head-row">
+              <div>
+                <div className="set-t">自定义颜色</div>
+                <div className="set-d">改当前配色里的某个颜色，看不清的会标黄</div>
               </div>
-            );
-          })}
-        </div>
-      </div>
+              {Object.keys(theme.custom).length > 0 && (
+                <button type="button" className="p-btn" onClick={() => update({ custom: {} })}>
+                  恢复预设
+                </button>
+              )}
+            </div>
+            <div className="color-grid">
+              {COLOR_FIELDS.map((f) => {
+                const val = theme.custom[f.key] || "";
+                const ratio = ratios[f.key];
+                const low = ratio != null && ratio < f.minRatio;
+                return (
+                  <div key={f.key} className="color-row">
+                    <span className="color-name">{f.label}</span>
+                    <input
+                      type="color"
+                      value={val || resolvedHex[f.key] || "#d97757"}
+                      aria-label={f.label}
+                      onChange={(e) => setCustom(f.key, e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="color-hex"
+                      value={val}
+                      placeholder="预设"
+                      onChange={(e) => setCustom(f.key, e.target.value.trim() || undefined)}
+                    />
+                    <span className={"contrast-tag" + (low ? " warn" : "")} title={`建议至少 ${f.minRatio}:1`}>
+                      {ratio != null ? `${ratio.toFixed(1)}:1${low ? " 偏低" : ""}` : "—"}
+                    </span>
+                    {val && (
+                      <button type="button" className="p-btn" onClick={() => setCustom(f.key, undefined)}>
+                        重置
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
-      </>}
+      {sub === "type" && (
+        <>
+          <div className="set-block">
+            <div className="set-t">字体</div>
+            <div className="set-d">点卡片换字体</div>
+            <div className="tf-grid">
+              <TypefaceCard
+                roleLabel="正文字体"
+                sampleTitle="Aa 正文"
+                sampleSub="清晰自然的长文节奏"
+                value={theme.proseFont}
+                options={PROSE_OPTS}
+                onChange={(proseFont) => update({ proseFont })}
+              />
+              <TypefaceCard
+                roleLabel="界面字体"
+                sampleTitle="Aa 界面"
+                sampleSub="按钮、侧栏与控件"
+                value={theme.uiFont}
+                options={UI_OPTS}
+                onChange={(uiFont) => update({ uiFont })}
+              />
+              <TypefaceCard
+                roleLabel="代码字体"
+                sampleTitle="fn() {}"
+                sampleSub="const ok = true;"
+                value={theme.codeFont}
+                options={CODE_OPTS}
+                onChange={(codeFont) => update({ codeFont })}
+              />
+            </div>
+          </div>
+          <SettingRow title="页面缩放" desc="整个界面一起放大缩小">
+            <ZoomControl
+              label="页面缩放"
+              value={theme.zoom}
+              min={0.85}
+              max={1.25}
+              step={0.05}
+              onChange={(zoom) => update({ zoom })}
+            />
+          </SettingRow>
+          <SettingRow title="界面字号" desc="只改文字大小">
+            <ZoomControl
+              label="界面字号"
+              value={theme.fontScale}
+              min={0.9}
+              max={1.2}
+              step={0.05}
+              onChange={(fontScale) => update({ fontScale })}
+            />
+          </SettingRow>
+        </>
+      )}
 
-      {sub === "type" && <>
-      <div className="set-block">
-        <div className="set-t">字体</div>
-        <div className="set-d">点卡片换字体</div>
-        <div className="tf-grid">
-          <TypefaceCard
-            roleLabel="正文字体"
-            sampleTitle="Aa 正文"
-            sampleSub="清晰自然的长文节奏"
-            value={theme.proseFont}
-            options={PROSE_OPTS}
-            onChange={(proseFont) => update({ proseFont })}
-          />
-          <TypefaceCard
-            roleLabel="界面字体"
-            sampleTitle="Aa 界面"
-            sampleSub="按钮、侧栏与控件"
-            value={theme.uiFont}
-            options={UI_OPTS}
-            onChange={(uiFont) => update({ uiFont })}
-          />
-          <TypefaceCard
-            roleLabel="代码字体"
-            sampleTitle="fn() {}"
-            sampleSub="const ok = true;"
-            value={theme.codeFont}
-            options={CODE_OPTS}
-            onChange={(codeFont) => update({ codeFont })}
-          />
-        </div>
-      </div>
-      <SettingRow title="页面缩放" desc="整个界面一起放大缩小">
-        <ZoomControl label="页面缩放" value={theme.zoom} min={0.85} max={1.25} step={0.05} onChange={(zoom) => update({ zoom })} />
-      </SettingRow>
-      <SettingRow title="界面字号" desc="只改文字大小">
-        <ZoomControl label="界面字号" value={theme.fontScale} min={0.9} max={1.2} step={0.05} onChange={(fontScale) => update({ fontScale })} />
-      </SettingRow>
-
-      </>}
-
-      {sub === "side" && <><SidebarSettingsSection /><BrandSection theme={theme} update={update} /></>}
+      {sub === "side" && (
+        <>
+          <SidebarSettingsSection />
+          <BrandSection theme={theme} update={update} />
+        </>
+      )}
       {sub === "chat" && <ChatComposerSettingsSection />}
 
-      {sub === "home" && <>
-      <SettingRow title="新对话页版面" desc="概览有用量和活跃热力图，经典只有居中的输入框">
-        <Segments<HomeLayout>
-          small
-          label="新对话页版面"
-          value={homePrefs.layout}
-          onChange={(layout) => saveHomePrefs({ layout })}
-          options={[
-            { value: "studio", label: "概览版面" },
-            { value: "classic", label: "经典居中" },
-          ]}
-        />
-      </SettingRow>
-      <SettingRow title="新对话页水波纹背景" desc="鼠标经过时泛起点阵波纹">
-        <Switch on={homePrefs.ripple} onChange={(v) => saveHomePrefs({ ripple: v })} label="新对话页水波纹背景" />
-      </SettingRow>
-      <SettingRow title="动效档位" desc="「减弱」会关掉大部分动画">
-        <Segments<Motion> small label="动效档位" value={theme.motion} onChange={(motion) => update({ motion })}
-          options={[{ value: "system", label: "随系统" }, { value: "reduced", label: "减弱" }, { value: "always", label: "总是" }]} />
-      </SettingRow>
-      <MotionCards />
-      </>}
+      {sub === "home" && (
+        <>
+          <SettingRow title="新对话页版面" desc="概览有用量和活跃热力图，经典只有居中的输入框">
+            <Segments<HomeLayout>
+              small
+              label="新对话页版面"
+              value={homePrefs.layout}
+              onChange={(layout) => saveHomePrefs({ layout })}
+              options={[
+                { value: "studio", label: "概览版面" },
+                { value: "classic", label: "经典居中" },
+              ]}
+            />
+          </SettingRow>
+          <SettingRow title="新对话页水波纹背景" desc="鼠标经过时泛起点阵波纹">
+            <Switch on={homePrefs.ripple} onChange={(v) => saveHomePrefs({ ripple: v })} label="新对话页水波纹背景" />
+          </SettingRow>
+          <SettingRow title="动效档位" desc="「减弱」会关掉大部分动画">
+            <Segments<Motion>
+              small
+              label="动效档位"
+              value={theme.motion}
+              onChange={(motion) => update({ motion })}
+              options={[
+                { value: "system", label: "随系统" },
+                { value: "reduced", label: "减弱" },
+                { value: "always", label: "总是" },
+              ]}
+            />
+          </SettingRow>
+          <MotionCards />
+        </>
+      )}
     </div>
   );
 }
@@ -375,20 +495,37 @@ function readImageDataUrl(file: File, maxEdge: number, mime: "image/png" | "imag
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
         const cv = document.createElement("canvas");
-        cv.width = w; cv.height = h;
+        cv.width = w;
+        cv.height = h;
         const ctx = cv.getContext("2d");
-        if (!ctx) { reject(new Error("canvas 不可用")); return; }
+        if (!ctx) {
+          reject(new Error("canvas 不可用"));
+          return;
+        }
         ctx.drawImage(img, 0, 0, w, h);
         resolve(mime === "image/jpeg" ? cv.toDataURL(mime, 0.82) : cv.toDataURL(mime));
-      } catch (e) { reject(e); } finally { URL.revokeObjectURL(url); }
+      } catch (e) {
+        reject(e);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("图片读取失败")); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("图片读取失败"));
+    };
     img.src = url;
   });
 }
 
 // ---- 品牌（DSH brand） ----
-function BrandSection({ theme, update }: { theme: Theme; update: (patch: Partial<Theme>, withFlip?: boolean) => void }) {
+function BrandSection({
+  theme,
+  update,
+}: {
+  theme: Theme;
+  update: (patch: Partial<Theme>, withFlip?: boolean) => void;
+}) {
   const brandFile = useRef<HTMLInputElement>(null);
   const brandMode: BrandMode = theme.brandMode || "default";
   return (
@@ -418,17 +555,28 @@ function BrandSection({ theme, update }: { theme: Theme; update: (patch: Partial
               value={theme.brandName || ""}
               onChange={(e) => update({ brandName: e.target.value })}
             />
-            <button type="button" className="p-btn" onClick={() => brandFile.current?.click()}>选图标…</button>
-            {theme.brandIcon && <button type="button" className="p-btn" onClick={() => update({ brandIcon: undefined })}>清除图标</button>}
+            <button type="button" className="p-btn" onClick={() => brandFile.current?.click()}>
+              选图标…
+            </button>
+            {theme.brandIcon && (
+              <button type="button" className="p-btn" onClick={() => update({ brandIcon: undefined })}>
+                清除图标
+              </button>
+            )}
             <input
               ref={brandFile}
               type="file"
               accept="image/*"
               hidden
               onChange={async (e) => {
-                const f = e.target.files?.[0]; e.target.value = "";
+                const f = e.target.files?.[0];
+                e.target.value = "";
                 if (!f) return;
-                try { update({ brandIcon: await readImageDataUrl(f, 128, "image/png") }); } catch { /* ignore */ }
+                try {
+                  update({ brandIcon: await readImageDataUrl(f, 128, "image/png") });
+                } catch {
+                  /* ignore */
+                }
               }}
             />
           </div>
@@ -440,14 +588,17 @@ function BrandSection({ theme, update }: { theme: Theme; update: (patch: Partial
 
 // ---- 侧栏设置（密度 + 状态点位置 + 收起方式 + 悬停预览 + 快捷入口，同步 Sidebar.tsx） ----
 function SidebarSettingsSection() {
-  const { density, statusSide, collapsedMode, peek, entries } = useUiPrefs(useShallow((s) => ({
-    density: s.sidebarDensity,
-    statusSide: s.sidebarStatusSide,
-    collapsedMode: s.sidebarCollapsedMode,
-    peek: s.sidebarPeek,
-    entries: s.sidebarEntries,
-  })));
-  const { setSidebarDensity, setSidebarStatusSide, setSidebarCollapsedMode, setSidebarPeek, toggleSidebarEntry } = useUiPrefs.getState();
+  const { density, statusSide, collapsedMode, peek, entries } = useUiPrefs(
+    useShallow((s) => ({
+      density: s.sidebarDensity,
+      statusSide: s.sidebarStatusSide,
+      collapsedMode: s.sidebarCollapsedMode,
+      peek: s.sidebarPeek,
+      entries: s.sidebarEntries,
+    })),
+  );
+  const { setSidebarDensity, setSidebarStatusSide, setSidebarCollapsedMode, setSidebarPeek, toggleSidebarEntry } =
+    useUiPrefs.getState();
   const entryList: [SidebarEntryId, string][] = [
     ["search", keys("搜索（⌘K）")],
     ["skills", "技能与命令"],
@@ -515,12 +666,14 @@ function SidebarSettingsSection() {
 
 // ---- 阅读与输入设置（DSH chat-anchor / composer-markdown / composerBottomGap） ----
 function ChatComposerSettingsSection() {
-  const { chatAnchor, composerMarkdown, composerGap, chatWidth } = useUiPrefs(useShallow((s) => ({
-    chatAnchor: s.chatAnchor,
-    composerMarkdown: s.composerMarkdown,
-    composerGap: s.composerGap,
-    chatWidth: s.chatWidth,
-  })));
+  const { chatAnchor, composerMarkdown, composerGap, chatWidth } = useUiPrefs(
+    useShallow((s) => ({
+      chatAnchor: s.chatAnchor,
+      composerMarkdown: s.composerMarkdown,
+      composerGap: s.composerGap,
+      chatWidth: s.chatWidth,
+    })),
+  );
   const { setChatAnchor, setComposerMarkdown, setComposerGap, setChatWidth } = useUiPrefs.getState();
   return (
     <>

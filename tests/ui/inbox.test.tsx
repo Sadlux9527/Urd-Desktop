@@ -19,7 +19,7 @@ const box = page.getByRole("combobox");
 const next = () => userEvent.keyboard("{Meta>}{Shift>}.{/Shift}{/Meta}");
 
 beforeEach(() => {
-  fake.on.native = ({ op }) => op === "hello" ? { ops: [], limits: {} } : {};
+  fake.on.native = ({ op }) => (op === "hello" ? { ops: [], limits: {} } : {});
 });
 
 afterEach(async () => {
@@ -34,14 +34,28 @@ afterEach(async () => {
   if (st().prefs.active !== "c1") await st().switchAccount("c1");
   useDrafts.setState({ buckets: {} });
   const { usage, member } = useC2.getInitialState();
-  useC2.setState({ sessions: [], awaitingSessions: {}, unreadSessions: {}, consents: [], consentReplies: new Set(),
-    draftInsert: null, settingsTab: null, settingsTarget: null, error: "", usage, member });
+  useC2.setState({
+    sessions: [],
+    awaitingSessions: {},
+    unreadSessions: {},
+    consents: [],
+    consentReplies: new Set(),
+    draftInsert: null,
+    settingsTab: null,
+    settingsTarget: null,
+    error: "",
+    usage,
+    member,
+  });
   await push("c2ly-status", "online");
 });
 
 test("跳到权限，允许后顶栏和对话同步清除，只回复一次", async () => {
   const replies: unknown[] = [];
-  fake.on.consent_reply = ({ id, allow }) => { replies.push({ id, allow }); return true; };
+  fake.on.consent_reply = ({ id, allow }) => {
+    replies.push({ id, allow });
+    return true;
+  };
   await list(conv("permissions"));
   st().open("permissions");
   await history("permissions", []);
@@ -80,7 +94,10 @@ test("确认框打开时收件箱快捷键不响应", async () => {
 
 test("浮层权限卡按 Esc 只关闭收件箱，不拒绝", async () => {
   const replies: unknown[] = [];
-  fake.on.consent_reply = args => { replies.push(args); return true; };
+  fake.on.consent_reply = (args) => {
+    replies.push(args);
+    return true;
+  };
   await show(<App />);
   await push("c2ly-consent", { id: 102, tool: "exec", summary: "echo pending" });
   await toggle.click();
@@ -96,7 +113,10 @@ test("浮层权限卡按 Esc 只关闭收件箱，不拒绝", async () => {
 });
 
 test("快捷键开关，等待项点开后能看到对话，下一项从设置跳回对话", async () => {
-  await list(conv("plan", "项目规划", { waiting: "plan", running: true, updated_at: 2 }), conv("ask", "需要选择", { running: true }));
+  await list(
+    conv("plan", "项目规划", { waiting: "plan", running: true, updated_at: 2 }),
+    conv("ask", "需要选择", { running: true }),
+  );
   await show(<App />);
   await chat({ t: "event", kind: "question", session: "ask", text: "{}" });
   await userEvent.keyboard("{Meta>}i{/Meta}");
@@ -114,17 +134,20 @@ test("快捷键开关，等待项点开后能看到对话，下一项从设置�
   await expect.element(page.getByText("选择内容")).toBeVisible();
 });
 
-test.each([undefined, "question"])("实时审批先于旧列表（waiting=%s）到达时仍显示审批，继续输出后不再阻塞", async waiting => {
-  const approval = conv("approval", "运行检查", { running: true });
-  await list(approval);
-  await show(<App />);
-  await chat({ t: "event", kind: "approve", session: "approval", text: "{}" });
-  await list({ ...approval, waiting });
-  await toggle.click();
-  await expect.element(button("审批 运行检查")).toBeVisible();
-  await chat({ t: "event", kind: "text", session: "approval", text: "继续" });
-  await expect.element(inbox).toHaveTextContent("没有待处理的事项或未读对话");
-});
+test.each([undefined, "question"])(
+  "实时审批先于旧列表（waiting=%s）到达时仍显示审批，继续输出后不再阻塞",
+  async (waiting) => {
+    const approval = conv("approval", "运行检查", { running: true });
+    await list(approval);
+    await show(<App />);
+    await chat({ t: "event", kind: "approve", session: "approval", text: "{}" });
+    await list({ ...approval, waiting });
+    await toggle.click();
+    await expect.element(button("审批 运行检查")).toBeVisible();
+    await chat({ t: "event", kind: "text", session: "approval", text: "继续" });
+    await expect.element(inbox).toHaveTextContent("没有待处理的事项或未读对话");
+  },
+);
 
 const background = conv("back", "后台任务", { running: true });
 async function showCard(event = question("q1")) {
@@ -149,7 +172,8 @@ test.each([
 });
 
 test.each([ev("delta", "继续"), ev("text", "继续"), ev("tool_call", "Read({})"), ev("status", "idle"), answer("q1")])(
-  "后台收到 $kind 后不再显示旧问题，即使列表再次标记等待", async event => {
+  "后台收到 $kind 后不再显示旧问题，即使列表再次标记等待",
+  async (event) => {
     await showCard();
     await expect.element(button("提交")).toBeVisible();
     await chat({ t: "event", session: "back", ...event });
@@ -157,7 +181,8 @@ test.each([ev("delta", "继续"), ev("text", "继续"), ev("tool_call", "Read({}
     await list({ ...background, waiting: "question" });
     await expect.element(button("提问 后台任务")).toBeVisible();
     expect(button("提交").query()).toBeNull();
-  });
+  },
+);
 
 test("重连后列表仍在等待时只保留跳转，不再提交断线前的问题", async () => {
   await showCard();
@@ -245,9 +270,11 @@ test("自检失败填进原对话，切账号不显示原报告和退回提示",
   fake.on.run_shell = () => ({ code: 1, out: "验收未通过" });
   await list(conv("fix", "修复项目"));
   await show(<App />);
-  await runSelfCheck("/work", { session: "fix", postToChat: false, defs: [
-    { name: "验收", command: "check", source: "launch.json", engine: "unknown" },
-  ] });
+  await runSelfCheck("/work", {
+    session: "fix",
+    postToChat: false,
+    defs: [{ name: "验收", command: "check", source: "launch.json", engine: "unknown" }],
+  });
   await expect.element(toggle).toHaveTextContent("1");
   await toggle.click();
   await button("填入修复提示").click();
@@ -265,9 +292,11 @@ test("新用例没有上次的失败报告；打开文件夹关浮层，忽略�
   await toggle.click();
   await expect.element(inbox).toHaveTextContent("没有待处理的事项或未读对话");
   fake.on.run_shell = () => ({ code: 1, out: "失败" });
-  await runSelfCheck("/work", { session: null, postToChat: false, defs: [
-    { name: "验收", command: "check", source: "launch.json", engine: "unknown" },
-  ] });
+  await runSelfCheck("/work", {
+    session: null,
+    postToChat: false,
+    defs: [{ name: "验收", command: "check", source: "launch.json", engine: "unknown" }],
+  });
   await button("打开文件夹").click();
   await expect.element(inbox).not.toBeInTheDocument();
   await toggle.click();

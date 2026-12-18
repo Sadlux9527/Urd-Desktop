@@ -9,7 +9,18 @@ import { baseName, hasDesktop, keys } from "../paths";
 import { SETTINGS_INDEX } from "../settings-index";
 import { cloudOn, folderOf, useC2, type SearchTab } from "../store";
 import { useUiPrefs } from "../ui-prefs";
-import { CloseIcon, FolderIcon, FolderPlusIcon, MessageIcon, NoteIcon, PackageIcon, SearchIcon, SettingsIcon, TerminalIcon, ZapIcon } from "./icons";
+import {
+  CloseIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  MessageIcon,
+  NoteIcon,
+  PackageIcon,
+  SearchIcon,
+  SettingsIcon,
+  TerminalIcon,
+  ZapIcon,
+} from "./icons";
 import { Segments, composing } from "./ui";
 import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
@@ -33,7 +44,17 @@ interface PaletteItem {
 function markHits(text: string, kw: string): ReactNode {
   if (!kw) return text;
   const parts = text.split(new RegExp(`(${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "giu"));
-  return parts.length < 2 ? text : parts.map((p, i) => (i % 2 ? <mark key={i} className="spal-hit">{p}</mark> : p));
+  return parts.length < 2
+    ? text
+    : parts.map((p, i) =>
+        i % 2 ? (
+          <mark key={i} className="spal-hit">
+            {p}
+          </mark>
+        ) : (
+          p
+        ),
+      );
 }
 
 const relTime = (sec: number) => {
@@ -53,24 +74,36 @@ const TABS: { value: SearchTab; label: string }[] = [
 ];
 
 export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: string) => void } = {}) {
-  const s = useC2(useShallow((st) => ({
-    open: st.searchOpen,
-    tab: st.searchTab,
-    sessions: st.sessions,
-    hits: st.hits,
-    hitsFor: st.hitsFor,
-    searching: st.searching,
-    folders: st.prefs.folders,
-    snippets: st.prefs.snippets,
-    where: folderOf(st),
-    current: st.current,
-    cloud: cloudOn(st),
-  })));
+  const s = useC2(
+    useShallow((st) => ({
+      open: st.searchOpen,
+      tab: st.searchTab,
+      sessions: st.sessions,
+      hits: st.hits,
+      hitsFor: st.hitsFor,
+      searching: st.searching,
+      folders: st.prefs.folders,
+      snippets: st.prefs.snippets,
+      where: folderOf(st),
+      current: st.current,
+      cloud: cloudOn(st),
+    })),
+  );
   const viewMode = useUiPrefs((u) => u.viewMode);
   const toggleViewMode = useUiPrefs.getState().toggleViewMode;
   const {
-    closeSearch, openSearch, open, newChat, search, setPick, insertDraft,
-    openSettings, togglePanel, setShortcutsOpen, exportChat, createWorktree,
+    closeSearch,
+    openSearch,
+    open,
+    newChat,
+    search,
+    setPick,
+    insertDraft,
+    openSettings,
+    togglePanel,
+    setShortcutsOpen,
+    exportChat,
+    createWorktree,
   } = useC2.getState();
 
   const [q, setQ] = useState("");
@@ -86,7 +119,9 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
     search("");
     requestAnimationFrame(() => inputRef.current?.focus());
     if (s.where) {
-      customCommands(s.where).then(setCmds).catch(() => setCmds([]));
+      customCommands(s.where)
+        .then(setCmds)
+        .catch(() => setCmds([]));
     } else {
       setCmds([]);
     }
@@ -104,21 +139,35 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
     const out: PaletteItem[] = [];
 
     if (s.tab === "all" || s.tab === "sessions") {
-      const sorted = [...s.sessions].sort((a, b) => Number(!!b.running) - Number(!!a.running) || b.updated_at - a.updated_at);
+      const sorted = [...s.sessions].sort(
+        (a, b) => Number(!!b.running) - Number(!!a.running) || b.updated_at - a.updated_at,
+      );
       for (const c of sorted) {
         const title = listTitle(c.title);
         // 上一个词的命中，等新的来了再换
         const hit = s.hitsFor === kw ? s.hits[c.id] : "";
-        if (!kw || title.toLowerCase().includes(kw) || (c.title || "").toLowerCase().includes(kw) || hit || (c.folder || "").toLowerCase().includes(kw)) {
+        if (
+          !kw ||
+          title.toLowerCase().includes(kw) ||
+          (c.title || "").toLowerCase().includes(kw) ||
+          hit ||
+          (c.folder || "").toLowerCase().includes(kw)
+        ) {
           out.push({
             id: `sess:${c.id}`,
             group: "对话",
             icon: <MessageIcon />,
             title,
-            meta: [isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)].filter(Boolean).join(" · ") || undefined,
+            meta:
+              [isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)].filter(Boolean).join(" · ") ||
+              undefined,
             hint: c.running ? "运行中" : c.archived ? "已归档" : relTime(c.updated_at),
             excerpt: hit || undefined,
-            run: () => { closeSearch(); open(c.id); if (hit) onFullTextHit?.(q.trim()); },
+            run: () => {
+              closeSearch();
+              open(c.id);
+              if (hit) onFullTextHit?.(q.trim());
+            },
           });
         }
       }
@@ -133,7 +182,11 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           title: baseName(f),
           meta: f,
           hint: f === s.where ? "当前" : undefined,
-          run: () => { closeSearch(); setPick({ folder: f }); newChat(); },
+          run: () => {
+            closeSearch();
+            setPick({ folder: f });
+            newChat();
+          },
         });
       }
       if (s.where && match("新建 Git Worktree", "worktree")) {
@@ -143,13 +196,21 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           icon: <FolderPlusIcon />,
           title: `为 ${baseName(s.where)} 新建 Git Worktree`,
           meta: "在独立分支工作树里开启新对话",
-          run: () => { closeSearch(); createWorktree(s.where); },
+          run: () => {
+            closeSearch();
+            createWorktree(s.where);
+          },
         });
       }
     }
 
     if (s.tab === "all" || s.tab === "skills") {
-      for (const c of fuzzy(kw.replace(/^\//, ""), cmds, (x) => x.name, (x) => x.desc)) {
+      for (const c of fuzzy(
+        kw.replace(/^\//, ""),
+        cmds,
+        (x) => x.name,
+        (x) => x.desc,
+      )) {
         out.push({
           id: `cmd:${c.kind}:${c.name}`,
           group: "技能与项目命令",
@@ -157,10 +218,18 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           title: "/" + c.name,
           meta: c.desc || undefined,
           hint: c.kind === "skill" ? "技能" : "命令",
-          run: () => { closeSearch(); insertDraft(`/${c.name} `); },
+          run: () => {
+            closeSearch();
+            insertDraft(`/${c.name} `);
+          },
         });
       }
-      for (const sn of fuzzy(kw.replace(/^;/, ""), s.snippets, (x) => x.n, (x) => x.v)) {
+      for (const sn of fuzzy(
+        kw.replace(/^;/, ""),
+        s.snippets,
+        (x) => x.n,
+        (x) => x.v,
+      )) {
         out.push({
           id: `snip:${sn.n}`,
           group: "技能与项目命令",
@@ -168,47 +237,189 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           title: `;${sn.n}`,
           meta: sn.v.replace(/\s+/g, " ").slice(0, 80),
           hint: "片段",
-          run: () => { closeSearch(); insertDraft(sn.v); },
+          run: () => {
+            closeSearch();
+            insertDraft(sn.v);
+          },
         });
       }
     }
 
     if ((s.tab === "all" || s.tab === "actions") && kw) {
-      const visibleSettings = SETTINGS_INDEX.filter((it) =>
-        (!it.cloudOnly || s.cloud) && (!it.coreOnly || isCoreMode) && (!it.shellOnly || isShell) && (!it.desktopOnly || hasDesktop())
+      const visibleSettings = SETTINGS_INDEX.filter(
+        (it) =>
+          (!it.cloudOnly || s.cloud) &&
+          (!it.coreOnly || isCoreMode) &&
+          (!it.shellOnly || isShell) &&
+          (!it.desktopOnly || hasDesktop()),
       );
-      for (const it of fuzzy(kw, visibleSettings, (x) => x.title, (x) => `${x.aliases.join(" ")} ${x.tabLabel}`)) {
+      for (const it of fuzzy(
+        kw,
+        visibleSettings,
+        (x) => x.title,
+        (x) => `${x.aliases.join(" ")} ${x.tabLabel}`,
+      )) {
         out.push({
           id: `set:${it.tab}:${it.title}`,
           group: "设置",
           icon: <SettingsIcon />,
           title: it.title,
           meta: it.tabLabel,
-          run: () => { closeSearch(); openSettings(it.tab, it.page ? undefined : { title: it.title, sub: it.sub, fallback: it.fallback }); },
+          run: () => {
+            closeSearch();
+            openSettings(it.tab, it.page ? undefined : { title: it.title, sub: it.sub, fallback: it.fallback });
+          },
         });
       }
     }
 
     if (s.tab === "all" || s.tab === "actions") {
       const actions: PaletteItem[] = [
-        { id: "a:new", group: "快捷操作", icon: <ZapIcon />, title: "开始新对话", kbd: "⌘N", run: () => { closeSearch(); newChat(); } },
-        { id: "a:view", group: "快捷操作", icon: <ZapIcon />, title: viewMode === "chat" ? "切换到「轨迹」详细视图" : "切换到「对话」精简视图", kbd: "⌃O", run: () => { closeSearch(); toggleViewMode(); } },
-        { id: "a:panel", group: "快捷操作", icon: <ZapIcon />, title: "打开 / 收起右侧工作区面板", kbd: "⌘J", run: () => { closeSearch(); togglePanel(); } },
-        { id: "a:settings", group: "快捷操作", icon: <ZapIcon />, title: "打开设置中心", kbd: "⌘,", run: () => { closeSearch(); openSettings("general"); } },
-        { id: "a:appear", group: "快捷操作", icon: <ZapIcon />, title: "外观、配色与字体设置", run: () => { closeSearch(); openSettings("appearance"); } },
-        { id: "a:mcp", group: "快捷操作", icon: <ZapIcon />, title: "管理 MCP 扩展 (/mcp)", run: () => { closeSearch(); openSettings("mcp"); } },
-        { id: "a:memory", group: "快捷操作", icon: <ZapIcon />, title: "编辑长期指令 CLAUDE.md (/memory)", run: () => { closeSearch(); openSettings("instructions"); } },
-        { id: "a:cost", group: "快捷操作", icon: <ZapIcon />, title: "查看账号与用量 (/cost)", run: () => { closeSearch(); openSettings("account"); } },
-        { id: "a:keys", group: "快捷操作", icon: <ZapIcon />, title: "查看全部键盘快捷键", kbd: "⌘/", run: () => { closeSearch(); setShortcutsOpen(true); } },
+        {
+          id: "a:new",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "开始新对话",
+          kbd: "⌘N",
+          run: () => {
+            closeSearch();
+            newChat();
+          },
+        },
+        {
+          id: "a:view",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: viewMode === "chat" ? "切换到「轨迹」详细视图" : "切换到「对话」精简视图",
+          kbd: "⌃O",
+          run: () => {
+            closeSearch();
+            toggleViewMode();
+          },
+        },
+        {
+          id: "a:panel",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "打开 / 收起右侧工作区面板",
+          kbd: "⌘J",
+          run: () => {
+            closeSearch();
+            togglePanel();
+          },
+        },
+        {
+          id: "a:settings",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "打开设置中心",
+          kbd: "⌘,",
+          run: () => {
+            closeSearch();
+            openSettings("general");
+          },
+        },
+        {
+          id: "a:appear",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "外观、配色与字体设置",
+          run: () => {
+            closeSearch();
+            openSettings("appearance");
+          },
+        },
+        {
+          id: "a:mcp",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "管理 MCP 扩展 (/mcp)",
+          run: () => {
+            closeSearch();
+            openSettings("mcp");
+          },
+        },
+        {
+          id: "a:memory",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "编辑长期指令 CLAUDE.md (/memory)",
+          run: () => {
+            closeSearch();
+            openSettings("instructions");
+          },
+        },
+        {
+          id: "a:cost",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "查看账号与用量 (/cost)",
+          run: () => {
+            closeSearch();
+            openSettings("account");
+          },
+        },
+        {
+          id: "a:keys",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "查看全部键盘快捷键",
+          kbd: "⌘/",
+          run: () => {
+            closeSearch();
+            setShortcutsOpen(true);
+          },
+        },
       ];
       if (s.current) {
-        actions.push({ id: "a:exp", group: "快捷操作", icon: <ZapIcon />, title: "导出当前对话为 Markdown", run: () => { closeSearch(); exportChat("md"); } });
+        actions.push({
+          id: "a:exp",
+          group: "快捷操作",
+          icon: <ZapIcon />,
+          title: "导出当前对话为 Markdown",
+          run: () => {
+            closeSearch();
+            exportChat("md");
+          },
+        });
       }
-      out.push(...fuzzy(kw, actions, (a) => a.title, (a) => a.kbd || ""));
+      out.push(
+        ...fuzzy(
+          kw,
+          actions,
+          (a) => a.title,
+          (a) => a.kbd || "",
+        ),
+      );
     }
 
     return out.slice(0, 60);
-  }, [q, s.tab, s.sessions, s.hits, s.hitsFor, s.folders, s.where, s.snippets, s.current, s.cloud, viewMode, cmds, closeSearch, open, onFullTextHit, newChat, setPick, insertDraft, openSettings, togglePanel, toggleViewMode, setShortcutsOpen, exportChat, createWorktree]);
+  }, [
+    q,
+    s.tab,
+    s.sessions,
+    s.hits,
+    s.hitsFor,
+    s.folders,
+    s.where,
+    s.snippets,
+    s.current,
+    s.cloud,
+    viewMode,
+    cmds,
+    closeSearch,
+    open,
+    onFullTextHit,
+    newChat,
+    setPick,
+    insertDraft,
+    openSettings,
+    togglePanel,
+    toggleViewMode,
+    setShortcutsOpen,
+    exportChat,
+    createWorktree,
+  ]);
 
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-idx="${idx}"]`);
@@ -220,10 +431,26 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
   const safeIdx = items.length ? Math.min(idx, items.length - 1) : 0;
 
   return (
-    <div className="spal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSearch(); }}>
+    <div
+      className="spal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) closeSearch();
+      }}
+    >
       {/* 点过分类以后焦点不在输入框里，Esc 也要管用；tabIndex 让 WebKit 点按钮时焦点落在这里 */}
-      <div className="spal-dialog" role="dialog" aria-modal="true" aria-label="全局搜索" tabIndex={-1}
-        onKeyDown={(e) => { if (e.key === "Escape" && !composing(e.nativeEvent)) { e.preventDefault(); closeSearch(); } }}>
+      <div
+        className="spal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="全局搜索"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !composing(e.nativeEvent)) {
+            e.preventDefault();
+            closeSearch();
+          }
+        }}
+      >
         <div className="spal-head">
           <SearchIcon className="spal-icon" />
           <input
@@ -239,13 +466,21 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
                 const i = TABS.findIndex((t) => t.value === s.tab);
                 openSearch(TABS[(i + (e.shiftKey ? -1 : 1) + TABS.length) % TABS.length].value);
                 setIdx(0);
+              } else if (e.key === "ArrowDown" && items.length) {
+                e.preventDefault();
+                setIdx((safeIdx + 1) % items.length);
+              } else if (e.key === "ArrowUp" && items.length) {
+                e.preventDefault();
+                setIdx((safeIdx - 1 + items.length) % items.length);
+              } else if (e.key === "Enter" && items[safeIdx]) {
+                e.preventDefault();
+                items[safeIdx].run();
               }
-              else if (e.key === "ArrowDown" && items.length) { e.preventDefault(); setIdx((safeIdx + 1) % items.length); }
-              else if (e.key === "ArrowUp" && items.length) { e.preventDefault(); setIdx((safeIdx - 1 + items.length) % items.length); }
-              else if (e.key === "Enter" && items[safeIdx]) { e.preventDefault(); items[safeIdx].run(); }
             }}
           />
-          <button type="button" className="spal-close" onClick={closeSearch} aria-label="关闭搜索"><CloseIcon /></button>
+          <button type="button" className="spal-close" onClick={closeSearch} aria-label="关闭搜索">
+            <CloseIcon />
+          </button>
         </div>
 
         <div className="spal-filters">
@@ -253,7 +488,10 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
             small
             label="搜索分类"
             value={s.tab}
-            onChange={(t) => { openSearch(t); setIdx(0); }}
+            onChange={(t) => {
+              openSearch(t);
+              setIdx(0);
+            }}
             options={TABS}
           />
         </div>
@@ -278,7 +516,9 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
                     onMouseEnter={() => setIdx(i)}
                     onClick={it.run}
                   >
-                    <span className="spal-row-icon" aria-hidden>{it.icon}</span>
+                    <span className="spal-row-icon" aria-hidden>
+                      {it.icon}
+                    </span>
                     <span className="spal-row-copy">
                       <span className="spal-row-line">
                         <span className="spal-row-title">{it.title}</span>

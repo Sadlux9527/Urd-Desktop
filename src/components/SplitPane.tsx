@@ -30,17 +30,19 @@ import { ChatFind } from "./ChatFind";
 import { useGrowFallback } from "./Composer";
 
 export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
-  const s = useC2(useShallow((st) => ({
-    id: st.splitSession,
-    items: st.splitItems,
-    hasMore: st.splitHasMore,
-    loading: st.splitLoading,
-    historyError: st.splitHistoryError,
-    sessions: st.sessions,
-    conn: st.conn,
-    current: st.current,
-    activeAccount: st.prefs.active,
-  })));
+  const s = useC2(
+    useShallow((st) => ({
+      id: st.splitSession,
+      items: st.splitItems,
+      hasMore: st.splitHasMore,
+      loading: st.splitLoading,
+      historyError: st.splitHistoryError,
+      sessions: st.sessions,
+      conn: st.conn,
+      current: st.current,
+      activeAccount: st.prefs.active,
+    })),
+  );
   const viewMode = useUiPrefs((st) => st.viewMode);
   const { openSplit, closeSplit, swapSplit, loadOlderSplit, reloadHistory, sendSplit, stopSplit } = useC2.getState();
 
@@ -61,17 +63,28 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
   /** 视口顶上那一行和它离顶边的距离。没在跟底部时，上面多出、少了或变高了东西，都把这一行放回原处 */
   const anchor = useRef<{ row: Element; top: number } | undefined>(undefined);
   const pin = useCallback(() => {
-    const el = box.current, col = el?.firstElementChild;
+    const el = box.current,
+      col = el?.firstElementChild;
     anchor.current = el && col instanceof HTMLElement ? pinRow(el, col) : undefined;
   }, []);
-  const jumpToFind = useCallback((row: Element, range?: Range) => {
-    const el = box.current;
-    if (!el) return;
-    follow.current = false;
-    centerFindHit(el, row, range);
-    pin();
-  }, [pin]);
-  const loadOlderPage = useCallback((automatic = false) => { follow.current = false; pin(); return loadOlderSplit(automatic); }, [pin, loadOlderSplit]);
+  const jumpToFind = useCallback(
+    (row: Element, range?: Range) => {
+      const el = box.current;
+      if (!el) return;
+      follow.current = false;
+      centerFindHit(el, row, range);
+      pin();
+    },
+    [pin],
+  );
+  const loadOlderPage = useCallback(
+    (automatic = false) => {
+      follow.current = false;
+      pin();
+      return loadOlderSplit(automatic);
+    },
+    [pin, loadOlderSplit],
+  );
   const continueFind = useCallback(() => loadOlderPage(true), [loadOlderPage]);
 
   const session = s.sessions.find((c) => c.id === s.id);
@@ -86,24 +99,35 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
   // 换对话宽度：字重新折行，和主区一样在换档时（还是旧排版）钉住屏幕最上面那一段，宽度变了以后放回原处。
   // 单独放：重排时浏览器自己调了滚动位置会先触发 onScroll，那里的 pin() 会把 anchor 换成整行
   const widthPin = useRef<{ row: Element; top: number } | null>(null);
-  useEffect(() => useUiPrefs.subscribe((st, p) => {
-    const el = box.current, col = el?.firstElementChild;
-    if (st.chatWidth === p.chatWidth || !el || !(col instanceof HTMLElement) || follow.current) return;
-    widthPin.current = pinBlock(el, col) ?? null;
-  }), []);
+  useEffect(
+    () =>
+      useUiPrefs.subscribe((st, p) => {
+        const el = box.current,
+          col = el?.firstElementChild;
+        if (st.chatWidth === p.chatWidth || !el || !(col instanceof HTMLElement) || follow.current) return;
+        widthPin.current = pinBlock(el, col) ?? null;
+      }),
+    [],
+  );
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const first = s.items[0]?.id;
     if (follow.current) el.scrollTop = el.scrollHeight;
     // 往前加载了一页：保持视线不跳。锚行还在就按它摆，不在了（整列重建）再按总高度的差补
-    else if (!(anchor.current && keepRow(el, anchor.current)) && prev.current.first !== undefined && first !== prev.current.first) el.scrollTop += el.scrollHeight - prev.current.height;
+    else if (
+      !(anchor.current && keepRow(el, anchor.current)) &&
+      prev.current.first !== undefined &&
+      first !== prev.current.first
+    )
+      el.scrollTop += el.scrollHeight - prev.current.height;
     prev.current = { first, height: el.scrollHeight };
     pin();
   }, [s.items]);
   // 不经过 items 的高度变化（步骤展开收起、图片载入、慢一拍才排好的内容）：没在跟底部就把锚行放回原处
   useEffect(() => {
-    const el = box.current, col = el?.querySelector(".split-col");
+    const el = box.current,
+      col = el?.querySelector(".split-col");
     if (!el || !col) return;
     let colW = col.clientWidth;
     const ro = new ResizeObserver(() => {
@@ -122,7 +146,9 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
   }, [s.id]);
   useGrowFallback(ta, text);
   const local = useLocalLinks();
-  useLayoutEffect(() => { hydrateLocalImages(box.current); }, [s.items]);
+  useLayoutEffect(() => {
+    hydrateLocalImages(box.current);
+  }, [s.items]);
 
   if (!s.id) return null;
 
@@ -135,19 +161,32 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
     try {
       const ok = await sendSplit(t);
       if (ok) useDrafts.getState().clearSent(scope, { text: rawText });
-    } finally { setSending(false); }
+    } finally {
+      setSending(false);
+    }
   };
 
   const onCodeClick = (e: React.MouseEvent) => {
     if (local.onClick(e)) return;
     const target = e.target as HTMLElement;
-    if (target.closest(".code-wrap")) { codeWrap.set(!codeWrap.get()); return; }
+    if (target.closest(".code-wrap")) {
+      codeWrap.set(!codeWrap.get());
+      return;
+    }
     const art = target.closest<HTMLElement>(".code-art");
-    if (art) { void import("./ArtifactView").then((m) => m.previewCodeBlock(art, useC2.getState().splitSession)); return; }
+    if (art) {
+      void import("./ArtifactView").then((m) => m.previewCodeBlock(art, useC2.getState().splitSession));
+      return;
+    }
     const b = target.closest(".code-copy");
     if (!b) return;
     const code = b.closest(".code")?.querySelector("code")?.textContent || "";
-    navigator.clipboard.writeText(code).then(() => { b.textContent = "已复制"; setTimeout(() => { b.textContent = "复制"; }, 1500); });
+    navigator.clipboard.writeText(code).then(() => {
+      b.textContent = "已复制";
+      setTimeout(() => {
+        b.textContent = "复制";
+      }, 1500);
+    });
   };
 
   const choices = s.sessions.filter((c) => !c.archived).sort((a, b) => b.updated_at - a.updated_at);
@@ -169,37 +208,79 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
           {running && <span className="run" aria-label="运行中" />}
           <ChevronDownIcon size={12} className="caret-svg" />
         </button>
-        <Popover open={pickOpen} onClose={() => setPickOpen(false)} anchor={pickBtn} side="below-left" className="model-pop" label="选择分屏对话">
+        <Popover
+          open={pickOpen}
+          onClose={() => setPickOpen(false)}
+          anchor={pickBtn}
+          side="below-left"
+          className="model-pop"
+          label="选择分屏对话"
+        >
           <div role="menu" className="pop-body" onKeyDown={menuKeys}>
             <div className="pop-label">切换分屏对话</div>
             {choices.slice(0, 16).map((c) => (
               <PopItem
                 key={c.id}
                 tick={c.id === s.id}
-                desc={[isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)].filter(Boolean).join(" · ") || undefined}
-                onClick={() => { setPickOpen(false); openSplit(c.id); }}
+                desc={
+                  [isOtherAgent(c) && agentName(c.agent!), c.folder && baseName(c.folder)]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+                onClick={() => {
+                  setPickOpen(false);
+                  openSplit(c.id);
+                }}
               >
                 {listTitle(c.title)}
               </PopItem>
             ))}
           </div>
         </Popover>
-        {session?.folder && <span className="meta folder-tag" title={session.folder}><FolderIcon size={12} />{baseName(session.folder)}</span>}
+        {session?.folder && (
+          <span className="meta folder-tag" title={session.folder}>
+            <FolderIcon size={12} />
+            {baseName(session.folder)}
+          </span>
+        )}
         <span className="grow" />
         {s.current && s.current !== s.id && (
-          <button type="button" className="ghost icon" onClick={swapSplit} title="互换左右对话" aria-label="互换左右对话">
+          <button
+            type="button"
+            className="ghost icon"
+            onClick={swapSplit}
+            title="互换左右对话"
+            aria-label="互换左右对话"
+          >
             <SwapIcon size={14} />
           </button>
         )}
-        <button type="button" className="ghost icon" onClick={closeSplit} title={keys("关闭分屏（Cmd+\\）")} aria-label="关闭分屏">
+        <button
+          type="button"
+          className="ghost icon"
+          onClick={closeSplit}
+          title={keys("关闭分屏（Cmd+\\）")}
+          aria-label="关闭分屏"
+        >
           <CloseIcon />
         </button>
       </header>
 
-      {findRequest && closeFind && <ChatFind request={findRequest} items={s.items}
-        box={box} leading={Number(s.hasMore) + Number(s.loading && !s.items.length) + (s.historyError ? 2 : 0)}
-        hasMore={s.hasMore} loading={s.loading} loadOlder={loadOlderPage} continueOlder={continueFind}
-        onClose={closeFind} onReveal={setFindStep} onJump={jumpToFind} />}
+      {findRequest && closeFind && (
+        <ChatFind
+          request={findRequest}
+          items={s.items}
+          box={box}
+          leading={Number(s.hasMore) + Number(s.loading && !s.items.length) + (s.historyError ? 2 : 0)}
+          hasMore={s.hasMore}
+          loading={s.loading}
+          loadOlder={loadOlderPage}
+          continueOlder={continueFind}
+          onClose={closeFind}
+          onReveal={setFindStep}
+          onJump={jumpToFind}
+        />
+      )}
       {local.overlay}
       <SelectionBar host={box} pick={answerPick} onQuote={quoteToSplit} />
       <div
@@ -222,8 +303,21 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
               {s.loading ? "加载中…" : "加载更早的内容"}
             </button>
           )}
-          {s.loading && !s.items.length && <div className="chat-loading" role="status">正在加载对话…</div>}
-          {s.historyError && <><div className="chat-loading" role="status">{s.historyError}</div><button type="button" className="more" onClick={() => reloadHistory(true)}>重新加载</button></>}
+          {s.loading && !s.items.length && (
+            <div className="chat-loading" role="status">
+              正在加载对话…
+            </div>
+          )}
+          {s.historyError && (
+            <>
+              <div className="chat-loading" role="status">
+                {s.historyError}
+              </div>
+              <button type="button" className="more" onClick={() => reloadHistory(true)}>
+                重新加载
+              </button>
+            </>
+          )}
           {s.items.map((it) => {
             if (it.k === "user") {
               const sp = splitMessage(it.text);
@@ -231,12 +325,22 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
                 <div key={it.id} className="m user">
                   {sp.attachments.length > 0 && <SentAttachments list={sp.attachments} />}
                   {sp.uploads.length > 0 && <UploadTags list={sp.uploads} />}
-                  {(sp.rest || !(sp.attachments.length || sp.uploads.length)) && <div className="bubble">{sp.rest}</div>}
+                  {(sp.rest || !(sp.attachments.length || sp.uploads.length)) && (
+                    <div className="bubble">{sp.rest}</div>
+                  )}
                 </div>
               );
             }
-            if (it.k === "ai") return <div key={it.id} className={"m ai" + (it.streaming ? " streaming" : "")}><AnswerBody text={it.text} streaming={it.streaming} /></div>;
-            if (it.k === "steps") return <Steps key={it.id} item={it} find={findRequest && findStep?.item.id === it.id ? findStep : undefined} />;
+            if (it.k === "ai")
+              return (
+                <div key={it.id} className={"m ai" + (it.streaming ? " streaming" : "")}>
+                  <AnswerBody text={it.text} streaming={it.streaming} />
+                </div>
+              );
+            if (it.k === "steps")
+              return (
+                <Steps key={it.id} item={it} find={findRequest && findStep?.item.id === it.id ? findStep : undefined} />
+              );
             if (it.k === "card") return <CardView key={it.id} item={it} />;
             if (it.k === "file") return <FileCard key={it.id} item={it} />;
             if (it.k === "resume") return <ResumeNote key={it.id} item={it} />;
@@ -259,7 +363,9 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
           {!!lost && (
             <div className="cbar tipbar" role="status">
               <span>上次没发的草稿里有 {lost} 个附件没留下（图片和文件不存盘），要的话重新加一下。</span>
-              <button type="button" className="p-btn" onClick={() => useDrafts.getState().dismissLost(draftScope)}>知道了</button>
+              <button type="button" className="p-btn" onClick={() => useDrafts.getState().dismissLost(draftScope)}>
+                知道了
+              </button>
             </div>
           )}
           <div className="input-box">
@@ -271,14 +377,34 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); }
-                else if (e.key === "Escape" && running) { e.preventDefault(); if (!e.repeat) escStop.press(); }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  go();
+                } else if (e.key === "Escape" && running) {
+                  e.preventDefault();
+                  if (!e.repeat) escStop.press();
+                }
                 if (e.key !== "Escape") escStop.disarm();
               }}
             />
-            {escStop.armed && <span className="stop-confirm" role="status">再按一次 Esc 停止</span>}
+            {escStop.armed && (
+              <span className="stop-confirm" role="status">
+                再按一次 Esc 停止
+              </span>
+            )}
             <div className="inline-actions">
-              {running && <button type="button" className="inline-stop" onClick={() => { escStop.disarm(); stopSplit(); }} title="停止右侧对话（连按两次 Esc）" aria-label="停止" />}
+              {running && (
+                <button
+                  type="button"
+                  className="inline-stop"
+                  onClick={() => {
+                    escStop.disarm();
+                    stopSplit();
+                  }}
+                  title="停止右侧对话（连按两次 Esc）"
+                  aria-label="停止"
+                />
+              )}
               {(!running || !!text.trim()) && (
                 <button
                   type="button"

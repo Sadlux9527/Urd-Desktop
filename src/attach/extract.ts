@@ -7,7 +7,14 @@ import type { BookResult, DocSection, PptxResult, SheetInfo, Slide } from "./off
 export type AttachKind = "pdf" | "docx" | "pptx" | "sheet" | "csv" | "text";
 export type AttachStatus = "reading" | "ok" | "partial" | "scan" | "failed";
 
-export interface PdfPage { page: number; text: string; chars: number; ocr?: number; ocrErr?: string; blank?: boolean }
+export interface PdfPage {
+  page: number;
+  text: string;
+  chars: number;
+  ocr?: number;
+  ocrErr?: string;
+  blank?: boolean;
+}
 
 export interface Att {
   id: string;
@@ -49,10 +56,26 @@ export { IMAGE_LIMIT };
 
 export const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
 const KINDS: Record<string, AttachKind> = {
-  pdf: "pdf", docx: "docx", pptx: "pptx", ppsx: "pptx", potx: "pptx", pptm: "pptx",
-  xlsx: "sheet", xlsm: "sheet", xls: "sheet", ods: "sheet",
-  csv: "csv", tsv: "csv",
-  txt: "text", md: "text", markdown: "text", log: "text", json: "text", yaml: "text", yml: "text", xml: "text",
+  pdf: "pdf",
+  docx: "docx",
+  pptx: "pptx",
+  ppsx: "pptx",
+  potx: "pptx",
+  pptm: "pptx",
+  xlsx: "sheet",
+  xlsm: "sheet",
+  xls: "sheet",
+  ods: "sheet",
+  csv: "csv",
+  tsv: "csv",
+  txt: "text",
+  md: "text",
+  markdown: "text",
+  log: "text",
+  json: "text",
+  yaml: "text",
+  yml: "text",
+  xml: "text",
 };
 export const ACCEPT_EXTS = Object.keys(KINDS);
 
@@ -68,9 +91,11 @@ export function kindOf(name: string): AttachKind | "image" | null {
 export function unsupportedHint(name: string): string {
   const e = extOf(name);
   if (e === "doc") return `${name}：旧版 Word（.doc）读不了，请在 Word 里另存为 .docx 再拖进来。`;
-  if (e === "ppt" || e === "pps") return `${name}：旧版 PowerPoint（.${e}）读不了，请在 PowerPoint 里另存为 .pptx 再拖进来。`;
+  if (e === "ppt" || e === "pps")
+    return `${name}：旧版 PowerPoint（.${e}）读不了，请在 PowerPoint 里另存为 .pptx 再拖进来。`;
   if (e === "key") return `${name}：请先在 Keynote 里导出成 PowerPoint（.pptx）或 PDF。`;
-  if (e === "pages" || e === "numbers") return `${name}：请先在 ${e === "pages" ? "Pages" : "Numbers"} 里导出成 ${e === "pages" ? "DOCX 或 PDF" : "XLSX 或 CSV"}。`;
+  if (e === "pages" || e === "numbers")
+    return `${name}：请先在 ${e === "pages" ? "Pages" : "Numbers"} 里导出成 ${e === "pages" ? "DOCX 或 PDF" : "XLSX 或 CSV"}。`;
   if (!e) return `${name}：认不出文件类型（没有扩展名）。文件夹也不能直接附上。`;
   return `${name}：不支持 .${e}。可以附 PDF、DOCX、PPTX、XLSX、CSV、TXT、MD 和图片。`;
 }
@@ -84,7 +109,13 @@ type Office = typeof import("./office");
 let officeP: Promise<Office> | null = null;
 let office: Office | null = null;
 export function loadOffice(): Promise<Office> {
-  if (!officeP) officeP = import("./office").then((m) => (office = m)).catch((e) => { officeP = null; throw e; });
+  if (!officeP)
+    officeP = import("./office")
+      .then((m) => (office = m))
+      .catch((e) => {
+        officeP = null;
+        throw e;
+      });
   return officeP;
 }
 /** 已经加载过的 office 模块（表格附件存在时一定已加载）。 */
@@ -97,11 +128,22 @@ export const decks = new Map<string, PptxResult["files"]>();
 
 // ---- 文本解码：UTF-8 BOM / UTF-16 BOM / 严格 UTF-8，不行就按 GB18030（GBK 的超集） ----
 export function decodeText(bytes: Uint8Array): { text: string; encoding: string } {
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return { text: new TextDecoder("utf-8").decode(bytes.subarray(3)), encoding: "UTF-8 BOM" };
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16LE" };
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return { text: new TextDecoder("utf-16be").decode(bytes.subarray(2)), encoding: "UTF-16BE" };
-  try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: "UTF-8" }; } catch { /* 不是 UTF-8 */ }
-  try { return { text: new TextDecoder("gb18030").decode(bytes), encoding: "GBK" }; } catch { /* WebView 不认 gb18030 */ }
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+    return { text: new TextDecoder("utf-8").decode(bytes.subarray(3)), encoding: "UTF-8 BOM" };
+  if (bytes[0] === 0xff && bytes[1] === 0xfe)
+    return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16LE" };
+  if (bytes[0] === 0xfe && bytes[1] === 0xff)
+    return { text: new TextDecoder("utf-16be").decode(bytes.subarray(2)), encoding: "UTF-16BE" };
+  try {
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: "UTF-8" };
+  } catch {
+    /* 不是 UTF-8 */
+  }
+  try {
+    return { text: new TextDecoder("gb18030").decode(bytes), encoding: "GBK" };
+  } catch {
+    /* WebView 不认 gb18030 */
+  }
   return { text: new TextDecoder("utf-8").decode(bytes), encoding: "UTF-8（有乱码）" };
 }
 
@@ -138,12 +180,18 @@ export async function extract(a: Att, src: { path?: string; file?: File }): Prom
         const scanned = total === 0 || empty.length > pages.length / 2;
         const notes: string[] = [];
         if (info.truncated) notes.push(`文字太多，只读到第 ${pages.length} 页`);
-        if (!scanned && empty.length) notes.push(`第 ${pageList(empty.map((p) => p.page))} 页几乎没有文字，可能是图片，可以识别文字`);
+        if (!scanned && empty.length)
+          notes.push(`第 ${pageList(empty.map((p) => p.page))} 页几乎没有文字，可能是图片，可以识别文字`);
         if (info.encrypted) notes.push("PDF 有加密（已用空密码打开）");
         return {
-          ...a, pageCount: info.pageCount, pages, pageSpec: "",
+          ...a,
+          pageCount: info.pageCount,
+          pages,
+          pageSpec: "",
           status: scanned ? "scan" : info.truncated || empty.length ? "partial" : "ok",
-          notes: scanned ? [total === 0 ? "没有文字层，是扫描件或图片" : `${empty.length}/${pages.length} 页没有文字，像扫描件`] : notes,
+          notes: scanned
+            ? [total === 0 ? "没有文字层，是扫描件或图片" : `${empty.length}/${pages.length} 页没有文字，像扫描件`]
+            : notes,
         };
       }
       case "docx": {
@@ -153,7 +201,9 @@ export async function extract(a: Att, src: { path?: string; file?: File }): Prom
         const chars = r.sections.reduce((n, s) => n + s.chars, 0);
         if (!chars) return { ...a, status: "failed", error: "文档里没有读到文字", notes: [] };
         return {
-          ...a, sections: r.sections, picked: r.sections.map(() => true),
+          ...a,
+          sections: r.sections,
+          picked: r.sections.map(() => true),
           status: real.length ? "partial" : "ok",
           notes: real.length ? [`有 ${real.length} 处内容没转出来（${real[0].slice(0, 60)}…）`] : [],
         };
@@ -170,9 +220,14 @@ export async function extract(a: Att, src: { path?: string; file?: File }): Prom
         const notes = [...r.warnings];
         if (bare.length) notes.push(`第 ${pageList(bare)} 页只有图片，要让 Claude 看图请勾「附上这几页里的图片」`);
         return {
-          ...a, slides: r.slides, pageCount: r.slides.length, pageSpec: "",
-          withNotes: r.slides.some((s) => s.noteChars > 0), withImages: false,
-          status: r.warnings.length ? "partial" : "ok", notes,
+          ...a,
+          slides: r.slides,
+          pageCount: r.slides.length,
+          pageSpec: "",
+          withNotes: r.slides.some((s) => s.noteChars > 0),
+          withImages: false,
+          status: r.warnings.length ? "partial" : "ok",
+          notes,
         };
       }
       case "sheet":
@@ -189,12 +244,20 @@ export async function extract(a: Att, src: { path?: string; file?: File }): Prom
         if (!shown.length) return { ...a, status: "failed", error: "表里没有数据", notes: [] };
         books.set(a.id, book);
         const first = shown.find((s) => !s.hidden) ?? shown[0];
-        return { ...a, sheets: book.sheets, sheet: first.name, range: off.defaultRange(first.ref) ?? undefined, status: "ok", notes };
+        return {
+          ...a,
+          sheets: book.sheets,
+          sheet: first.name,
+          range: off.defaultRange(first.ref) ?? undefined,
+          status: "ok",
+          notes,
+        };
       }
       case "text": {
         const bytes = await bytesOf(src, 16 * 1024 * 1024);
         const d = decodeText(bytes);
-        const notes = d.encoding.startsWith("UTF-8") && !d.encoding.includes("乱码") ? [] : [`按 ${d.encoding} 编码读取`];
+        const notes =
+          d.encoding.startsWith("UTF-8") && !d.encoding.includes("乱码") ? [] : [`按 ${d.encoding} 编码读取`];
         if (!visible(d.text)) return { ...a, status: "failed", error: "文件是空的", notes: [] };
         return { ...a, text: d.text, lineSpec: "", status: d.encoding.includes("乱码") ? "partial" : "ok", notes };
       }
@@ -208,14 +271,18 @@ export async function extract(a: Att, src: { path?: string; file?: File }): Prom
 
 /** "1-3, 5, 8-" → [1,2,3,5,8,…,max]；空串 = 全部；不合法返回 null。 */
 export function parseSpec(spec: string, max: number): number[] | null {
-  const t = spec.replace(/[，、；;]/g, ",").replace(/[－—–~～至到]/g, "-").replace(/\s+/g, "");
+  const t = spec
+    .replace(/[，、；;]/g, ",")
+    .replace(/[－—–~～至到]/g, "-")
+    .replace(/\s+/g, "");
   if (!t) return Array.from({ length: max }, (_, i) => i + 1);
   const out = new Set<number>();
   for (const part of t.split(",")) {
     if (!part) continue;
     const m = /^(\d*)-(\d*)$/.exec(part);
     if (m) {
-      const a = m[1] ? Number(m[1]) : 1, b = m[2] ? Number(m[2]) : max;
+      const a = m[1] ? Number(m[1]) : 1,
+        b = m[2] ? Number(m[2]) : max;
       if (!a || a > b) return null;
       for (let i = a; i <= Math.min(b, max); i++) out.add(i);
     } else if (/^\d+$/.test(part)) {
@@ -246,13 +313,15 @@ export function pageList(ns: number[]): string {
 export const OCR_WARN = 0.45;
 
 /** 识别过、没报错，但置信度低或者一个字都没认出来的页。空白页不算。 */
-export const ocrLow = (p: PdfPage) => p.ocr !== undefined && !p.ocrErr && !p.blank && (p.chars === 0 || p.ocr < OCR_WARN);
+export const ocrLow = (p: PdfPage) =>
+  p.ocr !== undefined && !p.ocrErr && !p.blank && (p.chars === 0 || p.ocr < OCR_WARN);
 const unread = (p: PdfPage) => p.chars < SCAN_PAGE_CHARS && p.ocr === undefined;
 
 /** 识别一页。不抛异常，失败写进 ocrErr。 */
 export async function ocrPage(path: string, n: number): Promise<PdfPage> {
   try {
-    const r = await native.ocr(path, n), chars = visible(r.text);
+    const r = await native.ocr(path, n),
+      chars = visible(r.text);
     return { page: n, text: r.text, chars, ocr: r.avgConfidence, ...(!chars && r.blank ? { blank: true } : {}) };
   } catch (e) {
     return { page: n, text: "", chars: 0, ocr: 0, ocrErr: e instanceof Error ? e.message : String(e) };
@@ -264,7 +333,12 @@ const selected = (a: Att) => {
   return (parseSpec(a.pageSpec ?? "", max) ?? parseSpec("", max)!).flatMap((n) => a.pages?.[n - 1] ?? []);
 };
 /** 选中的页里还没识别的 */
-export const ocrTodo = (a: Att) => (a.kind === "pdf" && a.path ? selected(a).filter(unread).map((p) => p.page) : []);
+export const ocrTodo = (a: Att) =>
+  a.kind === "pdf" && a.path
+    ? selected(a)
+        .filter(unread)
+        .map((p) => p.page)
+    : [];
 /** 该识别、还没识别完 */
 export const ocrPending = (a: Att) => (a.ocrRun ?? a.status === "scan") && ocrTodo(a).length > 0;
 
@@ -283,32 +357,62 @@ export async function runOcr(get: () => Att | undefined, update: (fn: (a: Att) =
 
 /** 选中页里不重复的图片数（不扣小图标，要解码才知道大小）。 */
 export const pptxImageCount = (a: Att) =>
-  new Set((parseSpec(a.pageSpec ?? "", a.pageCount ?? 0) ?? []).flatMap((n) => (a.slides?.[n - 1]?.images ?? []).map((i) => i.path))).size;
+  new Set(
+    (parseSpec(a.pageSpec ?? "", a.pageCount ?? 0) ?? []).flatMap((n) =>
+      (a.slides?.[n - 1]?.images ?? []).map((i) => i.path),
+    ),
+  ).size;
 
 /** 6 张的名额怎么分，used 是输入框里已经有的图。PDF 给页码，PPTX 给张数。
  *  先给识别失败、没认出字的页，再给识别把握低的页；然后是用户勾了附图的；最后是扫描件，放得下就全附，放不下只补还没识别的页。 */
-export function pagesToAttach(atts: Att[], used: number): { pages: Record<string, number[]>; slides: Record<string, number> } {
+export function pagesToAttach(
+  atts: Att[],
+  used: number,
+): { pages: Record<string, number[]>; slides: Record<string, number> } {
   let room = Math.max(0, IMAGE_LIMIT - used);
-  const pages: Record<string, number[]> = {}, slides: Record<string, number> = {};
+  const pages: Record<string, number[]> = {},
+    slides: Record<string, number> = {};
   const take = (a: Att, ns: number[]) => {
-    for (const n of ns) if (room && !pages[a.id]?.includes(n)) { (pages[a.id] ??= []).push(n); room--; }
+    for (const n of ns)
+      if (room && !pages[a.id]?.includes(n)) {
+        (pages[a.id] ??= []).push(n);
+        room--;
+      }
   };
-  const pdfs = atts.filter((a) => a.kind === "pdf" && a.path && a.pages && parseSpec(a.pageSpec ?? "", a.pageCount ?? 0));
+  const pdfs = atts.filter(
+    (a) => a.kind === "pdf" && a.path && a.pages && parseSpec(a.pageSpec ?? "", a.pageCount ?? 0),
+  );
   const auto = pdfs.filter((a) => a.autoImages !== false);
   const rank = (p: PdfPage) => (p.chars ? p.ocr! : -1);
-  pdfs.filter((a) => a.autoImages !== false || a.withImages)
-    .flatMap((a) => selected(a).filter((p) => p.ocrErr || ocrLow(p)).map((p) => ({ a, p })))
+  pdfs
+    .filter((a) => a.autoImages !== false || a.withImages)
+    .flatMap((a) =>
+      selected(a)
+        .filter((p) => p.ocrErr || ocrLow(p))
+        .map((p) => ({ a, p })),
+    )
     .sort((x, y) => rank(x.p) - rank(y.p))
     .forEach(({ a, p }) => take(a, [p.page]));
   for (const a of atts) {
     if (!a.withImages) continue;
-    if (a.kind === "pptx") { slides[a.id] = Math.min(room, pptxImageCount(a)); room -= slides[a.id]; }
-    else if (pdfs.includes(a)) take(a, selected(a).map((p) => p.page));
+    if (a.kind === "pptx") {
+      slides[a.id] = Math.min(room, pptxImageCount(a));
+      room -= slides[a.id];
+    } else if (pdfs.includes(a))
+      take(
+        a,
+        selected(a).map((p) => p.page),
+      );
   }
   for (const a of auto) {
     if (a.status !== "scan") continue;
-    const left = selected(a).filter((p) => (p.ocr !== undefined || unread(p)) && !p.blank && !pages[a.id]?.includes(p.page));
-    take(a, (left.length <= room ? left : left.filter(unread)).map((p) => p.page));
+    const left = selected(a).filter(
+      (p) => (p.ocr !== undefined || unread(p)) && !p.blank && !pages[a.id]?.includes(p.page),
+    );
+    take(
+      a,
+      (left.length <= room ? left : left.filter(unread)).map((p) => p.page),
+    );
   }
   for (const ns of Object.values(pages)) ns.sort((x, y) => x - y);
   return { pages, slides };
@@ -334,12 +438,21 @@ export async function slideImages(a: Att, limit: number): Promise<{ images: Img[
       seen.add(img.path);
       const mime = IMAGE_MIME[img.ext];
       const bytes = files.get(img.path);
-      if (!mime || !bytes) { skipped++; continue; }
-      if (images.length >= limit) { skipped++; continue; }
+      if (!mime || !bytes) {
+        skipped++;
+        continue;
+      }
+      if (images.length >= limit) {
+        skipped++;
+        continue;
+      }
       try {
         const out = await shrink(bytes, mime, SLIDE_IMAGE);
-        if (out) images.push(out); else skipped++;
-      } catch { skipped++; }
+        if (out) images.push(out);
+        else skipped++;
+      } catch {
+        skipped++;
+      }
     }
   }
   return { images, skipped };
@@ -354,7 +467,9 @@ export async function renderPages(a: Att, pages: number[]): Promise<{ images: Im
       const r = await native.renderPage(a.path!, n, 20, { maxSide: PAGE_IMAGE.maxSide, label: `${name}  第 ${n} 页` });
       out.images.push((await shrink(native.b64ToBytes(r.png), "image/png", PAGE_IMAGE))!); // 扫描件的 PNG 常有好几 MB
       out.pages.push(n);
-    } catch { /* 调用方对比页码，说哪页没附上 */ }
+    } catch {
+      /* 调用方对比页码，说哪页没附上 */
+    }
   }
   return out;
 }

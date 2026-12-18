@@ -8,9 +8,15 @@ import { put, reads, textOf, useDisk } from "./disk";
 const id = "a1_B-9";
 const dir = `/data/artifacts/${id}`;
 function version(current: number, at = 1) {
-  put(`${dir}/meta.json`, JSON.stringify({
-    id, title: "小记", current, versions: [1, 2].map((n) => ({ n, at, kind: "html" })),
-  }));
+  put(
+    `${dir}/meta.json`,
+    JSON.stringify({
+      id,
+      title: "小记",
+      current,
+      versions: [1, 2].map((n) => ({ n, at, kind: "html" })),
+    }),
+  );
 }
 
 test("独立成品在沙箱里存取共享数据，重新聚焦跟随当前版", async () => {
@@ -21,12 +27,18 @@ test("独立成品在沙箱里存取共享数据，重新聚焦跟随当前版",
     },
   });
   version(1);
-  put(`${dir}/v1/source.html`, `<p>第一版</p><script>
+  put(
+    `${dir}/v1/source.html`,
+    `<p>第一版</p><script>
     c2.storage.set("note", "苹果").then(() => document.querySelector("p").textContent = "已保存")
-  </script>`);
-  put(`${dir}/v2/source.html`, `<p>第二版</p><script>
+  </script>`,
+  );
+  put(
+    `${dir}/v2/source.html`,
+    `<p>第二版</p><script>
     c2.storage.get("note").then(note => document.querySelector("p").textContent = "读到" + note)
-  </script>`);
+  </script>`,
+  );
   await show(<StandaloneArtifact id={id} />);
   const iframe = page.getByTitle("成品：小记");
   const frame = page.frameLocator(iframe);

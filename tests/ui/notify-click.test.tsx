@@ -24,7 +24,10 @@ afterEach(() => {
 
 async function ready() {
   let taken = false;
-  fake.on.take_open_intents = () => { taken = true; return []; };
+  fake.on.take_open_intents = () => {
+    taken = true;
+    return [];
+  };
   await list(conv("first"), conv("ask", "待回答"));
   st().open("first");
   st().openSettings("general");
@@ -36,11 +39,15 @@ async function ready() {
 test("合并时后来的完成通知不覆盖提问的标题和目标", async () => {
   vi.spyOn(window.parent.document, "hasFocus").mockReturnValue(false);
   const notices: unknown[] = [];
-  fake.on.notify = args => { notices.push(args); };
+  fake.on.notify = (args) => {
+    notices.push(args);
+  };
   await list(conv("ask", "待回答"), conv("done", "已完成", { running: true }));
   await chat({ t: "event", session: "ask", kind: "question", text: "{}" });
   await chat({ t: "event", session: "done", kind: "status", text: "idle" });
-  await expect.poll(() => notices).toEqual([expect.objectContaining({ title: "待回答", body: "Claude 向你提出了一个问题", target })]);
+  await expect
+    .poll(() => notices)
+    .toEqual([expect.objectContaining({ title: "待回答", body: "Claude 向你提出了一个问题", target })]);
 });
 
 test("点击通知从设置切到对应对话", async () => {
@@ -80,7 +87,9 @@ test("点击额度通知打开账号与用量", async () => {
   await ready();
   vi.spyOn(window.parent.document, "hasFocus").mockReturnValue(false);
   let notice: unknown;
-  fake.on.notify = args => { notice = args; };
+  fake.on.notify = (args) => {
+    notice = args;
+  };
   reportQuota("5 小时额度已用 80%", "c1");
   await expect.poll(() => notice).toBeDefined();
   await emit("urd-open-intent", notice);

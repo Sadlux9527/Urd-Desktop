@@ -8,30 +8,63 @@ import { Refused, accountWorkSignal, askAgain, b64bytes, refused, sha256hex } fr
 const CHUNK = 512 * 1024;
 const { invoke } = transport;
 export const isConvEvent = (kind: string) => kind.startsWith("conv_");
-export interface LocalConv { id: string; title?: string; updated_at: number; created_at?: number; folder?: string; archived?: boolean; size: number; local: true }
+export interface LocalConv {
+  id: string;
+  title?: string;
+  updated_at: number;
+  created_at?: number;
+  folder?: string;
+  archived?: boolean;
+  size: number;
+  local: true;
+}
 
-interface Wait { kinds: string[]; offset?: number; ok: (a: any) => void; bad: (e: Error) => void }
+interface Wait {
+  kinds: string[];
+  offset?: number;
+  ok: (a: any) => void;
+  bad: (e: Error) => void;
+}
 const waits = new Map<string, Wait>();
 export function onConvAnswer(kind: string, text: string) {
-  let a: any; try { a = JSON.parse(text); } catch { return; }
+  let a: any;
+  try {
+    a = JSON.parse(text);
+  } catch {
+    return;
+  }
   const w = waits.get(a?.session);
   if (!w) return;
   if (kind === "conv_error") w.bad(new Refused(a.error || "服务器拒绝了"));
   else if (w.kinds.includes(kind) && (kind !== "conv_data" || a.offset === w.offset)) w.ok({ kind, ...a });
 }
-const convAsk = (msg: any, kinds: string[], signal: AbortSignal): Promise<any> => askAgain(msg, (ok, bad) => {
-  const w: Wait = { kinds, offset: msg.offset, ok, bad };
-  waits.set(msg.session, w);
-  return () => { if (waits.get(msg.session) === w) waits.delete(msg.session); };
-}, 60_000, signal);
+const convAsk = (msg: any, kinds: string[], signal: AbortSignal): Promise<any> =>
+  askAgain(
+    msg,
+    (ok, bad) => {
+      const w: Wait = { kinds, offset: msg.offset, ok, bad };
+      waits.set(msg.session, w);
+      return () => {
+        if (waits.get(msg.session) === w) waits.delete(msg.session);
+      };
+    },
+    60_000,
+    signal,
+  );
 
 /** 这个账号存在本机的对话。读不到（desk 没有这个命令、文件夹还没有）就是没有。 */
 export async function listLocal(account: string): Promise<LocalConv[]> {
   if (!account) return [];
   const all = await invoke<any[]>("conv_list", { account }).catch(() => []);
   return (Array.isArray(all) ? all : []).map((c) => ({
-    id: String(c.id), title: c.head?.title || "", updated_at: c.head?.updated_at || 0, created_at: c.head?.created_at || 0,
-    folder: c.head?.folder || undefined, archived: !!c.head?.archived, size: c.size || 0, local: true as const,
+    id: String(c.id),
+    title: c.head?.title || "",
+    updated_at: c.head?.updated_at || 0,
+    created_at: c.head?.created_at || 0,
+    folder: c.head?.folder || undefined,
+    archived: !!c.head?.archived,
+    size: c.size || 0,
+    local: true as const,
   }));
 }
 
@@ -56,7 +89,9 @@ const chatEvents = (events: LocalEvent[], firstId: number): ChatEvent[] =>
 
 export async function localEventsPage(account: string, id: string, before?: number) {
   const page = await invoke<{ firstId: number; events: LocalEvent[]; more: boolean }>(
-    "conv_events_page", { account, id, before: before ?? null }, 30_000,
+    "conv_events_page",
+    { account, id, before: before ?? null },
+    30_000,
   );
   return { events: chatEvents(page.events, page.firstId), more: page.more };
 }
@@ -67,14 +102,14 @@ export function localEvents(account: string, id: string, signal?: AbortSignal): 
   const key = `${account}\0${id}`;
   let p = opened.get(key);
   if (!p) {
-    p = invoke<LocalEvent[]>("conv_events", { account, id }, 30_000)
-      .then((all) => chatEvents(all, 1));
+    p = invoke<LocalEvent[]>("conv_events", { account, id }, 30_000).then((all) => chatEvents(all, 1));
     p.catch(() => opened.delete(key));
     opened.set(key, p);
     if (opened.size > 2) opened.delete(opened.keys().next().value!);
   }
   if (!signal) return p;
-  if (signal.aborted) return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("读取本机对话已取消"));
+  if (signal.aborted)
+    return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("读取本机对话已取消"));
   return new Promise((resolve, reject) => {
     const cancel = () => reject(signal.reason instanceof Error ? signal.reason : new Error("读取本机对话已取消"));
     signal.addEventListener("abort", cancel, { once: true });
@@ -102,8 +137,13 @@ export async function sendBack(account: string, id: string, progress: Progress) 
     if (rounds > 8192) throw new Error("服务器一直在要同一块");
     progress(offset, held.size);
     const data = await invoke<string>("conv_read", { account, id, offset, len: CHUNK }, 30_000);
-    const bytes = b64bytes(data), end = offset + bytes.length;
-    const a = await convAsk({ t: "conv_put", session: id, offset, data, sum: await sha256hex(bytes), last: end >= held.size }, ["conv_part", "conv_back"], signal);
+    const bytes = b64bytes(data),
+      end = offset + bytes.length;
+    const a = await convAsk(
+      { t: "conv_put", session: id, offset, data, sum: await sha256hex(bytes), last: end >= held.size },
+      ["conv_part", "conv_back"],
+      signal,
+    );
     if (a.kind === "conv_back") break;
     offset = Math.min(typeof a.next === "number" ? a.next : end, held.size); // 服务器从哪接着收
   }
@@ -113,17 +153,19 @@ export async function sendBack(account: string, id: string, progress: Progress) 
 /** 移到这台电脑。本机写完、和服务器核对过 sha256，服务器才删它那份。written：本机这份已经完整了。 */
 export async function moveHere(account: string, id: string, written: () => Promise<void>, progress: Progress) {
   const signal = accountWorkSignal();
-  let begun = false, whole = false;
+  let begun = false,
+    whole = false;
   try {
     const made = await convAsk({ t: "conv_move", session: id }, ["conv_ready"], signal);
     signal.throwIfAborted();
-    await invoke("conv_begin", { account, id }); begun = true;
+    await invoke("conv_begin", { account, id });
+    begun = true;
     for (let offset = 0; ;) {
       signal.throwIfAborted();
       progress(offset, made.size);
       const p = await convAsk({ t: "conv_get", session: id, offset }, ["conv_data"], signal);
       const bytes = b64bytes(p.data);
-      if (await sha256hex(bytes) !== p.sum) throw new Error("有一块数据传坏了");
+      if ((await sha256hex(bytes)) !== p.sum) throw new Error("有一块数据传坏了");
       signal.throwIfAborted();
       await invoke("conv_write", { account, id, data: p.data });
       offset += bytes.length;
@@ -131,7 +173,9 @@ export async function moveHere(account: string, id: string, written: () => Promi
       if (!bytes.length) throw new Error("数据没传完就结束了");
     }
     signal.throwIfAborted();
-    const held = await invoke<{ digest: string; size: number }>("conv_end", { account, id, ok: true }, 60_000); begun = false; whole = true;
+    const held = await invoke<{ digest: string; size: number }>("conv_end", { account, id, ok: true }, 60_000);
+    begun = false;
+    whole = true;
     if (held.digest !== made.digest || held.size !== made.size) throw new Refused("写到本机的和服务器发来的不一样");
     signal.throwIfAborted();
     await written();
@@ -150,6 +194,10 @@ export async function moveHere(account: string, id: string, written: () => Promi
 export async function reconcile(account: string, id: string): Promise<void> {
   const signal = accountWorkSignal();
   const held = await invoke<{ digest: string; size: number }>("conv_digest", { account, id }, 60_000);
-  try { await convAsk({ t: "conv_stored", session: id, digest: held.digest }, ["conv_cleared"], signal); }
-  catch (e) { if (refused(e)) await removeLocal(account, id); else throw e; }
+  try {
+    await convAsk({ t: "conv_stored", session: id, digest: held.digest }, ["conv_cleared"], signal);
+  } catch (e) {
+    if (refused(e)) await removeLocal(account, id);
+    else throw e;
+  }
 }

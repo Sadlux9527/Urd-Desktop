@@ -8,7 +8,16 @@ import { RightPanel } from "../../src/components/Panel";
 import { useC2 } from "../../src/store";
 import { useUiPrefs } from "../../src/ui-prefs";
 
-const rec = { id: "edit", tool: "fs_edit", path: "a.ts", old: "first\nold", new: "first\nnext", ok: true, at: 1, root: "/work" };
+const rec = {
+  id: "edit",
+  tool: "fs_edit",
+  path: "a.ts",
+  old: "first\nold",
+  new: "first\nnext",
+  ok: true,
+  at: 1,
+  root: "/work",
+};
 const click = (name: string) => userEvent.click(page.getByRole("button", { name, exact: true }));
 async function comment() {
   await userEvent.click(page.getByText("next", { exact: true }));
@@ -44,7 +53,10 @@ test("宽时分栏、窄时单列，手动切换后批注仍属于新行", async
   await comment();
   host.style.width = "30rem";
   await expect.poll(() => rect("add").top > rect("del").top).toBe(true);
-  for (const [layout, isSplit] of [["分栏", true], ["单列", false]] as const) {
+  for (const [layout, isSplit] of [
+    ["分栏", true],
+    ["单列", false],
+  ] as const) {
     await userEvent.selectOptions(page.getByRole("combobox", { name: "差异布局" }), layout);
     await expect.poll(split).toBe(isSplit);
     await userEvent.click(page.getByText("换个名字"));
@@ -59,12 +71,15 @@ test("云端局部批注按片段行号和原文发到当前对话", async () =>
   await show(<CloudChangesTab all={[{ ...rec, cloud: true, conv }]} />);
   await comment();
   await click("一并发送给 Claude");
-  await expect.poll(() => got("chat_send").map(m => [m.session, m.text])).toEqual([[conv, "请按以下文件行审查意见修改：\n\n- `a.ts`（这次编辑片段里的第 2 行：`next`）— 换个名字"]]);
+  await expect
+    .poll(() => got("chat_send").map((m) => [m.session, m.text]))
+    .toEqual([[conv, "请按以下文件行审查意见修改：\n\n- `a.ts`（这次编辑片段里的第 2 行：`next`）— 换个名字"]]);
 });
 
-test.each(["unified", "split"] as const)("不换行时长行不挤走折叠提示和批注操作：%s", async diffLayout => {
+test.each(["unified", "split"] as const)("不换行时长行不挤走折叠提示和批注操作：%s", async (diffLayout) => {
   useUiPrefs.setState({ diffLayout, diffWrap: false });
-  const prefix = "context\n".repeat(15), long = "x".repeat(300);
+  const prefix = "context\n".repeat(15),
+    long = "x".repeat(300);
   const host = await show(<ChangesTab items={[{ ...rec, old: prefix + long, new: prefix + "next" }]} root="/work" />);
   host.style.width = "30rem";
   const diff = host.querySelector(".p-diff")!;
@@ -83,15 +98,22 @@ test.each(["unified", "split"] as const)("不换行时长行不挤走折叠提�
   visible('[aria-label="删除评论"]');
 });
 
-test.each(["Control", "Meta"])("键盘批注、组字、取消、重编和 %s+Enter 发送", async modifier => {
+test.each(["Control", "Meta"])("键盘批注、组字、取消、重编和 %s+Enter 发送", async (modifier) => {
   let escaped = false;
-  const host = await show(<div onKeyDown={e => { if (e.key === "Escape") escaped = true; }}>
-    <ChangesTab items={[rec]} root="/work" />
-  </div>);
+  const host = await show(
+    <div
+      onKeyDown={(e) => {
+        if (e.key === "Escape") escaped = true;
+      }}
+    >
+      <ChangesTab items={[rec]} root="/work" />
+    </div>,
+  );
   const row = host.querySelector<HTMLElement>(".p-diff-row.add")!;
   row.focus();
   expect(document.activeElement).toBe(row);
-  const composing = (el: Element) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }));
+  const composing = (el: Element) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }));
   composing(row);
   await userEvent.keyboard("{Enter}");
   const box = page.getByRole("textbox");
@@ -113,7 +135,9 @@ test.each(["Control", "Meta"])("键盘批注、组字、取消、重编和 %s+En
   await expect.element(box).toHaveValue("保存");
   await userEvent.fill(box, "改名");
   await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
-  await expect.poll(() => got("chat_send").map(m => m.text)).toEqual(["请按以下文件行审查意见修改：\n\n- `a.ts`（这次编辑片段里的第 2 行：`next`）— 改名"]);
+  await expect
+    .poll(() => got("chat_send").map((m) => m.text))
+    .toEqual(["请按以下文件行审查意见修改：\n\n- `a.ts`（这次编辑片段里的第 2 行：`next`）— 改名"]);
 });
 
 test("整文件删除行标明改动前，新行沿用文件行号", async () => {
@@ -123,7 +147,9 @@ test("整文件删除行标明改动前，新行沿用文件行号", async () =>
   await userEvent.keyboard("{Enter}");
   await comment();
   await click("一并发送给 Claude");
-  await expect.poll(() => got("chat_send").map(m => m.text)).toEqual(["请按以下文件行审查意见修改：\n\n- `a.ts:2`（改动前第 2 行） — 保留\n- `a.ts:2` — 换个名字"]);
+  await expect
+    .poll(() => got("chat_send").map((m) => m.text))
+    .toEqual(["请按以下文件行审查意见修改：\n\n- `a.ts:2`（改动前第 2 行） — 保留\n- `a.ts:2` — 换个名字"]);
 });
 
 test("大块替换分页时左右配对一起出现", async () => {
@@ -158,7 +184,7 @@ test("分组展开后长行折行，批注和撤销按钮都不被裁切", async
   const diff = host.querySelector(".p-diff")!.getBoundingClientRect();
   const undo = page.getByRole("button", { name: "撤销", exact: true }).first().element().getBoundingClientRect();
   expect(diff.top).toBeGreaterThanOrEqual(undo.bottom);
-  expect([...host.querySelectorAll(".p-diff")].every(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect([...host.querySelectorAll(".p-diff")].every((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
 
 test("同一份文件切账号、切对话不带出批注，切回来还能改", async () => {

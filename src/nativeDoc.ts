@@ -22,7 +22,11 @@ const here = import.meta.url;
 const asset = (dir: string) => new URL(`../pdfjs/${dir}/`, here).href;
 
 // 同一个文件（路径 + 修改时间 + 大小不变）复用已打开的文档：附件解析会连着 doc.pdf → 多页 doc.render / doc.ocr
-interface CachedPdf { key: string; doc: Promise<PDFDocumentProxy>; users: number }
+interface CachedPdf {
+  key: string;
+  doc: Promise<PDFDocumentProxy>;
+  users: number;
+}
 let cache: CachedPdf | null = null;
 
 function releasePdf(entry: CachedPdf) {
@@ -39,7 +43,9 @@ async function withPdf<T>(path: string, use: (doc: PDFDocumentProxy) => Promise<
     const old = cache;
     const entry: CachedPdf = { key, doc: loadPdf(path), users: 0 };
     cache = entry;
-    void entry.doc.catch(() => { if (cache === entry) cache = null; });
+    void entry.doc.catch(() => {
+      if (cache === entry) cache = null;
+    });
     if (old) releasePdf(old);
   }
   const entry = cache;
@@ -77,8 +83,27 @@ export async function loadPdf(path: string): Promise<PDFDocumentProxy> {
 // 不少 PDF（尤其 macOS 生成的）把“一 文 行 页”映射成康熙部首 / 部首补充字符，只还原这一段，全角标点不动
 // 部首补充区里简化字形的那些 NFKC 不管，单独列
 const SUPP: Record<string, string> = {
-  "⻄": "西", "⻅": "见", "⻆": "角", "⻉": "贝", "⻋": "车", "⻓": "长", "⻔": "门", "⻘": "青", "⻚": "页", "⻛": "风",
-  "⻜": "飞", "⻝": "食", "⻢": "马", "⻥": "鱼", "⻦": "鸟", "⻨": "麦", "⻩": "黄", "⻬": "齐", "⻮": "齿", "⻰": "龙", "⻳": "龟",
+  "⻄": "西",
+  "⻅": "见",
+  "⻆": "角",
+  "⻉": "贝",
+  "⻋": "车",
+  "⻓": "长",
+  "⻔": "门",
+  "⻘": "青",
+  "⻚": "页",
+  "⻛": "风",
+  "⻜": "飞",
+  "⻝": "食",
+  "⻢": "马",
+  "⻥": "鱼",
+  "⻦": "鸟",
+  "⻨": "麦",
+  "⻩": "黄",
+  "⻬": "齐",
+  "⻮": "齿",
+  "⻰": "龙",
+  "⻳": "龟",
 };
 const fixRadicals = (s: string) => s.replace(/[⺀-⻿⼀-⿟]/gu, (c) => SUPP[c] ?? c.normalize("NFKC"));
 const nonSpace = (s: string) => s.replace(/\s+/gu, "").length;
@@ -103,9 +128,18 @@ async function readPdfInfo(doc: PDFDocumentProxy, a: Record<string, unknown>): P
     for (const it of tc.items) if ("str" in it) s += it.str + (it.hasEOL ? "\n" : "");
     s = fixRadicals(s);
     const [x0, y0, x1, y1] = pg.view;
-    const d: PdfInfo["pages"][number] = { page: i, chars: nonSpace(s), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), rotation: pg.rotate };
+    const d: PdfInfo["pages"][number] = {
+      page: i,
+      chars: nonSpace(s),
+      w: Math.abs(x1 - x0),
+      h: Math.abs(y1 - y0),
+      rotation: pg.rotate,
+    };
     if (withText) {
-      if (total + s.length > TEXT_MAX) { s = s.slice(0, Math.max(0, TEXT_MAX - total)); truncated = true; }
+      if (total + s.length > TEXT_MAX) {
+        s = s.slice(0, Math.max(0, TEXT_MAX - total));
+        truncated = true;
+      }
       total += s.length;
       d.text = s;
     }
@@ -116,7 +150,13 @@ async function readPdfInfo(doc: PDFDocumentProxy, a: Record<string, unknown>): P
   const meta = await doc.getMetadata().catch(() => null);
   const title = (meta?.info as { Title?: unknown } | undefined)?.Title;
   const perms = await doc.getPermissions().catch(() => null);
-  return { pageCount: count, pages, truncated, title: typeof title === "string" ? title : "", encrypted: perms !== null };
+  return {
+    pageCount: count,
+    pages,
+    truncated,
+    title: typeof title === "string" ? title : "",
+    encrypted: perms !== null,
+  };
 }
 
 async function canvasPng(c: HTMLCanvasElement): Promise<string> {
@@ -127,15 +167,22 @@ async function canvasPng(c: HTMLCanvasElement): Promise<string> {
 
 /** 整页没有明暗变化：双面扫描的空白背面。边上一圈不看，常有扫描的黑边。 */
 function isBlank(canvas: HTMLCanvasElement): boolean {
-  const n = 160, c = document.createElement("canvas");
+  const n = 160,
+    c = document.createElement("canvas");
   c.width = c.height = n;
   const g = c.getContext("2d", { willReadFrequently: true })!;
   g.imageSmoothingQuality = "high";
-  const mx = canvas.width * 0.06, my = canvas.height * 0.06;
+  const mx = canvas.width * 0.06,
+    my = canvas.height * 0.06;
   g.drawImage(canvas, mx, my, canvas.width - 2 * mx, canvas.height - 2 * my, 0, 0, n, n);
   const px = g.getImageData(0, 0, n, n).data;
-  let lo = 255, hi = 0;
-  for (let i = 0; i < px.length; i += 4) { const v = (px[i] * 2 + px[i + 1] * 5 + px[i + 2]) / 8; if (v < lo) lo = v; if (v > hi) hi = v; }
+  let lo = 255,
+    hi = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const v = (px[i] * 2 + px[i + 1] * 5 + px[i + 2]) / 8;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
   return hi - lo < 24;
 }
 
@@ -165,8 +212,11 @@ async function renderPage(doc: PDFDocumentProxy, pageNo: number, scale: number, 
   if (label) {
     const g = canvas.getContext("2d")!;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, top);
-    g.fillStyle = "#000"; g.font = "bold 24px system-ui, sans-serif"; g.textBaseline = "middle";
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, canvas.width, top);
+    g.fillStyle = "#000";
+    g.font = "bold 24px system-ui, sans-serif";
+    g.textBaseline = "middle";
     g.fillText(label, 10, top / 2, canvas.width - 20);
   }
   const png = await canvasPng(canvas);
@@ -178,8 +228,15 @@ async function renderPage(doc: PDFDocumentProxy, pageNo: number, scale: number, 
 
 async function docRender(a: Record<string, unknown>) {
   const scale = typeof a.scale === "number" ? a.scale : 1.5;
-  const maxSide = typeof a.maxSide === "number" ? Math.min(Math.max(Math.trunc(a.maxSide), 16), RENDER_MAX) : RENDER_MAX;
-  return renderPdfPage(String(a.path ?? ""), int(a.page, 1), scale, maxSide, typeof a.label === "string" ? a.label : "");
+  const maxSide =
+    typeof a.maxSide === "number" ? Math.min(Math.max(Math.trunc(a.maxSide), 16), RENDER_MAX) : RENDER_MAX;
+  return renderPdfPage(
+    String(a.path ?? ""),
+    int(a.page, 1),
+    scale,
+    maxSide,
+    typeof a.label === "string" ? a.label : "",
+  );
 }
 
 const isPdfBytes = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; // %PDF
@@ -187,7 +244,11 @@ const isPdfBytes = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 
 /** 图片按 EXIF 方向摆正、缩到 OCR_MAX 以内，转 PNG。解不了（如 Windows 上的 HEIC）返回 null。 */
 async function imagePng(bytes: Uint8Array): Promise<string | null> {
   let bmp: ImageBitmap;
-  try { bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { imageOrientation: "from-image" }); } catch { return null; }
+  try {
+    bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { imageOrientation: "from-image" });
+  } catch {
+    return null;
+  }
   const k = Math.min(1, OCR_MAX / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bmp.width * k));
@@ -209,7 +270,7 @@ async function docOcr(a: Record<string, unknown>, timeoutMs: number): Promise<Oc
   if (isPdfBytes(Uint8Array.from(atob(head.b64), (c) => c.charCodeAt(0)))) {
     const page = int(a.page, 1);
     const r = await renderPdfPage(path, page, 2, OCR_MAX);
-    return { ...await call<OcrResult>("ocr.image", { b64: r.png, page, ...extra }, timeoutMs), blank: r.blank };
+    return { ...(await call<OcrResult>("ocr.image", { b64: r.png, page, ...extra }, timeoutMs)), blank: r.blank };
   }
   const png = await imagePng(await readFile(path));
   return call<OcrResult>("ocr.image", png ? { b64: png, page: 0, ...extra } : { path, page: 0, ...extra }, timeoutMs);
@@ -219,9 +280,13 @@ export const DOC_OPS = ["doc.pdf", "doc.render", "doc.ocr"] as const;
 
 export function run(op: string, a: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
   switch (op) {
-    case "doc.pdf": return docPdf(a);
-    case "doc.render": return docRender(a);
-    case "doc.ocr": return docOcr(a, timeoutMs);
-    default: return Promise.reject(new Error(`unknown op ${op}`));
+    case "doc.pdf":
+      return docPdf(a);
+    case "doc.render":
+      return docRender(a);
+    case "doc.ocr":
+      return docOcr(a, timeoutMs);
+    default:
+      return Promise.reject(new Error(`unknown op ${op}`));
   }
 }

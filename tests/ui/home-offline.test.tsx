@@ -32,7 +32,12 @@ test("首页没有账号时：用量卡不闪骨架，顶上的连接条给出�
     prefs: { ...s.prefs, active: "", accounts: [] },
   }));
 
-  await show(<><CoreBar /><HomeView /></>);
+  await show(
+    <>
+      <CoreBar />
+      <HomeView />
+    </>,
+  );
   await expect.element(bar.getByText("还没有账号。")).toBeVisible();
   await expect.element(bar.getByRole("button", { name: "从官方 C2 Cloud 导入" })).toBeVisible();
   await expect.element(usagePanel).not.toBeInTheDocument();
@@ -48,7 +53,12 @@ test("首页连接已停时：连接条说明原因，输入框写明已断开�
   useConn.setState({ running: false, why: "连接任务异常退出", busy: "", official: false });
   useC2.setState({ usage: null, status: "stopped|连接任务异常退出" });
 
-  await show(<><CoreBar /><HomeView /></>);
+  await show(
+    <>
+      <CoreBar />
+      <HomeView />
+    </>,
+  );
   await expect.element(bar.getByText("连接任务异常退出")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "连接", exact: true })).toBeVisible();
   await expect.element(usagePanel).not.toBeInTheDocument();

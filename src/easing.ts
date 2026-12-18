@@ -13,7 +13,12 @@ function parseCurve(easing: string): readonly [number, number, number, number] {
   if (held) return held;
   const m = /^cubic-bezier\(([^)]+)\)$/.exec(value);
   const parts = m ? m[1].split(",").map((p) => Number(p.trim())) : [];
-  const points = (parts.length === 4 && parts.every(Number.isFinite) ? parts : [0, 0, 1, 1]) as unknown as readonly [number, number, number, number];
+  const points = (parts.length === 4 && parts.every(Number.isFinite) ? parts : [0, 0, 1, 1]) as unknown as readonly [
+    number,
+    number,
+    number,
+    number,
+  ];
   CURVES.set(value, points);
   return points;
 }

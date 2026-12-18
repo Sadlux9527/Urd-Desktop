@@ -13,7 +13,10 @@ const folder = IS_WIN ? "C:\\proj\\示例" : "/proj/示例";
 const intent = { folder, prompt: "帮我看看" };
 async function showReady(queue: object[] = []) {
   let taken = false;
-  fake.on.take_open_intents = () => { taken = true; return queue; };
+  fake.on.take_open_intents = () => {
+    taken = true;
+    return queue;
+  };
   await show(<App />, false);
   await expect.poll(() => taken).toBe(true);
 }
@@ -33,7 +36,12 @@ afterEach(async () => {
   useDrafts.getState().setImgs("c1::__new__", []);
   delete fake.on.set_folders;
   fake.prefs.folders = initial.prefs.folders;
-  useC2.setState({ prefs: initial.prefs, prefsLoaded: initial.prefsLoaded, folder: initial.folder, error: initial.error });
+  useC2.setState({
+    prefs: initial.prefs,
+    prefsLoaded: initial.prefsLoaded,
+    folder: initial.folder,
+    error: initial.error,
+  });
   await push("c2ly-status", "online");
 });
 
@@ -61,7 +69,9 @@ test("截图读完即删，缩小后追加到已有草稿，文字照填不发�
     return (await fetch(original)).arrayBuffer();
   };
   fake.on.quick_entry_delete = ({ path }) => deleted.push(path);
-  useDrafts.getState().setImgs("c1::__new__", [{ url: original, media_type: "image/png", data: original.split(",")[1] }]);
+  useDrafts
+    .getState()
+    .setImgs("c1::__new__", [{ url: original, media_type: "image/png", data: original.split(",")[1] }]);
   await showReady([{ ...intent, images: ["shot.png"] }]);
   await expect.poll(() => document.querySelectorAll(".thumb img").length).toBe(2);
   const [old, shot] = document.querySelectorAll<HTMLImageElement>(".thumb img");
@@ -73,9 +83,14 @@ test("截图读完即删，缩小后追加到已有草稿，文字照填不发�
 });
 
 test("临时图片消失只提示一次，不尝试删除，文字照填", async () => {
-  fake.on.quick_entry_read = () => { throw new Error("not found"); };
+  fake.on.quick_entry_read = () => {
+    throw new Error("not found");
+  };
   const deleted: string[] = [];
-  fake.on.quick_entry_delete = ({ path }) => { deleted.push(path); throw new Error("not found"); };
+  fake.on.quick_entry_delete = ({ path }) => {
+    deleted.push(path);
+    throw new Error("not found");
+  };
   await showReady([{ ...intent, images: ["gone.png", "missing.png"] }]);
   await checkDraft();
   expect(deleted).toEqual([]);
@@ -88,17 +103,23 @@ test("已有草稿图只补到上限，提示超出并清理所有读过的图",
   const old = canvas.toDataURL();
   canvas.getContext("2d")!.fillRect(0, 0, 10, 10);
   const first = canvas.toDataURL();
-  useDrafts.getState().setImgs("c1::__new__", Array.from({ length: IMAGE_LIMIT - 1 }, () =>
-    ({ url: old, media_type: "image/png", data: old.split(",")[1] })));
+  useDrafts.getState().setImgs(
+    "c1::__new__",
+    Array.from({ length: IMAGE_LIMIT - 1 }, () => ({ url: old, media_type: "image/png", data: old.split(",")[1] })),
+  );
   fake.on.quick_entry_read = async ({ path }) => (await fetch(path === "first.png" ? first : old)).arrayBuffer();
   const deleted: string[] = [];
   fake.on.quick_entry_delete = ({ path }) => deleted.push(path);
   await showReady([{ ...intent, images: ["first.png", "extra.png"] }]);
   await checkDraft();
-  expect(Array.from(document.querySelectorAll<HTMLImageElement>(".thumb img"), (img) => img.src))
-    .toEqual([...Array(IMAGE_LIMIT - 1).fill(old), first]);
+  expect(Array.from(document.querySelectorAll<HTMLImageElement>(".thumb img"), (img) => img.src)).toEqual([
+    ...Array(IMAGE_LIMIT - 1).fill(old),
+    first,
+  ]);
   expect(deleted).toEqual(["first.png", "extra.png"]);
-  await expect.element(page.getByText(`一条消息最多带 ${IMAGE_LIMIT} 张图，超出的图片未附上（点击关闭）`)).toBeVisible();
+  await expect
+    .element(page.getByText(`一条消息最多带 ${IMAGE_LIMIT} 张图，超出的图片未附上（点击关闭）`))
+    .toBeVisible();
 });
 
 test("从已有对话和设置页切回新对话", async () => {
@@ -135,7 +156,9 @@ test("添加工作区失败时保留原选择，在新对话显示错误和提�
   await list(conv("s1"));
   useC2.getState().open("s1");
   await showReady();
-  fake.on.set_folders = () => { throw new Error("内核未收到"); };
+  fake.on.set_folders = () => {
+    throw new Error("内核未收到");
+  };
   await open(intent);
   await expect.element(box).toHaveValue(intent.prompt);
   await expect.element(page.getByRole("main").getByRole("button", { name: "old", exact: true })).toBeVisible();

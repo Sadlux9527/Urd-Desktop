@@ -28,8 +28,12 @@ export interface CloudTermView {
 }
 
 interface Entry extends CloudTermView {
-  x: XTerm | null; fit: XFit | null; release: () => void;
-  host: HTMLDivElement; opened: boolean; mounted: boolean;
+  x: XTerm | null;
+  fit: XFit | null;
+  release: () => void;
+  host: HTMLDivElement;
+  opened: boolean;
+  mounted: boolean;
   /** 等 term_opened 的那次请求 */
   ask: string;
   noteTimer: number;
@@ -60,12 +64,30 @@ const NOTE = {
 let snap: { list: CloudTermView[]; active: string } = { list: [], active };
 const subs = new Set<() => void>();
 function changed() {
-  snap = { list: [...entries.values()].map(({ key, term, session, status, note, signIn }) => ({ key, term, session, status, note, signIn })), active };
+  snap = {
+    list: [...entries.values()].map(({ key, term, session, status, note, signIn }) => ({
+      key,
+      term,
+      session,
+      status,
+      note,
+      signIn,
+    })),
+    active,
+  };
   subs.forEach((f) => f());
 }
 export const cloudTermSnapshot = () => snap;
 export function useCloudTerms() {
-  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => snap);
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+    () => snap,
+  );
 }
 
 const send = (msg: any) => transport.invoke("control", { msg });
@@ -73,7 +95,13 @@ const byTerm = (term: string) => [...entries.values()].find((e) => e.term && e.t
 function note(e: Entry, text: string, ms = 0) {
   clearTimeout(e.noteTimer);
   e.note = text;
-  if (ms) e.noteTimer = window.setTimeout(() => { if (e.note === text) { e.note = ""; changed(); } }, ms);
+  if (ms)
+    e.noteTimer = window.setTimeout(() => {
+      if (e.note === text) {
+        e.note = "";
+        changed();
+      }
+    }, ms);
   changed();
 }
 
@@ -81,8 +109,21 @@ function make(session: string, term = ""): Entry {
   const host = document.createElement("div");
   host.className = "term-host";
   const e: Entry = {
-    key: `ct${Date.now().toString(36)}${++seq}`, term, session, status: "opening", note: NOTE.opening, signIn: false,
-    x: null, fit: null, release: () => {}, host, opened: false, mounted: false, ask: "", noteTimer: 0, fresh: false,
+    key: `ct${Date.now().toString(36)}${++seq}`,
+    term,
+    session,
+    status: "opening",
+    note: NOTE.opening,
+    signIn: false,
+    x: null,
+    fit: null,
+    release: () => {},
+    host,
+    opened: false,
+    mounted: false,
+    ask: "",
+    noteTimer: 0,
+    fresh: false,
   };
   entries.set(e.key, e);
   return e;
@@ -91,15 +132,26 @@ function make(session: string, term = ""): Entry {
 async function ensureX(e: Entry): Promise<XTerm | null> {
   if (e.x) return e.x;
   const { term, fit, release } = await createXterm({ macOptionIsMeta: true });
-  if (!entries.has(e.key) || e.x) { release(); term.dispose(); return e.x; }
+  if (!entries.has(e.key) || e.x) {
+    release();
+    term.dispose();
+    return e.x;
+  }
   term.onData((data) => {
     if (e.status !== "live" || !e.term) return;
     // 离线时不悄悄吞掉按键：说明连上后会恢复
-    if (!isOnline()) { note(e, NOTE.reconnecting); return; }
+    if (!isOnline()) {
+      note(e, NOTE.reconnecting);
+      return;
+    }
     send({ t: "term_input", term: e.term, data }).catch(() => note(e, NOTE.reconnecting));
   });
-  term.onResize(({ cols, rows }) => { if (e.status === "live" && e.term) send({ t: "term_resize", term: e.term, cols, rows }).catch(() => {}); });
-  e.x = term; e.fit = fit; e.release = release;
+  term.onResize(({ cols, rows }) => {
+    if (e.status === "live" && e.term) send({ t: "term_resize", term: e.term, cols, rows }).catch(() => {});
+  });
+  e.x = term;
+  e.fit = fit;
+  e.release = release;
   return term;
 }
 
@@ -107,21 +159,40 @@ async function ensureX(e: Entry): Promise<XTerm | null> {
 function open(e: Entry) {
   const x = e.x;
   e.ask = newId("t");
-  e.status = "opening"; e.signIn = false;
+  e.status = "opening";
+  e.signIn = false;
   note(e, isOnline() ? NOTE.opening : NOTE.offline);
   const ask = e.ask;
-  send({ t: "term_open", id: ask, term: e.term, session: e.term ? "" : e.session, cols: x?.cols || 80, rows: x?.rows || 24 })
-    .catch((err) => { if (e.ask === ask) { e.ask = ""; e.status = "failed"; note(e, err instanceof Error ? err.message : String(err)); } });
+  send({
+    t: "term_open",
+    id: ask,
+    term: e.term,
+    session: e.term ? "" : e.session,
+    cols: x?.cols || 80,
+    rows: x?.rows || 24,
+  }).catch((err) => {
+    if (e.ask === ask) {
+      e.ask = "";
+      e.status = "failed";
+      note(e, err instanceof Error ? err.message : String(err));
+    }
+  });
 }
 
 /** 打开对话 conv 的终端：已经有在跑的就选中它，没有就开一个。running：这个对话正在聊天里跑。 */
 export function openCloudTerm(conv: string, running: boolean): string {
   askList();
   const had = conv ? [...entries.values()].find((e) => e.session === conv && e.status !== "exited") : undefined;
-  if (had) { select(had.key); return had.key; }
+  if (had) {
+    select(had.key);
+    return had.key;
+  }
   // 正在聊天里跑的对话不再开第二份：开一个新的 Claude Code
   const e = make(running ? "" : conv);
-  if (running && conv) { e.note = NOTE.busy; e.fresh = true; }
+  if (running && conv) {
+    e.note = NOTE.busy;
+    e.fresh = true;
+  }
   active = e.key;
   changed();
   if (e.mounted && e.opened) open(e); // 没挂进页面时，量好尺寸再开（mount 里）
@@ -133,7 +204,9 @@ export function askList() {
   if (listAsked || !isOnline()) return;
   listAsked = true;
   const version = accountVersion;
-  send({ t: "term_list" }).catch(() => { if (version === accountVersion) listAsked = false; });
+  send({ t: "term_list" }).catch(() => {
+    if (version === accountVersion) listAsked = false;
+  });
 }
 
 export function select(key: string) {
@@ -162,7 +235,10 @@ export function endCloudTerm(key: string) {
     if (e.term) send({ t: "term_close", term: e.term }).catch(() => {});
     else if (e.ask) {
       const id = e.ask;
-      cancelledOpens.set(id, setTimeout(() => cancelledOpens.delete(id), 60_000));
+      cancelledOpens.set(
+        id,
+        setTimeout(() => cancelledOpens.delete(id), 60_000),
+      );
     }
   }
   drop(e);
@@ -171,7 +247,9 @@ export function endCloudTerm(key: string) {
 function drop(e: Entry) {
   clearTimeout(e.noteTimer);
   e.ask = "";
-  e.release(); e.x?.dispose(); e.host.remove();
+  e.release();
+  e.x?.dispose();
+  e.host.remove();
   entries.delete(e.key);
   if (active === e.key) active = [...entries.keys()].pop() || "";
   changed();
@@ -186,26 +264,42 @@ export function resetCloudTerms() {
   for (const e of entries.values()) drop(e);
 }
 
-export const cloudTermLive = (key: string) => { const e = entries.get(key); return !!e && (e.status === "live" || e.status === "opening"); };
+export const cloudTermLive = (key: string) => {
+  const e = entries.get(key);
+  return !!e && (e.status === "live" || e.status === "opening");
+};
 
 /** 挂进容器；返回卸载函数（只挪走 DOM，终端在服务器上照跑）。 */
 export function mountCloudTerm(key: string, container: HTMLElement): () => void {
   const e = entries.get(key);
   if (!e) return () => {};
-  let gone = false, raf = 0;
+  let gone = false,
+    raf = 0;
   e.mounted = true;
   container.appendChild(e.host);
   const fitNow = () => {
-    if (gone || !e.fit || !e.opened || !e.host.isConnected || e.host.clientWidth < 20 || e.host.clientHeight < 20) return;
-    try { e.fit.fit(); } catch { /* */ }
+    if (gone || !e.fit || !e.opened || !e.host.isConnected || e.host.clientWidth < 20 || e.host.clientHeight < 20)
+      return;
+    try {
+      e.fit.fit();
+    } catch {
+      /* */
+    }
   };
-  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitNow); });
+  const ro = new ResizeObserver(() => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(fitNow);
+  });
   ro.observe(container);
   void (async () => {
     const x = await ensureX(e);
     if (!x || gone || !entries.has(key)) return;
     if (!e.opened) {
-      try { await document.fonts.ready; } catch { /* */ }
+      try {
+        await document.fonts.ready;
+      } catch {
+        /* */
+      }
       if (gone || !entries.has(key)) return;
       x.open(e.host);
       e.opened = true;
@@ -216,8 +310,10 @@ export function mountCloudTerm(key: string, container: HTMLElement): () => void 
     if (!gone) x.focus();
   })();
   return () => {
-    gone = true; e.mounted = false;
-    cancelAnimationFrame(raf); ro.disconnect();
+    gone = true;
+    e.mounted = false;
+    cancelAnimationFrame(raf);
+    ro.disconnect();
     if (e.host.parentElement === container) e.host.remove();
   };
 }
@@ -225,7 +321,12 @@ export function mountCloudTerm(key: string, container: HTMLElement): () => void 
 // ---- 服务器说的话（term_*） ----
 export const isTermEvent = (kind: string) => /^term_/.test(kind);
 export function onTermEvent(kind: string, text: string) {
-  let v: any = {}; try { v = JSON.parse(text); } catch { /* */ }
+  let v: any = {};
+  try {
+    v = JSON.parse(text);
+  } catch {
+    /* */
+  }
   switch (kind) {
     case "term_opened": {
       const cancelled = cancelledOpens.get(v.id);
@@ -237,9 +338,14 @@ export function onTermEvent(kind: string, text: string) {
       }
       const e = [...entries.values()].find((x) => x.ask && x.ask === v.id);
       if (!e) return;
-      e.ask = ""; e.term = String(v.term || ""); e.status = "live";
+      e.ask = "";
+      e.term = String(v.term || "");
+      e.status = "live";
       if (v.session) e.session = v.session;
-      if (e.fresh) { e.fresh = false; note(e, NOTE.busy, 8000); } else note(e, "");
+      if (e.fresh) {
+        e.fresh = false;
+        note(e, NOTE.busy, 8000);
+      } else note(e, "");
       return;
     }
     case "term_out": {
@@ -256,7 +362,8 @@ export function onTermEvent(kind: string, text: string) {
     case "term_exit": {
       const e = byTerm(v.term);
       if (!e) return;
-      e.status = "exited"; e.ask = "";
+      e.status = "exited";
+      e.ask = "";
       e.x?.write("\r\n\x1b[90m" + NOTE.ended + "\x1b[0m\r\n");
       note(e, NOTE.endedNote);
       return;
@@ -271,7 +378,9 @@ export function onTermEvent(kind: string, text: string) {
     case "term_error": {
       const e = v.id ? [...entries.values()].find((x) => x.ask === v.id) : entries.get(active);
       if (!e) return;
-      e.ask = ""; e.status = "failed"; e.signIn = !!v.sign_in;
+      e.ask = "";
+      e.status = "failed";
+      e.signIn = !!v.sign_in;
       note(e, v.sign_in ? NOTE.signIn : String(v.error || "终端没有打开"));
       return;
     }
@@ -295,7 +404,11 @@ onReconnect(() => {
   listAsked = false;
   for (const e of entries.values()) {
     if (e.status !== "live" && e.status !== "opening") continue;
-    if (!e.x || !e.opened) { e.status = "opening"; e.ask = ""; continue; } // 还没画过：挂进页面时再开
+    if (!e.x || !e.opened) {
+      e.status = "opening";
+      e.ask = "";
+      continue;
+    } // 还没画过：挂进页面时再开
     e.x.reset();
     open(e);
   }

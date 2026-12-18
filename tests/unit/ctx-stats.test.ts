@@ -17,6 +17,10 @@ test.each([
 
 test("没有用量是 0%；越过触发点停在 100%，不出现负数", () => {
   expect(contextScale(0, {})).toMatchObject({ pct: 0, left: 150_000 });
-  expect(contextScale(400_000, { autoCompactWindow: 300_000 })).toMatchObject({ pct: 100, left: 0, note: expect.stringContaining("随时会压缩") });
+  expect(contextScale(400_000, { autoCompactWindow: 300_000 })).toMatchObject({
+    pct: 100,
+    left: 0,
+    note: expect.stringContaining("随时会压缩"),
+  });
   expect(contextScale(400_000, { autoCompactEnabled: false }).leftLabel).toBe("剩余");
 });

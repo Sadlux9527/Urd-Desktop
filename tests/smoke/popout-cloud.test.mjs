@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canRelayPopoutCloudReply, isPopoutInvokeAllowed, relayPopoutCloudReply, shouldMirrorPopoutField } from "../../src/popout-cloud.ts";
+import {
+  canRelayPopoutCloudReply,
+  isPopoutInvokeAllowed,
+  relayPopoutCloudReply,
+  shouldMirrorPopoutField,
+} from "../../src/popout-cloud.ts";
 
 test("cloud changes and output popouts receive their items mirror", () => {
   assert.equal(shouldMirrorPopoutField("changes", "items"), true);
@@ -33,11 +38,30 @@ test("the main-window cloud relay is account-agnostic outside a switch", () => {
 
 test("cloud panel async replies are forwarded, while unrelated and secret-bearing replies stay in the host", () => {
   const forwarded = [];
-  for (const kind of ["file_part", "file_done", "file_list", "file_data", "file_error", "undo_done", "undo_error", "shell_done"]) {
+  for (const kind of [
+    "file_part",
+    "file_done",
+    "file_list",
+    "file_data",
+    "file_error",
+    "undo_done",
+    "undo_error",
+    "shell_done",
+  ]) {
     const event = { t: "event", kind, text: "{}" };
-    assert.equal(relayPopoutCloudReply(event, (payload) => forwarded.push(payload)), true, kind);
+    assert.equal(
+      relayPopoutCloudReply(event, (payload) => forwarded.push(payload)),
+      true,
+      kind,
+    );
     assert.equal(forwarded.at(-1), event);
   }
-  assert.equal(relayPopoutCloudReply({ t: "event", kind: "login_code" }, (payload) => forwarded.push(payload)), false);
-  assert.equal(relayPopoutCloudReply({ t: "sessions", kind: "file_list" }, (payload) => forwarded.push(payload)), false);
+  assert.equal(
+    relayPopoutCloudReply({ t: "event", kind: "login_code" }, (payload) => forwarded.push(payload)),
+    false,
+  );
+  assert.equal(
+    relayPopoutCloudReply({ t: "sessions", kind: "file_list" }, (payload) => forwarded.push(payload)),
+    false,
+  );
 });

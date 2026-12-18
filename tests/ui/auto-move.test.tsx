@@ -11,7 +11,12 @@ import { useC2 } from "../../src/store";
 const moved = () => got("conv_move").map((m) => m.session);
 /** 服务器说这个对话又有人在用、留在云端：搬运结束，下一个用例从空闲开始 */
 const refuse = async (id: string) => {
-  await chat({ t: "event", session: id, kind: "conv_error", text: JSON.stringify({ session: id, error: "this conversation is in use again; it stays on the server" }) });
+  await chat({
+    t: "event",
+    session: id,
+    kind: "conv_error",
+    text: JSON.stringify({ session: id, error: "this conversation is in use again; it stays on the server" }),
+  });
   await vi.waitFor(() => expect(useC2.getState().convMove).toBeNull());
 };
 /** 20 个都闲置了很久的对话，updated_at 从 100 到 119 */
@@ -79,7 +84,11 @@ test("设置里把留在云端的个数改成 5：第 6 个起闲置的会移走
 test("开着的对话、分屏里的对话不自动移走，没打字也不移", async () => {
   await ready();
   await writeParentPrefs({ keepRecent: 0 });
-  await list(conv("open", "open", { updated_at: 1 }), conv("side", "side", { updated_at: 2 }), conv("idle", "idle", { updated_at: 3 }));
+  await list(
+    conv("open", "open", { updated_at: 1 }),
+    conv("side", "side", { updated_at: 2 }),
+    conv("idle", "idle", { updated_at: 3 }),
+  );
   useC2.getState().open("open");
   useC2.getState().openSplit("side");
   void moveTick();
@@ -112,8 +121,14 @@ test("在本机的对话里开始打字：不等点发送，先在后台送回�
   let held = [{ id: "old", head: { title: "旧对话", updated_at: 1 }, size: 1000 }];
   const before = { ...fake.on };
   Object.assign(fake.on, {
-    conv_list: () => held, conv_events: () => [[1, "user", "你好"]], conv_digest: () => ({ digest: "d", size: 1000 }),
-    conv_read: () => btoa("x".repeat(1000)), conv_remove: () => { held = []; return null; },
+    conv_list: () => held,
+    conv_events: () => [[1, "user", "你好"]],
+    conv_digest: () => ({ digest: "d", size: 1000 }),
+    conv_read: () => btoa("x".repeat(1000)),
+    conv_remove: () => {
+      held = [];
+      return null;
+    },
   });
   try {
     await push("c2ly-usage", { me: "m1", cloud: true, move_min: 1 });
@@ -129,5 +144,7 @@ test("在本机的对话里开始打字：不等点发送，先在后台送回�
     expect(got("chat_send")).toEqual([]);
     await chat({ t: "event", session: "old", kind: "conv_back", text: JSON.stringify({ session: "old" }) });
     await vi.waitFor(() => expect(useC2.getState().sessions.find((c) => c.id === "old")?.local).toBeFalsy());
-  } finally { fake.on = before; }
+  } finally {
+    fake.on = before;
+  }
 });

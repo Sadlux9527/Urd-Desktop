@@ -19,17 +19,24 @@ test("本机长归档只读分页，往前翻两页保持顺序，导出仍包�
     return label ? [i + 1, "user", label] : [i + 1, "stats", "{}"];
   });
   const cursors: (number | null)[] = [];
-  let fullReads = 0, written = "";
+  let fullReads = 0,
+    written = "";
   Object.assign(fake.on, {
     conv_list: () => [{ id, head: { title: "本机长归档", updated_at: 1 }, size: 1000 }],
-    conv_events: () => { fullReads++; return events; },
+    conv_events: () => {
+      fullReads++;
+      return events;
+    },
     conv_events_page: ({ before }: { before: number | null }) => {
       cursors.push(before);
       const end = before == null ? events.length : before - 1;
       const start = Math.max(0, end - 400);
       return { firstId: start + 1, events: events.slice(start, end), more: start > 0 };
     },
-    save_text: ({ text }: { text: string }) => { written = text; return "Archive.md"; },
+    save_text: ({ text }: { text: string }) => {
+      written = text;
+      return "Archive.md";
+    },
   });
   const more = page.getByRole("button", { name: "加载更早的内容" });
   const shown = () => [...document.querySelectorAll(".chat .m.user .bubble")].map((el) => el.textContent);
@@ -39,7 +46,12 @@ test("本机长归档只读分页，往前翻两页保持顺序，导出仍包�
     await list();
     await expect.poll(() => useC2.getState().sessions.some((c) => c.id === id && c.local)).toBe(true);
     useC2.getState().open(id);
-    await show(<><Header sideHidden={false} onToggleSide={() => {}} /><Chat /></>);
+    await show(
+      <>
+        <Header sideHidden={false} onToggleSide={() => {}} />
+        <Chat />
+      </>,
+    );
     await expect.poll(shown).toEqual(labels.slice(3));
     expect(fullReads).toBe(0);
     await more.click();
@@ -61,9 +73,14 @@ test("本机长归档只读分页，往前翻两页保持顺序，导出仍包�
 
 test("本机归档往前翻时断线：读盘照常翻完，不报加载失败", async () => {
   const id = "local-offline-older";
-  const events: [number, string, string][] = [[1, "user", "Older local page"], [2, "user", "Newest local page"]];
+  const events: [number, string, string][] = [
+    [1, "user", "Older local page"],
+    [2, "user", "Newest local page"],
+  ];
   let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   Object.assign(fake.on, {
     conv_list: () => [{ id, head: { title: "本机归档断线", updated_at: 1 }, size: 10 }],
     conv_events_page: async ({ before }: { before: number | null }) => {

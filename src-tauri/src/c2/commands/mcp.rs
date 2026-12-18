@@ -35,7 +35,10 @@ pub(crate) async fn set_mcp(servers: Vec<ServerConfig>, background: Option<bool>
 
 #[cfg(unix)]
 fn needs_shell_path(server: &ServerConfig) -> bool {
-    server.command.as_ref().is_some_and(|command| !command.trim().is_empty())
+    server
+        .command
+        .as_ref()
+        .is_some_and(|command| !command.trim().is_empty())
         && !server.env.contains_key("PATH")
 }
 
@@ -44,8 +47,21 @@ fn needs_shell_path(server: &ServerConfig) -> bool {
 #[cfg(unix)]
 fn with_usual_dirs(path: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    let mut dirs: Vec<String> = path.split(':').filter(|d| !d.is_empty()).map(String::from).collect();
-    for dir in ["/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.cargo/bin", "~/.bun/bin", "~/.volta/bin", "/usr/bin", "/bin"] {
+    let mut dirs: Vec<String> = path
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .map(String::from)
+        .collect();
+    for dir in [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "~/.local/bin",
+        "~/.cargo/bin",
+        "~/.bun/bin",
+        "~/.volta/bin",
+        "/usr/bin",
+        "/bin",
+    ] {
         let dir = dir.replacen('~', &home, 1);
         if !dirs.contains(&dir) {
             dirs.push(dir);
@@ -56,7 +72,10 @@ fn with_usual_dirs(path: &str) -> String {
 
 #[cfg(unix)]
 async fn configure_stdio(mut servers: Vec<ServerConfig>) {
-    if let Some(path) = crate::shell_path::get().await.map(|path| with_usual_dirs(&path)) {
+    if let Some(path) = crate::shell_path::get()
+        .await
+        .map(|path| with_usual_dirs(&path))
+    {
         // This is the core's runtime copy, separate from mcp_prefs and the UI.
         for server in servers.iter_mut().filter(|server| needs_shell_path(server)) {
             server.env.insert("PATH".into(), path.clone());
@@ -72,12 +91,20 @@ pub(crate) async fn test_mcp() -> serde_json::Value {
 }
 
 fn call_params(server: &str, tool: &str, arguments: Value) -> (String, Value) {
-    let arguments = if arguments.is_null() { json!({}) } else { arguments };
+    let arguments = if arguments.is_null() {
+        json!({})
+    } else {
+        arguments
+    };
     (format!("{server}__{tool}"), arguments)
 }
 
 #[tauri::command]
-pub(crate) async fn call_mcp(server: String, tool: String, arguments: Value) -> Result<Value, String> {
+pub(crate) async fn call_mcp(
+    server: String,
+    tool: String,
+    arguments: Value,
+) -> Result<Value, String> {
     if server.is_empty() || tool.is_empty() {
         return Err("缺少服务器或工具名".into());
     }
@@ -125,7 +152,11 @@ mod tests {
         let dirs: Vec<_> = path.split(':').collect();
         assert_eq!(dirs[..3], ["/x/nvm/bin", "/usr/bin", "/opt/homebrew/bin"]);
         for dir in ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin", "/bin"] {
-            assert_eq!(dirs.iter().filter(|d| **d == dir).count(), 1, "{dir} in {path}");
+            assert_eq!(
+                dirs.iter().filter(|d| **d == dir).count(),
+                1,
+                "{dir} in {path}"
+            );
         }
     }
 }

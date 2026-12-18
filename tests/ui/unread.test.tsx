@@ -8,13 +8,28 @@ import { SidebarRail } from "../../src/components/SidebarRail";
 import { useC2 } from "../../src/store";
 
 const row = (t: string) => page.getByText(t, { exact: true });
-const dots = () => [...document.querySelectorAll(".conv")].filter((c) => c.querySelector(".st-unread")).map((c) => c.querySelector(".t")!.textContent);
+const dots = () =>
+  [...document.querySelectorAll(".conv")]
+    .filter((c) => c.querySelector(".st-unread"))
+    .map((c) => c.querySelector(".t")!.textContent);
 const onDisk = () => Object.keys(JSON.parse(localStorage.getItem("c2-refresh")!).unread);
-const mark = async (t: string) => { await userEvent.click(row(t), { button: "right" }); await userEvent.click(page.getByText("标为未读")); };
+const mark = async (t: string) => {
+  await userEvent.click(row(t), { button: "right" });
+  await userEvent.click(page.getByText("标为未读"));
+};
 
 beforeEach(async () => {
-  await list(conv("old", "昨天的", { folder: "/w" }), conv("a", "周报", { folder: "/w" }), conv("b", "账本", { folder: "/w" }));
-  await show(<><Sidebar width={268} onResize={() => {}} /><SidebarRail onExpand={() => {}} /></>);
+  await list(
+    conv("old", "昨天的", { folder: "/w" }),
+    conv("a", "周报", { folder: "/w" }),
+    conv("b", "账本", { folder: "/w" }),
+  );
+  await show(
+    <>
+      <Sidebar width={268} onResize={() => {}} />
+      <SidebarRail onExpand={() => {}} />
+    </>,
+  );
 });
 
 test("重启以后蓝点还在，打开才消掉", async () => {

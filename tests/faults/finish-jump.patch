@@ -3,11 +3,14 @@ bug：回答收尾时画面上下跳（b845719）
 变红：回答收尾时画面不上下跳：定在提问那一行，回答很短
 
 diff --git a/src/components/Chat.tsx b/src/components/Chat.tsx
-index 789c0a7..ad2ac5c 100644
+index 4f6889d..412a49c 100644
 --- a/src/components/Chat.tsx
 +++ b/src/components/Chat.tsx
-@@ -661,3 +661,3 @@ export function Chat() {
-   // 本轮结束时释放锚定。留白不动，往上滚时自然收回（onScroll），结束那一下画面不跳
--  useEffect(() => { if (!running) anchorTurnId.current = null; }, [running]);
-+  useEffect(() => { if (!running) { anchorTurnId.current = null; setPad(0); } }, [running]);
- 
+@@ -1033,3 +1033,6 @@ function ChatView({ scope, findRequest, closeFind }: FindHostProps & { scope: st
+   useEffect(() => {
+-    if (!running) anchorTurnId.current = null;
++    if (!running) {
++      anchorTurnId.current = null;
++      setPad(0);
++    }
+   }, [running]);

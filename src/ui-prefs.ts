@@ -36,7 +36,11 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存不下就留在内存 */ }
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* 存不下就留在内存 */
+  }
 }
 
 /** 与 store.ts 共用 c2-refresh 键，增量写入字段不覆盖另一侧的键 */
@@ -72,7 +76,9 @@ function initThink(): ThinkMode {
   try {
     const v = localStorage.getItem(LS_THINK);
     if (v === "progressive" || v === "continuous" || v === "collapsed") return v;
-  } catch { /* */ }
+  } catch {
+    /* */
+  }
   return "progressive";
 }
 
@@ -154,13 +160,20 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   viewMode: initMain.viewMode === "trace" ? "trace" : "chat",
   showTurnNav: initMain.showTurnNav !== false,
   keepAwake: initMain.keepAwake !== false,
-  turnNavPosition: initMain.turnNavPosition === "left-center" || initMain.turnNavPosition === "right-center" ? initMain.turnNavPosition : "left-top",
-  runningStyle: initMain.runningStyle === "shimmer" || initMain.runningStyle === "ring" ? initMain.runningStyle : "breathe",
+  turnNavPosition:
+    initMain.turnNavPosition === "left-center" || initMain.turnNavPosition === "right-center"
+      ? initMain.turnNavPosition
+      : "left-top",
+  runningStyle:
+    initMain.runningStyle === "shimmer" || initMain.runningStyle === "ring" ? initMain.runningStyle : "breathe",
   chatReveal: initMain.chatReveal !== false,
   chatAnchor: initMain.chatAnchor !== false,
   messageEnter: initMain.messageEnter === "grow" ? "grow" : "flight",
   composerGap: initMain.composerGap === "compact" || initMain.composerGap === "roomy" ? initMain.composerGap : "theme",
-  chatWidth: initMain.chatWidth === "narrow" || initMain.chatWidth === "wide" || initMain.chatWidth === "full" ? initMain.chatWidth : "default",
+  chatWidth:
+    initMain.chatWidth === "narrow" || initMain.chatWidth === "wide" || initMain.chatWidth === "full"
+      ? initMain.chatWidth
+      : "default",
   composerMarkdown: initMain.composerMarkdown !== false,
   composerMdFolded: !!initMain.composerMdFolded,
   diffWrap: !!initMain.diffWrap,
@@ -170,7 +183,8 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   sidebarGroup: initGroup(),
   sidebarDateView: initDateView(),
   sidebarSort: initMain.sidebarSort === "manual" ? "manual" : "recent",
-  sidebarFilter: initMain.sidebarFilter === "archived" || initMain.sidebarFilter === "all" ? initMain.sidebarFilter : "active",
+  sidebarFilter:
+    initMain.sidebarFilter === "archived" || initMain.sidebarFilter === "all" ? initMain.sidebarFilter : "active",
   sidebarDensity: initMain.sidebarDensity === "compact" ? "compact" : "relaxed",
   sidebarStatusSide: initMain.sidebarStatusSide === "left" ? "left" : "right",
   sidebarCollapsedMode: initMain.sidebarCollapsedMode === "hidden" ? "hidden" : "rail",
@@ -182,34 +196,108 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
   wsOrder: readStrList(LS_WS_ORDER),
   convOrder: readStrList(LS_CONV_ORDER),
 
-  setViewMode(m) { saveMain({ viewMode: m }); set({ viewMode: m }); },
-  toggleViewMode() { const next: ViewMode = get().viewMode === "chat" ? "trace" : "chat"; saveMain({ viewMode: next }); set({ viewMode: next }); },
-  setShowTurnNav(on) { saveMain({ showTurnNav: on }); set({ showTurnNav: on }); },
-  setKeepAwake(on) { saveMain({ keepAwake: on }); set({ keepAwake: on }); },
-  setTurnNavPosition(p) { saveMain({ turnNavPosition: p }); set({ turnNavPosition: p }); },
-  setRunningStyle(r) { saveMain({ runningStyle: r }); set({ runningStyle: r }); },
-  setChatReveal(on) { saveMain({ chatReveal: on }); set({ chatReveal: on }); },
-  setChatAnchor(on) { saveMain({ chatAnchor: on }); set({ chatAnchor: on }); },
-  setMessageEnter(m) { saveMain({ messageEnter: m }); set({ messageEnter: m }); },
-  setComposerGap(g) { saveMain({ composerGap: g }); set({ composerGap: g }); },
-  setChatWidth(w) { saveMain({ chatWidth: w }); set({ chatWidth: w }); },
-  setComposerMarkdown(on) { saveMain({ composerMarkdown: on }); set({ composerMarkdown: on }); },
-  setComposerMdFolded(on) { saveMain({ composerMdFolded: on }); set({ composerMdFolded: on }); },
-  setDiffWrap(on) { saveMain({ diffWrap: on }); set({ diffWrap: on }); },
-  setDiffLayout(diffLayout) { saveMain({ diffLayout }); set({ diffLayout }); },
+  setViewMode(m) {
+    saveMain({ viewMode: m });
+    set({ viewMode: m });
+  },
+  toggleViewMode() {
+    const next: ViewMode = get().viewMode === "chat" ? "trace" : "chat";
+    saveMain({ viewMode: next });
+    set({ viewMode: next });
+  },
+  setShowTurnNav(on) {
+    saveMain({ showTurnNav: on });
+    set({ showTurnNav: on });
+  },
+  setKeepAwake(on) {
+    saveMain({ keepAwake: on });
+    set({ keepAwake: on });
+  },
+  setTurnNavPosition(p) {
+    saveMain({ turnNavPosition: p });
+    set({ turnNavPosition: p });
+  },
+  setRunningStyle(r) {
+    saveMain({ runningStyle: r });
+    set({ runningStyle: r });
+  },
+  setChatReveal(on) {
+    saveMain({ chatReveal: on });
+    set({ chatReveal: on });
+  },
+  setChatAnchor(on) {
+    saveMain({ chatAnchor: on });
+    set({ chatAnchor: on });
+  },
+  setMessageEnter(m) {
+    saveMain({ messageEnter: m });
+    set({ messageEnter: m });
+  },
+  setComposerGap(g) {
+    saveMain({ composerGap: g });
+    set({ composerGap: g });
+  },
+  setChatWidth(w) {
+    saveMain({ chatWidth: w });
+    set({ chatWidth: w });
+  },
+  setComposerMarkdown(on) {
+    saveMain({ composerMarkdown: on });
+    set({ composerMarkdown: on });
+  },
+  setComposerMdFolded(on) {
+    saveMain({ composerMdFolded: on });
+    set({ composerMdFolded: on });
+  },
+  setDiffWrap(on) {
+    saveMain({ diffWrap: on });
+    set({ diffWrap: on });
+  },
+  setDiffLayout(diffLayout) {
+    saveMain({ diffLayout });
+    set({ diffLayout });
+  },
   setThinkMode(m) {
-    try { localStorage.setItem(LS_THINK, m); } catch { /* */ }
+    try {
+      localStorage.setItem(LS_THINK, m);
+    } catch {
+      /* */
+    }
     set({ thinkMode: m });
   },
 
-  setSidebarGroup(g) { saveMain({ sidebarGroup: g, sidebarDateView: false }); set({ sidebarGroup: g, sidebarDateView: false }); },
-  setSidebarDateView(on) { saveMain({ sidebarDateView: on }); set({ sidebarDateView: on }); },
-  setSidebarSort(s) { saveMain({ sidebarSort: s }); set({ sidebarSort: s }); },
-  setSidebarFilter(f) { saveMain({ sidebarFilter: f }); set({ sidebarFilter: f }); },
-  setSidebarDensity(d) { saveMain({ sidebarDensity: d }); set({ sidebarDensity: d }); },
-  setSidebarStatusSide(side) { saveMain({ sidebarStatusSide: side }); set({ sidebarStatusSide: side }); },
-  setSidebarCollapsedMode(m) { saveMain({ sidebarCollapsedMode: m }); set({ sidebarCollapsedMode: m }); },
-  setSidebarPeek(on) { saveMain({ sidebarPeek: on }); set({ sidebarPeek: on }); },
+  setSidebarGroup(g) {
+    saveMain({ sidebarGroup: g, sidebarDateView: false });
+    set({ sidebarGroup: g, sidebarDateView: false });
+  },
+  setSidebarDateView(on) {
+    saveMain({ sidebarDateView: on });
+    set({ sidebarDateView: on });
+  },
+  setSidebarSort(s) {
+    saveMain({ sidebarSort: s });
+    set({ sidebarSort: s });
+  },
+  setSidebarFilter(f) {
+    saveMain({ sidebarFilter: f });
+    set({ sidebarFilter: f });
+  },
+  setSidebarDensity(d) {
+    saveMain({ sidebarDensity: d });
+    set({ sidebarDensity: d });
+  },
+  setSidebarStatusSide(side) {
+    saveMain({ sidebarStatusSide: side });
+    set({ sidebarStatusSide: side });
+  },
+  setSidebarCollapsedMode(m) {
+    saveMain({ sidebarCollapsedMode: m });
+    set({ sidebarCollapsedMode: m });
+  },
+  setSidebarPeek(on) {
+    saveMain({ sidebarPeek: on });
+    set({ sidebarPeek: on });
+  },
   toggleSidebarEntry(id) {
     const next = { ...get().sidebarEntries, [id]: !get().sidebarEntries[id] };
     writeJson(LS_ENTRIES, next);
@@ -235,6 +323,12 @@ export const useUiPrefs = create<UiPrefsState>((set, get) => ({
     writeJson(LS_FOLD, list);
     set({ foldedGroups: list });
   },
-  setWsOrder(order) { writeJson(LS_WS_ORDER, order); set({ wsOrder: order }); },
-  setConvOrder(order) { writeJson(LS_CONV_ORDER, order); set({ convOrder: order }); },
+  setWsOrder(order) {
+    writeJson(LS_WS_ORDER, order);
+    set({ wsOrder: order });
+  },
+  setConvOrder(order) {
+    writeJson(LS_CONV_ORDER, order);
+    set({ convOrder: order });
+  },
 }));

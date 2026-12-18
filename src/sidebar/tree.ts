@@ -17,10 +17,19 @@ export function folderAliasOf(path: string, alias: Record<string, string>): stri
   return alias[path] || Object.entries(alias).find(([p]) => normKey(p) === key)?.[1];
 }
 /** 工作区的显示名 */
-export const folderDisplayName = (path: string, alias: Record<string, string>) => folderAliasOf(path, alias) || lastName(path);
+export const folderDisplayName = (path: string, alias: Record<string, string>) =>
+  folderAliasOf(path, alias) || lastName(path);
 
 export function dateGroupOf(t: number, t0: number): string {
-  return t >= t0 ? "今天" : t >= t0 - DAY ? "昨天" : t >= t0 - 7 * DAY ? "7 天内" : t >= t0 - 30 * DAY ? "30 天内" : "更早";
+  return t >= t0
+    ? "今天"
+    : t >= t0 - DAY
+      ? "昨天"
+      : t >= t0 - 7 * DAY
+        ? "7 天内"
+        : t >= t0 - 30 * DAY
+          ? "30 天内"
+          : "更早";
 }
 
 /** 相对时间短文本（照 DSH 侧栏：刚刚 / X分钟 / X小时 / X天 / X个月 / X年） */

@@ -1,4 +1,7 @@
-use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Mutex,
+};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 static OPENING: AtomicUsize = AtomicUsize::new(0);
@@ -49,11 +52,18 @@ fn open_or_focus(app: &AppHandle, id: &str) -> tauri::Result<()> {
         let _ = w.set_focus();
         return Ok(());
     }
-    let path = crate::native::data_dir().join("artifacts").join(id).join("meta.json");
-    let meta = std::fs::read(path).ok()
+    let path = crate::native::data_dir()
+        .join("artifacts")
+        .join(id)
+        .join("meta.json");
+    let meta = std::fs::read(path)
+        .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
-    let title = meta.as_ref().and_then(|m| m["title"].as_str())
-        .filter(|t| !t.is_empty()).unwrap_or(id);
+    let title = meta
+        .as_ref()
+        .and_then(|m| m["title"].as_str())
+        .filter(|t| !t.is_empty())
+        .unwrap_or(id);
     let url = WebviewUrl::App(format!("index.html?artifact={id}").into());
     let w = WebviewWindowBuilder::new(app, label, url)
         .title(title)

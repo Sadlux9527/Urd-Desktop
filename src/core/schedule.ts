@@ -1,11 +1,26 @@
 // 定时任务到没到点（对应原版 app.js 的 scheduleDue），纯判断；到点后怎么跑见 auto.ts。
 /** 最近一次运行：开始时间（毫秒）、开的对话、结果。sent 是发出了、还没等到结束（Urd 中途关了也停在这） */
 export interface ScheduleRun {
-  at: number; day?: string; account?: string; session?: string;
+  at: number;
+  day?: string;
+  account?: string;
+  session?: string;
   state: "sent" | "done" | "error" | "stopped" | "failed" | "deferred" | "skipped";
-  note?: string; delayedBy?: string;
+  note?: string;
+  delayedBy?: string;
 }
-export interface Schedule { id: string; n: string; v: string; folder?: string; at: string; days: "daily" | "weekdays"; on: boolean; last?: string; run?: ScheduleRun; runs?: ScheduleRun[] }
+export interface Schedule {
+  id: string;
+  n: string;
+  v: string;
+  folder?: string;
+  at: string;
+  days: "daily" | "weekdays";
+  on: boolean;
+  last?: string;
+  run?: ScheduleRun;
+  runs?: ScheduleRun[];
+}
 
 export const runHistory = (s: Schedule) => s.runs ?? (s.run ? [s.run] : []);
 export function pushScheduleRun(s: Schedule, run: ScheduleRun): Schedule {
@@ -13,11 +28,20 @@ export function pushScheduleRun(s: Schedule, run: ScheduleRun): Schedule {
   // 延后、补跑或跳过是同一天的同一次任务。
   const replace = prev[0]?.state === "deferred" && prev[0].day === run.day;
   const runs = [run, ...prev.slice(replace ? 1 : 0)].slice(0, 10);
-  return { ...s, run, runs, last: run.state === "deferred" ? s.last : run.day ?? s.last };
+  return { ...s, run, runs, last: run.state === "deferred" ? s.last : (run.day ?? s.last) };
 }
-export const skipReason = (reason?: string) => reason ? `${reason}，已超过 2 小时补跑时间` : "错过运行时间已满 2 小时";
+export const skipReason = (reason?: string) =>
+  reason ? `${reason}，已超过 2 小时补跑时间` : "错过运行时间已满 2 小时";
 export const runFailed = (run: ScheduleRun) => ["error", "failed", "skipped"].includes(run.state);
-export const runText = { sent: "发出了", done: "跑完了", error: "出错", stopped: "被停下", failed: "没发出去", deferred: "已延后", skipped: "已跳过" };
+export const runText = {
+  sent: "发出了",
+  done: "跑完了",
+  error: "出错",
+  stopped: "被停下",
+  failed: "没发出去",
+  deferred: "已延后",
+  skipped: "已跳过",
+};
 
 const two = (n: number) => String(n).padStart(2, "0");
 export const dayKey = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -26,7 +50,8 @@ export const dayKey = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-
 function lateness(s: Schedule, now: Date) {
   if (!s.on || !s.v?.trim() || !/^\d{1,2}:\d{2}$/.test(s.at || "") || s.last === dayKey(now)) return -1;
   if (s.days === "weekdays" && (now.getDay() === 0 || now.getDay() === 6)) return -1;
-  const [h, m] = s.at.split(":").map(Number), due = new Date(now);
+  const [h, m] = s.at.split(":").map(Number),
+    due = new Date(now);
   due.setHours(h, m, 0, 0);
   return now.getTime() - due.getTime();
 }

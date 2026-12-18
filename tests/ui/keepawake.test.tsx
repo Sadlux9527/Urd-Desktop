@@ -11,7 +11,7 @@ const calls: (number | string)[] = [];
 let state: ReturnType<typeof useC2.getState>, handlers: typeof fake.on, keepAwake: boolean, saved: string | null;
 const local = conv("local", "本机", { running: true, on_computer: true });
 const cloud = conv("cloud", "云端", { running: true });
-const sessions = (...items: typeof local[]) => useC2.setState({ sessions: items as typeof state.sessions });
+const sessions = (...items: (typeof local)[]) => useC2.setState({ sessions: items as typeof state.sessions });
 
 beforeEach(() => {
   state = useC2.getState();
@@ -19,8 +19,12 @@ beforeEach(() => {
   keepAwake = useUiPrefs.getState().keepAwake;
   saved = localStorage.getItem("c2-refresh");
   calls.length = 0;
-  fake.on.keepawake_lease = ({ ttlMs }) => { calls.push(ttlMs); };
-  fake.on.keepawake_release = () => { calls.push("release"); };
+  fake.on.keepawake_lease = ({ ttlMs }) => {
+    calls.push(ttlMs);
+  };
+  fake.on.keepawake_release = () => {
+    calls.push("release");
+  };
 });
 
 afterEach(() => {
@@ -30,20 +34,25 @@ afterEach(() => {
   fake.on = handlers;
   // 中途失败也把开关和存盘的偏好放回去，免得后面的用例跟着坏
   useUiPrefs.setState({ keepAwake });
-  if (saved === null) localStorage.removeItem("c2-refresh"); else localStorage.setItem("c2-refresh", saved);
+  if (saved === null) localStorage.removeItem("c2-refresh");
+  else localStorage.setItem("c2-refresh", saved);
 });
 
 test("本机自检从启动到 PTY 退出期间防睡眠", async () => {
   let opened = false;
   fake.on.native = ({ op }) => {
     if (op === "hello") return { ops: ["pty.open"], limits: {} };
-    if (op === "pty.open") { opened = true; return { id: 71 }; }
+    if (op === "pty.open") {
+      opened = true;
+      return { id: 71 };
+    }
     return {};
   };
   await show(<App />, false);
-  const check = runSelfCheck("/work", { postToChat: false, defs: [
-    { name: "检查", command: "check", source: "launch.json", engine: "unknown" },
-  ] });
+  const check = runSelfCheck("/work", {
+    postToChat: false,
+    defs: [{ name: "检查", command: "check", source: "launch.json", engine: "unknown" }],
+  });
   await expect.poll(() => opened).toBe(true);
   const during = [...calls];
   (window as any).__c2native.emit({ type: "pty.exit", id: 71, code: 0 });

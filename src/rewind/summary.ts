@@ -1,7 +1,9 @@
 import type { SnapshotRecord, RestoreDiffItem, RestorePreview } from "./types";
 
 /** 将快照跳过信息（被忽略文件 + 超限大文件）格式化为简短可读说明。 */
-export function formatSnapshotSkipSummary(s: Pick<SnapshotRecord, "skippedLarge" | "skippedRepos" | "skippedIgnoredCount" | "skippedIgnoredSample">): string {
+export function formatSnapshotSkipSummary(
+  s: Pick<SnapshotRecord, "skippedLarge" | "skippedRepos" | "skippedIgnoredCount" | "skippedIgnoredSample">,
+): string {
   const parts: string[] = [];
   if (s.skippedIgnoredCount > 0) {
     const sample = s.skippedIgnoredSample.slice(0, 3).join("、");
@@ -14,7 +16,8 @@ export function formatSnapshotSkipSummary(s: Pick<SnapshotRecord, "skippedLarge"
       .join("、");
     parts.push(`跳过 ${s.skippedLarge.length} 个超过上限的大文件：${sample}`);
   }
-  if (s.skippedRepos?.length) parts.push(`跳过 ${s.skippedRepos.length} 个里面的 Git 仓库：${s.skippedRepos.slice(0, 3).join("、")}`);
+  if (s.skippedRepos?.length)
+    parts.push(`跳过 ${s.skippedRepos.length} 个里面的 Git 仓库：${s.skippedRepos.slice(0, 3).join("、")}`);
   return parts.join("；");
 }
 
@@ -22,9 +25,13 @@ export function formatSnapshotSkipSummary(s: Pick<SnapshotRecord, "skippedLarge"
 export function formatRestoreConfirmBody(preview: RestorePreview): string {
   const lines: string[] = [];
   if (preview.protectedConflicts.length > 0) {
-    lines.push(`⛔ 检测到 ${preview.protectedConflicts.length} 项受保护文件冲突（当前已超限、被忽略或在里面的 Git 仓库里，未进入备份），无法直接覆盖：`);
+    lines.push(
+      `⛔ 检测到 ${preview.protectedConflicts.length} 项受保护文件冲突（当前已超限、被忽略或在里面的 Git 仓库里，未进入备份），无法直接覆盖：`,
+    );
     for (const c of preview.protectedConflicts.slice(0, 6)) {
-      lines.push(`• ${c.protectedPath}（${c.reason === "large" ? "超限大文件" : c.reason === "repo" ? "里面的 Git 仓库" : "被忽略文件"}，与快照内 ${c.path} 冲突）`);
+      lines.push(
+        `• ${c.protectedPath}（${c.reason === "large" ? "超限大文件" : c.reason === "repo" ? "里面的 Git 仓库" : "被忽略文件"}，与快照内 ${c.path} 冲突）`,
+      );
     }
     lines.push("请先手动备份或移走上述文件后再尝试恢复。\n");
   }
@@ -39,7 +46,14 @@ export function formatRestoreConfirmBody(preview: RestorePreview): string {
       lines.push(`⚠ 其中 ${preview.otherSessionCount} 项同时被当前目录里的其他对话改过。`);
     }
     const labelOf = (d: RestoreDiffItem) => {
-      const tag = d.status === "A" ? "将删除(新增)" : d.status === "D" ? "将恢复(已删)" : d.status === "R" ? "将改回原名" : "将还原(修改)";
+      const tag =
+        d.status === "A"
+          ? "将删除(新增)"
+          : d.status === "D"
+            ? "将恢复(已删)"
+            : d.status === "R"
+              ? "将改回原名"
+              : "将还原(修改)";
       const name = d.status === "R" && d.oldPath ? `${d.path} → ${d.oldPath}` : d.path;
       const flags = [d.manual ? "⚠ 手动修改" : "", d.otherSession ? "其他对话改过" : ""].filter(Boolean);
       return `• [${tag}] ${name}${flags.length ? `（${flags.join("，")}）` : ""}`;

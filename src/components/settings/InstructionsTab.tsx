@@ -4,16 +4,30 @@ import { useC2 } from "../../store";
 
 // ---- 4. 长期指令（/memory） ----
 export function InstructionsTab() {
-  const { instructions, instSaving, instNotice, status } = useC2(useShallow((s) => ({
-    instructions: s.instructions, instSaving: s.instSaving, instNotice: s.instNotice, status: s.status,
-  })));
+  const { instructions, instSaving, instNotice, status } = useC2(
+    useShallow((s) => ({
+      instructions: s.instructions,
+      instSaving: s.instSaving,
+      instNotice: s.instNotice,
+      status: s.status,
+    })),
+  );
   const { fetchInstructions, saveInstructions } = useC2.getState();
   const [draft, setDraft] = useState(instructions ?? "");
 
-  useEffect(() => { if (instructions === null && (!status || status === "online")) fetchInstructions(); }, [instructions, status, fetchInstructions]);
-  useEffect(() => { if (instructions !== null) setDraft(instructions); }, [instructions]);
+  useEffect(() => {
+    if (instructions === null && (!status || status === "online")) fetchInstructions();
+  }, [instructions, status, fetchInstructions]);
+  useEffect(() => {
+    if (instructions !== null) setDraft(instructions);
+  }, [instructions]);
 
-  if (instructions === null) return <div className="set-pane"><p className="p-empty">正在读取长期指令…</p></div>;
+  if (instructions === null)
+    return (
+      <div className="set-pane">
+        <p className="p-empty">正在读取长期指令…</p>
+      </div>
+    );
 
   return (
     <div className="set-pane">

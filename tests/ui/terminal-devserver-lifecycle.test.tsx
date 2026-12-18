@@ -6,11 +6,20 @@ import type { LaunchCfg } from "../../src/devserver";
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
   return { promise, resolve };
 };
 const emit = (ev: object) => (window as any).__c2native.emit(ev);
-const cfg: LaunchCfg = { name: "快速服务", command: "npm run dev", rawCommand: "npm run dev", cwd: "/work", port: 5173, source: "launch.json" };
+const cfg: LaunchCfg = {
+  name: "快速服务",
+  command: "npm run dev",
+  rawCommand: "npm run dev",
+  cwd: "/work",
+  port: 5173,
+  source: "launch.json",
+};
 
 afterEach(() => {
   for (const item of devServerSnapshot()) closeTerminal(item.term);
@@ -33,7 +42,15 @@ test("M28: DevServer observes the first PTY output even when it arrives during s
     if (op === "pty.write" && args.text?.includes("npm run dev")) {
       emit({ type: "pty.data", id: 71, b64: btoa("Local: http://localhost:5173/") });
     }
-    if (op === "fs.read") return { b64: btoa(JSON.stringify({ configurations: [{ name: "快速服务", command: "npm run dev", cwd: "/work", port: 5173 }] })), length: 120, size: 120, eof: true };
+    if (op === "fs.read")
+      return {
+        b64: btoa(
+          JSON.stringify({ configurations: [{ name: "快速服务", command: "npm run dev", cwd: "/work", port: 5173 }] }),
+        ),
+        length: 120,
+        size: 120,
+        eof: true,
+      };
     if (op === "fs.stat") return { exists: true, type: "file" };
     if (op === "proc.run") return { code: 0, stdout: "", stderr: "", timedOut: false };
     return {};
@@ -53,8 +70,14 @@ test("L15: closing a local terminal while pty.open is pending kills the late PTY
   fake.on.native = async ({ op, args }: any) => {
     if (op === "hello") return { ops: ["pty.attach"], limits: {} };
     if (op === "pty.list") return [];
-    if (op === "pty.open") { didOpen = true; return opening.promise; }
-    if (op === "pty.kill") { killed.push(args.id); return {}; }
+    if (op === "pty.open") {
+      didOpen = true;
+      return opening.promise;
+    }
+    if (op === "pty.kill") {
+      killed.push(args.id);
+      return {};
+    }
     return {};
   };
   await show(<div />);

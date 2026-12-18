@@ -22,7 +22,7 @@ test("旧版上次结果并入历史，最新在前只留十次", () => {
     if (at === 1) expect(s.runs?.[1]).toEqual({ at: 0, state: "done" });
     expect(s.run).toEqual(s.runs?.[0]);
   }
-  expect(s.runs?.map(x => x.at)).toEqual([11,10,9,8,7,6,5,4,3,2]);
+  expect(s.runs?.map((x) => x.at)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
 });
 
 test("跳过写明延后原因，没观察到延后时只说明错过窗口", () => {

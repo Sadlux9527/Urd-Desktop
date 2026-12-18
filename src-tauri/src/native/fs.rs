@@ -12,11 +12,23 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 fn mtime_ms(m: &std::fs::Metadata) -> f64 {
-    m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as f64)
+        .unwrap_or(0.0)
 }
 
 fn kind(ft: &std::fs::FileType) -> &'static str {
-    if ft.is_symlink() { "link" } else if ft.is_dir() { "dir" } else if ft.is_file() { "file" } else { "other" }
+    if ft.is_symlink() {
+        "link"
+    } else if ft.is_dir() {
+        "dir"
+    } else if ft.is_file() {
+        "file"
+    } else {
+        "other"
+    }
 }
 
 #[cfg(unix)]
@@ -26,13 +38,33 @@ fn mode(m: &std::fs::Metadata) -> u32 {
 }
 #[cfg(not(unix))]
 fn mode(m: &std::fs::Metadata) -> u32 {
-    if m.permissions().readonly() { 0o444 } else { 0o644 }
+    if m.permissions().readonly() {
+        0o444
+    } else {
+        0o644
+    }
 }
 
-const PACKAGE_EXT: [&str; 11] = ["app", "bundle", "framework", "plugin", "kext", "pkg", "xcodeproj", "xcworkspace", "photoslibrary", "rtfd", "playground"];
+const PACKAGE_EXT: [&str; 11] = [
+    "app",
+    "bundle",
+    "framework",
+    "plugin",
+    "kext",
+    "pkg",
+    "xcodeproj",
+    "xcworkspace",
+    "photoslibrary",
+    "rtfd",
+    "playground",
+];
 
 fn is_package(p: &Path) -> bool {
-    cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| PACKAGE_EXT.contains(&e.to_ascii_lowercase().as_str()))
+    cfg!(target_os = "macos")
+        && p.is_dir()
+        && p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| PACKAGE_EXT.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 fn path_arg(a: &Value, base: &Path) -> Result<PathBuf, String> {
@@ -42,10 +74,21 @@ fn path_arg(a: &Value, base: &Path) -> Result<PathBuf, String> {
 
 fn stat(a: &Value) -> R {
     let p = path_arg(a, &home())?;
-    let Ok(lm) = std::fs::symlink_metadata(&p) else { return Ok(json!({ "exists": false, "path": shown(&p) })) };
+    let Ok(lm) = std::fs::symlink_metadata(&p) else {
+        return Ok(json!({ "exists": false, "path": shown(&p) }));
+    };
     let is_link = lm.file_type().is_symlink();
-    let (m, broken) = match std::fs::metadata(&p) { Ok(m) => (m, false), Err(_) => (lm.clone(), is_link) };
-    let ty = if m.is_dir() { "dir" } else if m.is_file() { "file" } else { "other" };
+    let (m, broken) = match std::fs::metadata(&p) {
+        Ok(m) => (m, false),
+        Err(_) => (lm.clone(), is_link),
+    };
+    let ty = if m.is_dir() {
+        "dir"
+    } else if m.is_file() {
+        "file"
+    } else {
+        "other"
+    };
     Ok(json!({
         "exists": true, "path": shown(&p), "type": ty, "isLink": is_link, "broken": broken,
         "size": m.len(), "mtimeMs": mtime_ms(&m), "mode": mode(&m),
@@ -60,18 +103,32 @@ fn read(a: &Value) -> R {
     if want > READ_MAX as i64 {
         return Err(format!("单次最多读 {READ_MAX} 字节"));
     }
-    let mut f = std::fs::File::open(&p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "文件不存在".to_string() } else { e.to_string() })?;
+    let mut f = std::fs::File::open(&p).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "文件不存在".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
     let m = f.metadata().map_err(|e| e.to_string())?;
     if m.is_dir() {
         return Err("是文件夹，不是文件".into());
     }
     let size = m.len();
-    let len = if want < 0 { READ_MAX.min(size.saturating_sub(off)) } else { want as u64 };
+    let len = if want < 0 {
+        READ_MAX.min(size.saturating_sub(off))
+    } else {
+        want as u64
+    };
     f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
     let mut buf = Vec::with_capacity(len as usize);
-    f.take(len).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    f.take(len)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
     let n = buf.len() as u64;
-    Ok(json!({ "b64": b64().encode(&buf), "offset": off, "length": n, "size": size, "eof": off + n >= size, "mtimeMs": mtime_ms(&m) }))
+    Ok(
+        json!({ "b64": b64().encode(&buf), "offset": off, "length": n, "size": size, "eof": off + n >= size, "mtimeMs": mtime_ms(&m) }),
+    )
 }
 
 static WRITE_TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -81,7 +138,9 @@ static WRITE_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 fn link_target(p: &Path) -> PathBuf {
     let mut cur = p.to_path_buf();
     for _ in 0..40 {
-        let Ok(to) = std::fs::read_link(&cur) else { break };
+        let Ok(to) = std::fs::read_link(&cur) else {
+            break;
+        };
         cur = match cur.parent() {
             Some(dir) => dir.join(to),
             None => to,
@@ -153,7 +212,13 @@ fn write(a: &Value) -> R {
 
 fn list(a: &Value) -> R {
     let p = path_arg(a, &data_dir())?;
-    let rd = std::fs::read_dir(&p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "文件夹不存在".to_string() } else { e.to_string() })?;
+    let rd = std::fs::read_dir(&p).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "文件夹不存在".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
     let mut entries = vec![];
     for e in rd.flatten() {
         let Ok(ft) = e.file_type() else { continue };
@@ -168,9 +233,15 @@ fn list(a: &Value) -> R {
 
 fn remove(a: &Value) -> R {
     let p = path_arg(a, &data_dir())?;
-    let Ok(m) = std::fs::symlink_metadata(&p) else { return Ok(json!({ "removed": false })) };
+    let Ok(m) = std::fs::symlink_metadata(&p) else {
+        return Ok(json!({ "removed": false }));
+    };
     let r = if m.is_dir() {
-        if a["recursive"].as_bool() == Some(true) { std::fs::remove_dir_all(&p) } else { std::fs::remove_dir(&p) }
+        if a["recursive"].as_bool() == Some(true) {
+            std::fs::remove_dir_all(&p)
+        } else {
+            std::fs::remove_dir(&p)
+        }
     } else {
         std::fs::remove_file(&p)
     };
@@ -187,7 +258,9 @@ fn save_as(app: &AppHandle, a: &Value) -> R {
     if let Some(dir) = dirs::download_dir() {
         d = d.set_directory(dir);
     }
-    let Some(fp) = d.blocking_save_file() else { return Ok(json!({ "cancelled": true })) };
+    let Some(fp) = d.blocking_save_file() else {
+        return Ok(json!({ "cancelled": true }));
+    };
     let p = fp.into_path().map_err(|e| e.to_string())?;
     std::fs::write(&p, &data).map_err(|e| e.to_string())?;
     Ok(json!({ "path": shown(&p) }))
@@ -200,25 +273,41 @@ fn dlg_open(app: &AppHandle, a: &Value) -> R {
     if let Some(t) = s(a, "title") {
         d = d.set_title(t);
     }
-    let picked: Option<Vec<tauri_plugin_dialog::FilePath>> = if a["dirsOnly"].as_bool() == Some(true) {
-        if multiple { d.blocking_pick_folders() } else { d.blocking_pick_folder().map(|p| vec![p]) }
-    } else if multiple {
-        d.blocking_pick_files()
-    } else {
-        d.blocking_pick_file().map(|p| vec![p])
+    let picked: Option<Vec<tauri_plugin_dialog::FilePath>> =
+        if a["dirsOnly"].as_bool() == Some(true) {
+            if multiple {
+                d.blocking_pick_folders()
+            } else {
+                d.blocking_pick_folder().map(|p| vec![p])
+            }
+        } else if multiple {
+            d.blocking_pick_files()
+        } else {
+            d.blocking_pick_file().map(|p| vec![p])
+        };
+    let Some(list) = picked else {
+        return Ok(json!({ "cancelled": true }));
     };
-    let Some(list) = picked else { return Ok(json!({ "cancelled": true })) };
-    let paths: Vec<String> = list.into_iter().filter_map(|p| p.into_path().ok()).map(|p| shown(&p)).collect();
+    let paths: Vec<String> = list
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .map(|p| shown(&p))
+        .collect();
     Ok(json!({ "paths": paths }))
 }
 
 /// 访达 / 资源管理器里复制的文件。网页的粘贴事件只给文件名和内容，路径要从系统剪贴板拿。没有文件就是空的。
 pub fn clip_files() -> R {
-    let list = arboard::Clipboard::new().and_then(|mut c| c.get().file_list()).unwrap_or_default();
-    let files: Vec<Value> = list.iter().filter_map(|p| {
-        let m = std::fs::metadata(p).ok()?;
-        Some(json!({ "path": shown(p), "dir": m.is_dir(), "size": m.len() }))
-    }).collect();
+    let list = arboard::Clipboard::new()
+        .and_then(|mut c| c.get().file_list())
+        .unwrap_or_default();
+    let files: Vec<Value> = list
+        .iter()
+        .filter_map(|p| {
+            let m = std::fs::metadata(p).ok()?;
+            Some(json!({ "path": shown(p), "dir": m.is_dir(), "size": m.len() }))
+        })
+        .collect();
     Ok(json!({ "files": files }))
 }
 
@@ -235,17 +324,31 @@ pub fn handle(app: &AppHandle, op: &str, a: &Value) -> R {
     }
 }
 
-const RUNNABLE_EXT: [&str; 14] = ["app", "command", "sh", "tool", "pkg", "mpkg", "workflow", "scpt", "exe", "msi", "bat", "cmd", "ps1", "vbs"];
+const RUNNABLE_EXT: [&str; 14] = [
+    "app", "command", "sh", "tool", "pkg", "mpkg", "workflow", "scpt", "exe", "msi", "bat", "cmd",
+    "ps1", "vbs",
+];
 
 /// 打开前分一下类：程序、脚本、安装包只在文件管理器里选中，不直接运行；其余交给系统默认程序。
 fn classify(a: &Value) -> R {
     let p = path_arg(a, &home())?;
     let m = std::fs::metadata(&p).map_err(|_| format!("文件不存在：{}", p.display()))?;
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let kind = if m.is_dir() && !is_package(&p) { "dir" } else { "file" };
-    let runnable = RUNNABLE_EXT.contains(&ext.as_str()) || (cfg!(unix) && m.is_file() && ext.is_empty() && mode(&m) & 0o111 != 0);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let kind = if m.is_dir() && !is_package(&p) {
+        "dir"
+    } else {
+        "file"
+    };
+    let runnable = RUNNABLE_EXT.contains(&ext.as_str())
+        || (cfg!(unix) && m.is_file() && ext.is_empty() && mode(&m) & 0o111 != 0);
     if runnable {
-        return Ok(json!({ "action": "reveal", "kind": kind, "path": shown(&p), "reason": "程序和脚本不直接运行" }));
+        return Ok(
+            json!({ "action": "reveal", "kind": kind, "path": shown(&p), "reason": "程序和脚本不直接运行" }),
+        );
     }
     Ok(json!({ "action": "open", "kind": kind, "path": shown(&p) }))
 }
@@ -256,14 +359,21 @@ pub fn ws(app: &AppHandle, op: &str, a: &Value) -> R {
     match op {
         "ws.classify" => Ok(c),
         "ws.reveal" => {
-            app.opener().reveal_item_in_dir(&p).map_err(|e| e.to_string())?;
+            app.opener()
+                .reveal_item_in_dir(&p)
+                .map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
         _ => {
             if c["action"] != "open" {
-                return Err(format!("打不开，只能在文件管理器里显示（{}）", c["reason"].as_str().unwrap_or("")));
+                return Err(format!(
+                    "打不开，只能在文件管理器里显示（{}）",
+                    c["reason"].as_str().unwrap_or("")
+                ));
             }
-            app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
+            app.opener()
+                .open_path(p.to_string_lossy(), None::<&str>)
+                .map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
     }
@@ -301,7 +411,10 @@ mod tests {
     fn writing_through_a_dangling_symlink_creates_the_target() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("shared")).unwrap();
-        let (file, link) = (dir.path().join("shared/AGENTS.md"), dir.path().join("CLAUDE.md"));
+        let (file, link) = (
+            dir.path().join("shared/AGENTS.md"),
+            dir.path().join("CLAUDE.md"),
+        );
         std::os::unix::fs::symlink("shared/AGENTS.md", &link).unwrap();
         write(&json!({ "path": link.to_str().unwrap(), "text": "new" })).unwrap();
         assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());

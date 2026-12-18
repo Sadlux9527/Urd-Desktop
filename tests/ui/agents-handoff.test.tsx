@@ -26,11 +26,13 @@ const tip = () => document.querySelector("[data-cloud=draft-tip]")?.textContent 
 /** 和 App 一样：没打开对话时是首页的输入框 */
 function Main() {
   const cur = useC2((s) => s.current);
-  return <>
-    <Header sideHidden={false} onToggleSide={() => {}} />
-    {cur && <Chat />}
-    <Composer key={cur ? "chat" : "home"} home={!cur} />
-  </>;
+  return (
+    <>
+      <Header sideHidden={false} onToggleSide={() => {}} />
+      {cur && <Chat />}
+      <Composer key={cur ? "chat" : "home"} home={!cur} />
+    </>
+  );
 }
 
 const open = async (id: string) => {

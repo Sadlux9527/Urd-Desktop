@@ -7,10 +7,10 @@ mod ocr;
 mod proc;
 pub(crate) use proc::kill_tree;
 mod pty;
-mod tree;
-mod win;
 #[cfg(any(target_os = "macos", windows))]
 mod snapshot;
+mod tree;
+mod win;
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -34,7 +34,9 @@ pub fn emit_to(app: &AppHandle, label: &str, ev: Value) {
 
 /// 数据目录：和老版 C2Refresh 共用（项目资料、成品等），换壳后数据还在。
 pub fn data_dir() -> PathBuf {
-    let d = dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("C2Refresh");
+    let d = dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("C2Refresh");
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -45,7 +47,11 @@ pub fn home() -> PathBuf {
 
 /// 给页面的路径：Windows 上去掉 canonicalize 带出来的 \\?\ 前缀，\ 换成 /，页面里就只有一种写法。
 pub fn shown(p: &std::path::Path) -> String {
-    if cfg!(windows) { dunce::simplified(p).to_string_lossy().replace('\\', "/") } else { p.to_string_lossy().into_owned() }
+    if cfg!(windows) {
+        dunce::simplified(p).to_string_lossy().replace('\\', "/")
+    } else {
+        p.to_string_lossy().into_owned()
+    }
 }
 
 /// ~ 展开；相对路径按 base（数据目录或家目录）补全。Windows 上换回 \，资源管理器和一些老程序不认 /。
@@ -59,7 +65,11 @@ pub fn expand(p: &str, base: &std::path::Path) -> PathBuf {
         return home().join(rest);
     }
     let pb = PathBuf::from(p);
-    if pb.is_absolute() { pb } else { base.join(pb) }
+    if pb.is_absolute() {
+        pb
+    } else {
+        base.join(pb)
+    }
 }
 
 pub fn s<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
@@ -79,11 +89,36 @@ pub fn payload(a: &Value) -> Result<Vec<u8>, String> {
 
 fn ops() -> Vec<&'static str> {
     let mut v = vec![
-        "hello", "fs.stat", "fs.read", "fs.write", "fs.list", "fs.remove", "fs.saveAs", "dlg.open",
-        "fs.usage", "fs.large", "fs.pruneDirs", "fs.copyFiles",
-        "ws.classify", "ws.open", "ws.reveal", "proc.run", "ocr.image", "clip.files",
-        "pty.open", "pty.write", "pty.resize", "pty.kill", "pty.attach", "pty.list",
-        "win.open", "win.hello", "win.post", "win.close", "win.drag", "win.zoom",
+        "hello",
+        "fs.stat",
+        "fs.read",
+        "fs.write",
+        "fs.list",
+        "fs.remove",
+        "fs.saveAs",
+        "dlg.open",
+        "fs.usage",
+        "fs.large",
+        "fs.pruneDirs",
+        "fs.copyFiles",
+        "ws.classify",
+        "ws.open",
+        "ws.reveal",
+        "proc.run",
+        "ocr.image",
+        "clip.files",
+        "pty.open",
+        "pty.write",
+        "pty.resize",
+        "pty.kill",
+        "pty.attach",
+        "pty.list",
+        "win.open",
+        "win.hello",
+        "win.post",
+        "win.close",
+        "win.drag",
+        "win.zoom",
     ];
     if cfg!(any(target_os = "macos", windows)) {
         v.push("win.snapshot");
@@ -112,8 +147,11 @@ fn hello(app: &AppHandle, w: &WebviewWindow) -> Value {
 }
 
 fn os_version() -> String {
-    std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    std::process::Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
 }
 
 /// 有的操作要在主线程跑（窗口、截图），有的会阻塞（对话框、进程），按类分开。
@@ -121,20 +159,25 @@ pub async fn dispatch(app: AppHandle, w: WebviewWindow, op: String, a: Value) ->
     let a = if a.is_object() { a } else { json!({}) };
     match op.as_str() {
         "hello" => Ok(hello(&app, &w)),
-        "win.open" | "win.hello" | "win.post" | "win.close" | "win.drag" | "win.zoom" | "win.chrome" => win::handle(&app, &w, &op, &a),
+        "win.open" | "win.hello" | "win.post" | "win.close" | "win.drag" | "win.zoom"
+        | "win.chrome" => win::handle(&app, &w, &op, &a),
         #[cfg(any(target_os = "macos", windows))]
         "win.snapshot" => snapshot::take(&app, &w, &a).await,
         _ if op.starts_with("pty.") => pty::handle(&app, &w, &op, &a),
         _ => {
             let app2 = app.clone();
-            tauri::async_runtime::spawn_blocking(move || blocking(&app2, &op, &a)).await.map_err(|e| e.to_string())?
+            tauri::async_runtime::spawn_blocking(move || blocking(&app2, &op, &a))
+                .await
+                .map_err(|e| e.to_string())?
         }
     }
 }
 
 fn blocking(app: &AppHandle, op: &str, a: &Value) -> R {
     match op {
-        "fs.stat" | "fs.read" | "fs.write" | "fs.list" | "fs.remove" | "fs.saveAs" | "dlg.open" => fs::handle(app, op, a),
+        "fs.stat" | "fs.read" | "fs.write" | "fs.list" | "fs.remove" | "fs.saveAs" | "dlg.open" => {
+            fs::handle(app, op, a)
+        }
         "fs.usage" | "fs.large" | "fs.pruneDirs" | "fs.copyFiles" => tree::handle(op, a),
         "ws.classify" | "ws.open" | "ws.reveal" => fs::ws(app, op, a),
         "proc.run" => proc::run(a),

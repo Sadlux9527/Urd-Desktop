@@ -17,7 +17,7 @@ export interface TermView {
   key: string;
   folder: string;
   n: number;
-  label: string;       // 标签上显示的名字：shell 设的标题，没有就「终端 n」
+  label: string; // 标签上显示的名字：shell 设的标题，没有就「终端 n」
   status: TermStatus;
   code: number | null;
   error: string;
@@ -51,7 +51,15 @@ interface Entry extends TermView {
   replaying: boolean;
 }
 
-interface Saved { key: string; id: number | null; pid: number; folder: string; n: number; fixed?: string; run?: string }
+interface Saved {
+  key: string;
+  id: number | null;
+  pid: number;
+  folder: string;
+  n: number;
+  fixed?: string;
+  run?: string;
+}
 
 type OutFn = (text: string) => void;
 type ExitFn = (code: number) => void;
@@ -61,13 +69,22 @@ function sub<F>(m: Map<string, Set<F>>, key: string, fn: F): () => void {
   let s = m.get(key);
   if (!s) m.set(key, (s = new Set()));
   s.add(fn);
-  return () => { s!.delete(fn); if (!s!.size) m.delete(key); };
+  return () => {
+    s!.delete(fn);
+    if (!s!.size) m.delete(key);
+  };
 }
 /** 订阅某个终端的输出（已解码的文字，含终端控制符）。开发服务器靠它从日志里认端口。 */
 export const onTerminalOutput = (key: string, fn: OutFn) => {
   const off = sub(outSubs, key, fn);
   const entry = entries.get(key);
-  if (entry?.outputTail) { try { fn(entry.outputTail); } catch { /* */ } }
+  if (entry?.outputTail) {
+    try {
+      fn(entry.outputTail);
+    } catch {
+      /* */
+    }
+  }
   return off;
 };
 /** 订阅某个终端的 shell 退出。 */
@@ -78,7 +95,13 @@ const LS_ACTIVE = "c2-refresh-terminal-active";
 
 const entries = new Map<string, Entry>();
 const byId = new Map<number, Entry>();
-let active: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem(LS_ACTIVE) || "{}"); } catch { return {}; } })();
+let active: Record<string, string> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(LS_ACTIVE) || "{}");
+  } catch {
+    return {};
+  }
+})();
 type Support = "unknown" | "yes" | "no";
 let support = "unknown" as Support;
 let initP: Promise<void> | null = null;
@@ -89,7 +112,15 @@ let snap: { list: TermView[]; active: Record<string, string>; support: Support }
 const subs = new Set<() => void>();
 function changed() {
   snap = {
-    list: [...entries.values()].map((e) => ({ key: e.key, folder: e.folder, n: e.n, label: e.label, status: e.status, code: e.code, error: e.error })),
+    list: [...entries.values()].map((e) => ({
+      key: e.key,
+      folder: e.folder,
+      n: e.n,
+      label: e.label,
+      status: e.status,
+      code: e.code,
+      error: e.error,
+    })),
     active: { ...active },
     support,
   };
@@ -97,17 +128,33 @@ function changed() {
 }
 export const terminalSnapshot = () => snap;
 export function useTerminals() {
-  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => snap);
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+    () => snap,
+  );
 }
 
 function persist() {
   const list: Saved[] = [...entries.values()].map((e) => ({
-    key: e.key, id: e.id, pid: e.pid, folder: e.folder, n: e.n, ...(e.fixed ? { fixed: e.fixed } : {}), ...(e.run ? { run: e.run } : {}),
+    key: e.key,
+    id: e.id,
+    pid: e.pid,
+    folder: e.folder,
+    n: e.n,
+    ...(e.fixed ? { fixed: e.fixed } : {}),
+    ...(e.run ? { run: e.run } : {}),
   }));
   try {
     localStorage.setItem(LS, JSON.stringify(list));
     localStorage.setItem(LS_ACTIVE, JSON.stringify(active));
-  } catch { /* */ }
+  } catch {
+    /* */
+  }
 }
 
 const labelOf = (e: Entry) => (e.fixed || e.oscTitle.trim() || `终端 ${e.n}`).slice(0, 60);
@@ -122,8 +169,11 @@ type Libs = { Terminal: typeof XTerm; FitAddon: typeof XFit };
 let libsP: Promise<Libs> | null = null;
 function libs(): Promise<Libs> {
   if (!libsP) {
-    libsP = Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")])
-      .then(([a, b]) => ({ Terminal: a.Terminal, FitAddon: b.FitAddon }));
+    libsP = Promise.all([
+      import("@xterm/xterm"),
+      import("@xterm/addon-fit"),
+      import("@xterm/xterm/css/xterm.css"),
+    ]).then(([a, b]) => ({ Terminal: a.Terminal, FitAddon: b.FitAddon }));
   }
   return libsP;
 }
@@ -133,7 +183,8 @@ function resolve(prop: "color" | "fontFamily", value: string): string {
   const probe = document.createElement("span");
   probe.style.position = "absolute";
   probe.style.visibility = "hidden";
-  if (prop === "color") probe.style.color = value; else probe.style.fontFamily = value;
+  if (prop === "color") probe.style.color = value;
+  else probe.style.fontFamily = value;
   document.body.appendChild(probe);
   const cs = getComputedStyle(probe);
   const out = prop === "color" ? cs.color : cs.fontFamily;
@@ -149,12 +200,40 @@ function luminance(rgb: string): number {
 }
 
 const ANSI_LIGHT = {
-  black: "#1f1f1f", red: "#c4314b", green: "#2e7d32", yellow: "#9a6700", blue: "#1f5fbf", magenta: "#8f3fa8", cyan: "#0f7b85", white: "#6e6e6e",
-  brightBlack: "#5c5c5c", brightRed: "#d6455d", brightGreen: "#3a8f3e", brightYellow: "#b07800", brightBlue: "#2f6fd0", brightMagenta: "#a24fbb", brightCyan: "#168f99", brightWhite: "#8a8a8a",
+  black: "#1f1f1f",
+  red: "#c4314b",
+  green: "#2e7d32",
+  yellow: "#9a6700",
+  blue: "#1f5fbf",
+  magenta: "#8f3fa8",
+  cyan: "#0f7b85",
+  white: "#6e6e6e",
+  brightBlack: "#5c5c5c",
+  brightRed: "#d6455d",
+  brightGreen: "#3a8f3e",
+  brightYellow: "#b07800",
+  brightBlue: "#2f6fd0",
+  brightMagenta: "#a24fbb",
+  brightCyan: "#168f99",
+  brightWhite: "#8a8a8a",
 };
 const ANSI_DARK = {
-  black: "#2b2b2b", red: "#f0707e", green: "#8cc88f", yellow: "#e5c07b", blue: "#7aa7f0", magenta: "#c792ea", cyan: "#6fc6cf", white: "#d4d4d4",
-  brightBlack: "#7a7a7a", brightRed: "#ff8a96", brightGreen: "#a5d9a7", brightYellow: "#f0d28f", brightBlue: "#94baf5", brightMagenta: "#d6a8f0", brightCyan: "#8ad6de", brightWhite: "#f2f2f2",
+  black: "#2b2b2b",
+  red: "#f0707e",
+  green: "#8cc88f",
+  yellow: "#e5c07b",
+  blue: "#7aa7f0",
+  magenta: "#c792ea",
+  cyan: "#6fc6cf",
+  white: "#d4d4d4",
+  brightBlack: "#7a7a7a",
+  brightRed: "#ff8a96",
+  brightGreen: "#a5d9a7",
+  brightYellow: "#f0d28f",
+  brightBlue: "#94baf5",
+  brightMagenta: "#d6a8f0",
+  brightCyan: "#8ad6de",
+  brightWhite: "#f2f2f2",
 };
 
 function theme() {
@@ -162,7 +241,8 @@ function theme() {
   const foreground = resolve("color", "var(--ink)");
   const dark = luminance(background) < 0.45;
   return {
-    background, foreground,
+    background,
+    foreground,
     cursor: resolve("color", "var(--ink)"),
     cursorAccent: background,
     selectionBackground: dark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.14)",
@@ -181,13 +261,17 @@ const guests = new Set<XTerm>();
 function hookTheme() {
   if (themeHooked) return;
   themeHooked = true;
-  const re = () => requestAnimationFrame(() => {
-    const t = theme();
-    for (const e of entries.values()) if (e.term) e.term.options.theme = t;
-    for (const x of guests) x.options.theme = t;
-  });
+  const re = () =>
+    requestAnimationFrame(() => {
+      const t = theme();
+      for (const e of entries.values()) if (e.term) e.term.options.theme = t;
+      for (const x of guests) x.options.theme = t;
+    });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", re);
-  new MutationObserver(re).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-mode"] });
+  new MutationObserver(re).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style", "data-theme", "data-mode"],
+  });
 }
 
 // ---- 原生事件 ----
@@ -199,11 +283,18 @@ function hookEvents() {
     const e = byId.get(ev.id);
     if (!e) return;
     const bytes = native.b64ToBytes(ev.b64);
-    if (e.term) e.term.write(bytes); else e.pending.push(bytes);
+    if (e.term) e.term.write(bytes);
+    else e.pending.push(bytes);
     const text = e.decoder.decode(bytes, { stream: true });
     if (text) {
       e.outputTail = (e.outputTail + text).slice(-65536);
-      for (const f of [...(outSubs.get(e.key) ?? [])]) { try { f(text); } catch { /* */ } }
+      for (const f of [...(outSubs.get(e.key) ?? [])]) {
+        try {
+          f(text);
+        } catch {
+          /* */
+        }
+      }
     }
   });
   native.on("pty.exit", (ev) => {
@@ -213,7 +304,13 @@ function hookEvents() {
     e.status = "exited";
     e.code = ev.code;
     e.term?.write(`\r\n\x1b[2m[进程已结束，退出码 ${ev.code}]\x1b[0m\r\n`);
-    for (const f of [...(exitSubs.get(e.key) ?? [])]) { try { f(ev.code); } catch { /* */ } }
+    for (const f of [...(exitSubs.get(e.key) ?? [])]) {
+      try {
+        f(ev.code);
+      } catch {
+        /* */
+      }
+    }
     changed();
   });
 }
@@ -221,18 +318,53 @@ function hookEvents() {
 function killPtyReliable(id: number) {
   void native.call("pty.kill", { id, sig: 1 }).catch(() => {});
   setTimeout(() => {
-    void native.call<{ id: number; exited: boolean }[]>("pty.list").then((list) => {
-      if (list.some((x) => x.id === id && !x.exited)) void native.call("pty.kill", { id, sig: 9 }).catch(() => {});
-    }).catch(() => {});
+    void native
+      .call<{ id: number; exited: boolean }[]>("pty.list")
+      .then((list) => {
+        if (list.some((x) => x.id === id && !x.exited)) void native.call("pty.kill", { id, sig: 9 }).catch(() => {});
+      })
+      .catch(() => {});
   }, 1500);
 }
 
-function makeEntry(folder: string, n: number, key = `t${Date.now().toString(36)}${++keySeq}`, fixed = "", run = "", cwd = "", env?: Record<string, string>): Entry {
+function makeEntry(
+  folder: string,
+  n: number,
+  key = `t${Date.now().toString(36)}${++keySeq}`,
+  fixed = "",
+  run = "",
+  cwd = "",
+  env?: Record<string, string>,
+): Entry {
   const host = document.createElement("div");
   host.className = "term-host";
   const e: Entry = {
-    key, folder, n, label: "", status: "starting", code: null, error: "", fixed, run, cwd: cwd || folder, env, decoder: new TextDecoder(),
-    id: null, pid: 0, oscTitle: "", term: null, fit: null, host, opened: false, pending: [], outputTail: "", termPromise: null, killTimer: 0, spawning: false, closed: false, replaying: false,
+    key,
+    folder,
+    n,
+    label: "",
+    status: "starting",
+    code: null,
+    error: "",
+    fixed,
+    run,
+    cwd: cwd || folder,
+    env,
+    decoder: new TextDecoder(),
+    id: null,
+    pid: 0,
+    oscTitle: "",
+    term: null,
+    fit: null,
+    host,
+    opened: false,
+    pending: [],
+    outputTail: "",
+    termPromise: null,
+    killTimer: 0,
+    spawning: false,
+    closed: false,
+    replaying: false,
   };
   e.label = labelOf(e);
   return e;
@@ -267,7 +399,9 @@ function winCopyPaste(term: XTerm) {
   });
 }
 /** 和本机终端同样字体、配色的 xterm（云端终端用）；dispose 前调 release。 */
-export async function createXterm(opts: { macOptionIsMeta?: boolean } = {}): Promise<{ term: XTerm; fit: XFit; release: () => void }> {
+export async function createXterm(
+  opts: { macOptionIsMeta?: boolean } = {},
+): Promise<{ term: XTerm; fit: XFit; release: () => void }> {
   const { Terminal, FitAddon } = await libs();
   hookTheme();
   const term = new Terminal({ ...xtermOptions(), ...opts });
@@ -275,34 +409,59 @@ export async function createXterm(opts: { macOptionIsMeta?: boolean } = {}): Pro
   const fit = new FitAddon();
   term.loadAddon(fit);
   guests.add(term);
-  return { term, fit, release: () => { guests.delete(term); } };
+  return {
+    term,
+    fit,
+    release: () => {
+      guests.delete(term);
+    },
+  };
 }
 /** 挂进页面后换上当前主题（创建后主题可能变过）。 */
-export function refreshXtermTheme(term: XTerm) { term.options.theme = theme(); }
+export function refreshXtermTheme(term: XTerm) {
+  term.options.theme = theme();
+}
 
 async function ensureTerm(e: Entry): Promise<XTerm> {
   if (e.term) return e.term;
-  if (!e.termPromise) e.termPromise = (async () => {
-    const { Terminal, FitAddon } = await libs();
-    const term = new Terminal(xtermOptions());
-    if (e.closed || !entries.has(e.key)) { term.dispose(); throw new Error("terminal closed"); }
-    hookTheme();
-    winCopyPaste(term);
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.onData((text) => { if (e.id != null && e.status === "live" && !e.replaying) void native.call("pty.write", { id: e.id, text }).catch(() => {}); });
-    term.onBinary((bin) => {
-      if (e.id == null || e.status !== "live" || e.replaying) return;
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0) & 0xff);
-      void native.call("pty.write", { id: e.id, b64: native.bytesToB64(bytes) }).catch(() => {});
-    });
-    term.onResize(({ cols, rows }) => { if (e.id != null && e.status === "live") void native.call("pty.resize", { id: e.id, rows, cols }).catch(() => {}); });
-    term.onTitleChange((t) => { e.oscTitle = t; const l = labelOf(e); if (l !== e.label) { e.label = l; changed(); } });
-    e.term = term;
-    e.fit = fit;
-    for (const b of e.pending.splice(0)) term.write(b);
-    return term;
-  })();
+  if (!e.termPromise)
+    e.termPromise = (async () => {
+      const { Terminal, FitAddon } = await libs();
+      const term = new Terminal(xtermOptions());
+      if (e.closed || !entries.has(e.key)) {
+        term.dispose();
+        throw new Error("terminal closed");
+      }
+      hookTheme();
+      winCopyPaste(term);
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      term.onData((text) => {
+        if (e.id != null && e.status === "live" && !e.replaying)
+          void native.call("pty.write", { id: e.id, text }).catch(() => {});
+      });
+      term.onBinary((bin) => {
+        if (e.id == null || e.status !== "live" || e.replaying) return;
+        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0) & 0xff);
+        void native.call("pty.write", { id: e.id, b64: native.bytesToB64(bytes) }).catch(() => {});
+      });
+      term.onResize(({ cols, rows }) => {
+        if (e.id != null && e.status === "live")
+          void native.call("pty.resize", { id: e.id, rows, cols }).catch(() => {});
+      });
+      term.onTitleChange((t) => {
+        e.oscTitle = t;
+        const l = labelOf(e);
+        if (l !== e.label) {
+          e.label = l;
+          changed();
+        }
+      });
+      e.term = term;
+      e.fit = fit;
+      for (const b of e.pending.splice(0)) term.write(b);
+      return term;
+    })();
   return e.termPromise;
 }
 
@@ -316,7 +475,10 @@ async function spawn(e: Entry) {
     const term = await ensureTerm(e);
     if (e.closed || !entries.has(e.key)) return;
     const r = await native.call<{ id: number; pid: number }>("pty.open", {
-      cwd: e.cwd || e.folder || undefined, rows: term.rows, cols: term.cols, ...(e.env ? { env: e.env } : {}),
+      cwd: e.cwd || e.folder || undefined,
+      rows: term.rows,
+      cols: term.cols,
+      ...(e.env ? { env: e.env } : {}),
     });
     // 启动请求在途期间标签被关：绝不登记为运行中，也不输命令，立即可靠终止并回收
     if (e.closed || !entries.has(e.key)) {
@@ -354,16 +516,36 @@ export function initTerminals(): Promise<void> {
   if (!initP) {
     initP = (async () => {
       support = (await native.has("pty.attach")) ? "yes" : "no";
-      if (support === "no") { changed(); return; }
+      if (support === "no") {
+        changed();
+        return;
+      }
       hookEvents();
       let saved: Saved[] = [];
-      try { saved = JSON.parse(localStorage.getItem(LS) || "[]"); } catch { /* */ }
-      if (!Array.isArray(saved) || !saved.length) { changed(); return; }
+      try {
+        saved = JSON.parse(localStorage.getItem(LS) || "[]");
+      } catch {
+        /* */
+      }
+      if (!Array.isArray(saved) || !saved.length) {
+        changed();
+        return;
+      }
       let alive: { id: number; pid: number; exited: boolean; code: number }[] = [];
-      try { alive = await native.call("pty.list"); } catch { /* */ }
+      try {
+        alive = await native.call("pty.list");
+      } catch {
+        /* */
+      }
       for (const s of saved) {
         if (!s || typeof s.key !== "string") continue;
-        const e = makeEntry(String(s.folder || ""), Number(s.n) || 1, s.key, typeof s.fixed === "string" ? s.fixed : "", typeof s.run === "string" ? s.run : "");
+        const e = makeEntry(
+          String(s.folder || ""),
+          Number(s.n) || 1,
+          s.key,
+          typeof s.fixed === "string" ? s.fixed : "",
+          typeof s.run === "string" ? s.run : "",
+        );
         entries.set(e.key, e);
         const hit = s.id != null ? alive.find((x) => x.id === s.id && x.pid === s.pid) : undefined;
         if (!hit) {
@@ -380,7 +562,9 @@ export function initTerminals(): Promise<void> {
           const term = await ensureTerm(e);
           if (r.replay) {
             e.replaying = true;
-            term.write(native.b64ToBytes(r.replay), () => { e.replaying = false; });
+            term.write(native.b64ToBytes(r.replay), () => {
+              e.replaying = false;
+            });
           }
           if (r.exited) term.write(`\r\n\x1b[2m[进程已结束，退出码 ${r.code}]\x1b[0m\r\n`);
         } catch {
@@ -399,11 +583,22 @@ export function initTerminals(): Promise<void> {
  * 新终端。带 run 的（开发服务器）马上开 shell 并输入命令，不等挂进页面：用户可能根本没打开终端标签。
  * 先按 80×24 开，挂进页面量好尺寸后经 pty.resize 改过来。
  */
-export async function newTerminal(folder: string, opts: { run?: string; cwd?: string; env?: Record<string, string>; label?: string; focus?: boolean } = {}): Promise<string> {
+export async function newTerminal(
+  folder: string,
+  opts: { run?: string; cwd?: string; env?: Record<string, string>; label?: string; focus?: boolean } = {},
+): Promise<string> {
   await initTerminals();
   if (support !== "yes") throw new Error("这个窗口连不上本机，开不了终端");
   const n = Math.max(0, ...[...entries.values()].filter((e) => e.folder === folder).map((e) => e.n)) + 1;
-  const e = makeEntry(folder, n, undefined, (opts.label || "").trim(), (opts.run || "").trim(), (opts.cwd || "").trim(), opts.env);
+  const e = makeEntry(
+    folder,
+    n,
+    undefined,
+    (opts.label || "").trim(),
+    (opts.run || "").trim(),
+    (opts.cwd || "").trim(),
+    opts.env,
+  );
   e.label = labelOf(e);
   entries.set(e.key, e);
   if (opts.focus !== false) active[folder] = e.key;
@@ -448,12 +643,12 @@ export function closeTerminal(key: string) {
   entries.delete(key);
   if (active[e.folder] === key) {
     const rest = [...entries.values()].filter((x) => x.folder === e.folder);
-    if (rest.length) active[e.folder] = rest[rest.length - 1].key; else delete active[e.folder];
+    if (rest.length) active[e.folder] = rest[rest.length - 1].key;
+    else delete active[e.folder];
   }
   persist();
   changed();
 }
-
 
 /** 已结束 / C2 重启后丢了的终端，在原标签里重新开一个 shell。 */
 export async function reopenTerminal(key: string) {
@@ -467,7 +662,11 @@ export async function reopenTerminal(key: string) {
   e.label = labelOf(e);
   const term = await ensureTerm(e);
   term.reset();
-  if (e.opened || e.run) await spawn(e); else { e.status = "starting"; changed(); }
+  if (e.opened || e.run) await spawn(e);
+  else {
+    e.status = "starting";
+    changed();
+  }
 }
 
 /** 给测试页用：拿到某个终端的 xterm 实例和 PTY 编号。 */
@@ -490,9 +689,16 @@ export function mountTerminal(key: string, container: HTMLElement): () => void {
   const fitNow = () => {
     if (disposed || !e.fit || !e.opened || !e.host.isConnected) return;
     if (e.host.clientWidth < 20 || e.host.clientHeight < 20) return;
-    try { e.fit.fit(); } catch { /* 尺寸为 0 时 */ }
+    try {
+      e.fit.fit();
+    } catch {
+      /* 尺寸为 0 时 */
+    }
   };
-  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitNow); });
+  const ro = new ResizeObserver(() => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(fitNow);
+  });
   ro.observe(container);
 
   void (async () => {
@@ -500,7 +706,11 @@ export function mountTerminal(key: string, container: HTMLElement): () => void {
     if (disposed) return;
     if (!e.opened) {
       // 字体没加载好就量字宽，列数会算错
-      try { await document.fonts.ready; } catch { /* */ }
+      try {
+        await document.fonts.ready;
+      } catch {
+        /* */
+      }
       if (disposed) return;
       term.open(e.host);
       e.opened = true;

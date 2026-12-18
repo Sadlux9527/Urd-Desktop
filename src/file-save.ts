@@ -5,7 +5,9 @@ import { joinPath } from "./paths";
 
 /** 保存前发现文件在编辑期间被改过（多半是 Claude 改的）。current 是现在磁盘上的内容。 */
 export class SaveConflict extends Error {
-  constructor(public current: string) { super("文件在你编辑期间被改过"); }
+  constructor(public current: string) {
+    super("文件在你编辑期间被改过");
+  }
 }
 
 /**
@@ -24,23 +26,41 @@ export async function saveFile(root: string, rel: string, text: string, base: st
 
 // ---- 没保存的草稿：存在 sessionStorage，切到别的文件、关掉面板、Cmd+R 都不丢 ----
 const DRAFT_KEY = "c2-file-drafts";
-export interface FileDraft { base: string; text: string }
+export interface FileDraft {
+  base: string;
+  text: string;
+}
 type DraftMap = Record<string, FileDraft>;
 const dkey = (root: string, rel: string) => `${root}\n${rel}`;
 function readDrafts(): DraftMap {
-  try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "{}") || {}; } catch { return {}; }
+  try {
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
 }
 function writeDrafts(m: DraftMap) {
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(m)); } catch { /* 太大存不下就只留在内存里 */ }
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(m));
+  } catch {
+    /* 太大存不下就只留在内存里 */
+  }
 }
 const memDrafts: DraftMap = readDrafts();
-export function getDraft(root: string, rel: string): FileDraft | null { return memDrafts[dkey(root, rel)] || null; }
+export function getDraft(root: string, rel: string): FileDraft | null {
+  return memDrafts[dkey(root, rel)] || null;
+}
 export function setDraft(root: string, rel: string, d: FileDraft | null) {
   const k = dkey(root, rel);
-  if (d) memDrafts[k] = d; else delete memDrafts[k];
+  if (d) memDrafts[k] = d;
+  else delete memDrafts[k];
   writeDrafts(memDrafts);
 }
 export function draftRels(root: string): Set<string> {
   const pre = `${root}\n`;
-  return new Set(Object.keys(memDrafts).filter((k) => k.startsWith(pre)).map((k) => k.slice(pre.length)));
+  return new Set(
+    Object.keys(memDrafts)
+      .filter((k) => k.startsWith(pre))
+      .map((k) => k.slice(pre.length)),
+  );
 }

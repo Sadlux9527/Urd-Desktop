@@ -5,11 +5,32 @@
 import { motionReduced } from "./motion";
 
 const MIRRORED = [
-  "direction", "font-family", "font-size", "font-size-adjust", "font-stretch", "font-style",
-  "font-variant", "font-weight", "font-feature-settings", "font-variation-settings", "font-kerning",
-  "letter-spacing", "word-spacing", "line-height", "text-align", "text-indent", "text-transform",
-  "tab-size", "white-space", "word-break", "overflow-wrap", "hyphens",
-  "padding-top", "padding-right", "padding-bottom", "padding-left",
+  "direction",
+  "font-family",
+  "font-size",
+  "font-size-adjust",
+  "font-stretch",
+  "font-style",
+  "font-variant",
+  "font-weight",
+  "font-feature-settings",
+  "font-variation-settings",
+  "font-kerning",
+  "letter-spacing",
+  "word-spacing",
+  "line-height",
+  "text-align",
+  "text-indent",
+  "text-transform",
+  "tab-size",
+  "white-space",
+  "word-break",
+  "overflow-wrap",
+  "hyphens",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
 ];
 
 /**
@@ -23,7 +44,10 @@ export function attachCaret(ta: HTMLTextAreaElement) {
   bar.className = "caret-bar";
   bar.setAttribute("aria-hidden", "true");
   host.appendChild(bar);
-  let shown = false, queued = 0, composing = false, endKeyed = false;
+  let shown = false,
+    queued = 0,
+    composing = false,
+    endKeyed = false;
   let cache = { key: "", spot: null as null | { dx: number; dy: number; h: number } };
   // 复用隐藏镜像 div 与已拷贝样式，避免每次击键都 createElement / appendChild / 25×setProperty / remove
   let mirror: HTMLDivElement | null = null;
@@ -36,7 +60,8 @@ export function attachCaret(ta: HTMLTextAreaElement) {
   const ensureMirror = () => {
     if (!mirror) {
       mirror = document.createElement("div");
-      mirror.style.cssText = "position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;margin:0;border:0;box-sizing:content-box;height:auto;overflow:hidden";
+      mirror.style.cssText =
+        "position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;margin:0;border:0;box-sizing:content-box;height:auto;overflow:hidden";
       mirrorMark = document.createElement("span");
       document.body.appendChild(mirror);
     }
@@ -74,9 +99,15 @@ export function attachCaret(ta: HTMLTextAreaElement) {
       // End 键停在软换行处：画在上一行末尾（WebKit 也是这样画）
       const before = m.firstChild;
       if (endKeyed && r && before instanceof Text && at > 0 && ta.value[at - 1] !== "\n") {
-        const p = document.createRange(); p.setStart(before, at - 1); p.setEnd(before, at);
-        const rs = p.getClientRects(), last = rs[rs.length - 1];
-        if (last && last.top < r.top - 1) { r = last; edge = last.right; }
+        const p = document.createRange();
+        p.setStart(before, at - 1);
+        p.setEnd(before, at);
+        const rs = p.getClientRects(),
+          last = rs[rs.length - 1];
+        if (last && last.top < r.top - 1) {
+          r = last;
+          edge = last.right;
+        }
       }
       let h = r?.height ?? 0;
       if (!(h > 0)) h = cachedLineH;
@@ -88,8 +119,15 @@ export function attachCaret(ta: HTMLTextAreaElement) {
   const sync = () => {
     queued = 0;
     const focused = document.activeElement === ta;
-    if (!focused || composing || ta.disabled || ta.readOnly || motionReduced()) { release(); return; }
-    if (ta.selectionStart !== ta.selectionEnd) { bar.classList.remove("on"); shown = false; return; }
+    if (!focused || composing || ta.disabled || ta.readOnly || motionReduced()) {
+      release();
+      return;
+    }
+    if (ta.selectionStart !== ta.selectionEnd) {
+      bar.classList.remove("on");
+      shown = false;
+      return;
+    }
     if (!ta.classList.contains("caret-drawn")) {
       // 接管前读原生光标颜色；auto 就跟字色
       const cs = getComputedStyle(ta);
@@ -97,12 +135,21 @@ export function attachCaret(ta: HTMLTextAreaElement) {
       bar.style.setProperty("--caret-color", c);
     }
     const spot = measure();
-    if (!spot) { release(); return; }
-    const tr = ta.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    if (!spot) {
+      release();
+      return;
+    }
+    const tr = ta.getBoundingClientRect(),
+      hr = host.getBoundingClientRect();
     const top = spot.dy - ta.scrollTop;
     // 先在输入框的 CSS 坐标内裁剪，再换算到光标容器的坐标。
-    const t = Math.max(top, 0), b = Math.min(top + spot.h, ta.clientHeight);
-    if (b - t < 1) { bar.classList.remove("on"); shown = false; return; }
+    const t = Math.max(top, 0),
+      b = Math.min(top + spot.h, ta.clientHeight);
+    if (b - t < 1) {
+      bar.classList.remove("on");
+      shown = false;
+      return;
+    }
     const hostScaleX = hr.width / host.offsetWidth || 1;
     const hostScaleY = hr.height / host.offsetHeight || 1;
     const taScaleX = tr.width / ta.offsetWidth || 1;
@@ -111,7 +158,7 @@ export function attachCaret(ta: HTMLTextAreaElement) {
     const visibleTop = tr.top + (ta.clientTop + t) * taScaleY;
     const x = Math.round((left - hr.left) / hostScaleX - host.clientLeft + host.scrollLeft);
     const y = Math.round((visibleTop - hr.top) / hostScaleY - host.clientTop + host.scrollTop);
-    const height = (b - t) * taScaleY / hostScaleY;
+    const height = ((b - t) * taScaleY) / hostScaleY;
     ta.classList.add("caret-drawn");
     const fresh = !shown;
     // 刚出现的那一帧直接到位，不从上次的地方滑过来
@@ -121,22 +168,41 @@ export function attachCaret(ta: HTMLTextAreaElement) {
     if (fresh) {
       bar.classList.add("on");
       shown = true;
-      requestAnimationFrame(() => { bar.style.transitionProperty = ""; });
+      requestAnimationFrame(() => {
+        bar.style.transitionProperty = "";
+      });
     }
     // 每次移动重开闪烁：别让人在暗的半拍里以为光标没跟上
-    for (const a of bar.getAnimations()) if (a instanceof CSSAnimation && a.animationName === "caret-blink") a.currentTime = 0;
+    for (const a of bar.getAnimations())
+      if (a instanceof CSSAnimation && a.animationName === "caret-blink") a.currentTime = 0;
   };
 
-  const queue = () => { if (!queued) queued = requestAnimationFrame(sync); };
+  const queue = () => {
+    if (!queued) queued = requestAnimationFrame(sync);
+  };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Shift" || e.key === "Control" || e.key === "Meta" || e.key === "Alt") return;
     endKeyed = e.key === "End" && !e.shiftKey;
   };
-  const onInput = () => { endKeyed = false; queue(); };
-  const onDown = () => { endKeyed = false; };
-  const onCompStart = () => { composing = true; release(); };
-  const onCompEnd = () => { composing = false; queue(); };
-  const ro = new ResizeObserver(() => { styleDirty = true; queue(); });
+  const onInput = () => {
+    endKeyed = false;
+    queue();
+  };
+  const onDown = () => {
+    endKeyed = false;
+  };
+  const onCompStart = () => {
+    composing = true;
+    release();
+  };
+  const onCompEnd = () => {
+    composing = false;
+    queue();
+  };
+  const ro = new ResizeObserver(() => {
+    styleDirty = true;
+    queue();
+  });
   ro.observe(ta);
   ta.addEventListener("focus", queue);
   ta.addEventListener("blur", queue);
@@ -151,12 +217,20 @@ export function attachCaret(ta: HTMLTextAreaElement) {
   ta.addEventListener("selectionchange", queue);
   document.addEventListener("selectionchange", queue);
   // 主题、动效设置变了：data-* 在根节点上
-  const mo = new MutationObserver(() => { styleDirty = true; release(); queue(); });
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion", "data-theme", "class", "style"] });
+  const mo = new MutationObserver(() => {
+    styleDirty = true;
+    release();
+    queue();
+  });
+  mo.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-motion", "data-theme", "class", "style"],
+  });
   queue();
   const dispose = () => {
     cancelAnimationFrame(queued);
-    ro.disconnect(); mo.disconnect();
+    ro.disconnect();
+    mo.disconnect();
     ta.removeEventListener("focus", queue);
     ta.removeEventListener("blur", queue);
     ta.removeEventListener("keydown", onKey);

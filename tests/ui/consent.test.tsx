@@ -6,19 +6,29 @@ import { Consents } from "../../src/components/Consent";
 import { useC2 } from "../../src/store";
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
-const allow = button("允许"), deny = button("拒绝"), remember = button("这条命令以后不问");
+const allow = button("允许"),
+  deny = button("拒绝"),
+  remember = button("这条命令以后不问");
 const summary = (text: string) => page.getByText(text, { exact: true });
 const autoNote = (command: string) => summary(`已按之前的选择允许：${command}`);
 let nextId = 0;
 const request = (command: string, tool = "exec", id = ++nextId) => push("c2ly-consent", { id, tool, summary: command });
 const replies: { id: number; allow: boolean }[] = [];
 let respond: () => unknown;
-const showConsents = () => show(<div><Consents /></div>);
+const showConsents = () =>
+  show(
+    <div>
+      <Consents />
+    </div>,
+  );
 
 function holdReply() {
   let resolve!: (value: boolean) => void;
   let reject!: (reason: Error) => void;
-  const pending = new Promise<boolean>((yes, no) => { resolve = yes; reject = no; });
+  const pending = new Promise<boolean>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
   respond = () => pending;
   return { resolve, reject };
 }
@@ -26,14 +36,23 @@ function holdReply() {
 beforeEach(() => {
   replies.length = 0;
   respond = () => true;
-  fake.on.consent_reply = ({ id, allow }) => { replies.push({ id, allow }); return respond(); };
+  fake.on.consent_reply = ({ id, allow }) => {
+    replies.push({ id, allow });
+    return respond();
+  };
 });
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   delete fake.on.consent_reply;
   delete fake.on.notify;
-  useC2.setState({ consents: [], consentReplies: new Set(), rememberedConsentCommands: new Set(), autoAllowedConsent: null, error: "" });
+  useC2.setState({
+    consents: [],
+    consentReplies: new Set(),
+    rememberedConsentCommands: new Set(),
+    autoAllowedConsent: null,
+    error: "",
+  });
   if (useC2.getState().prefs.active !== "c1") await useC2.getState().switchAccount("c1");
 });
 
@@ -94,7 +113,10 @@ test("倒计时到点不会为正在回复的请求再发一次", async () => {
     await expect.element(summary("echo untouched")).toBeVisible();
     vi.setSystemTime(Date.now() + 120_000);
     await expect.element(summary("echo untouched")).not.toBeInTheDocument();
-    expect(replies).toEqual([{ id: slowId, allow: true }, { id: nextId, allow: false }]);
+    expect(replies).toEqual([
+      { id: slowId, allow: true },
+      { id: nextId, allow: false },
+    ]);
   } finally {
     reply.resolve(true);
   }
@@ -115,7 +137,10 @@ test("发送期间不能点击，抛错解锁；返回 false 后同一请求仍�
   respond = () => true;
   await allow.click();
   await expect.element(allow).not.toBeInTheDocument();
-  expect(replies).toEqual([{ id: nextId, allow: true }, { id: nextId, allow: true }]);
+  expect(replies).toEqual([
+    { id: nextId, allow: true },
+    { id: nextId, allow: true },
+  ]);
 
   await request("echo expired");
   respond = () => false;
@@ -129,9 +154,17 @@ test("发送期间不能点击，抛错解锁；返回 false 后同一请求仍�
   expect(replies.slice(2)).toEqual([{ id: expiredId, allow: true }]);
 });
 
-test.each([["Enter", true], ["Escape", false]] as const)("卡片上按 %s 回复，输入法组合中不回复", async (key, allowed) => {
+test.each([
+  ["Enter", true],
+  ["Escape", false],
+] as const)("卡片上按 %s 回复，输入法组合中不回复", async (key, allowed) => {
   const outside = vi.fn();
-  await show(<div onKeyDown={outside}><button type="button">前一个控件</button><Consents /></div>);
+  await show(
+    <div onKeyDown={outside}>
+      <button type="button">前一个控件</button>
+      <Consents />
+    </div>,
+  );
   await request(`echo ${key}`);
   await expect.element(allow).toBeVisible();
   const keysHint = page.getByText("Enter 允许 · Esc 拒绝", { exact: true });
@@ -166,7 +199,9 @@ test("拒绝按钮保留 Enter 的原生行为", async () => {
 test("只自动允许完全相同的命令，不弹卡和提醒；写文件仍须确认", async () => {
   vi.spyOn(window.parent.document, "hasFocus").mockReturnValue(false);
   const notices: string[] = [];
-  fake.on.notify = ({ body }) => { notices.push(body); };
+  fake.on.notify = ({ body }) => {
+    notices.push(body);
+  };
   await showConsents();
   const command = "echo match";
   await request(command);

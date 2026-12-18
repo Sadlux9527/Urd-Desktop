@@ -12,14 +12,35 @@ export const persistToC2 = async (get: GetC2, patch: Record<string, unknown>) =>
   }
 };
 
-type Slice = Pick<C2State,
-  "settingsTab" | "settingsTarget" | "cardNotice"
-  | "acctAsk" | "mcpState" | "adminNet" | "setConsentMode"
-  | "setLocalPref" | "saveSnippets" | "openSettings" | "closeSettings"
-  | "fetchCCSettings" | "saveCCSettings" | "fetchInstructions" | "saveInstructions"
-  | "fetchAccountInfo" | "askAdmin" | "redeemCard" | "redeemMonth"
-  | "refreshMcp" | "toggleMcp" | "reconnectMcp" | "importMcp"
-  | "addMcpServer" | "removeMcpServer" | "setPick">;
+type Slice = Pick<
+  C2State,
+  | "settingsTab"
+  | "settingsTarget"
+  | "cardNotice"
+  | "acctAsk"
+  | "mcpState"
+  | "adminNet"
+  | "setConsentMode"
+  | "setLocalPref"
+  | "saveSnippets"
+  | "openSettings"
+  | "closeSettings"
+  | "fetchCCSettings"
+  | "saveCCSettings"
+  | "fetchInstructions"
+  | "saveInstructions"
+  | "fetchAccountInfo"
+  | "askAdmin"
+  | "redeemCard"
+  | "redeemMonth"
+  | "refreshMcp"
+  | "toggleMcp"
+  | "reconnectMcp"
+  | "importMcp"
+  | "addMcpServer"
+  | "removeMcpServer"
+  | "setPick"
+>;
 
 export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
   const { invoke } = transport;
@@ -46,8 +67,10 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
   return {
     settingsTab: null,
     settingsTarget: null,
-    cardNotice: null, acctAsk: "",
-    mcpState: [], adminNet: true,
+    cardNotice: null,
+    acctAsk: "",
+    mcpState: [],
+    adminNet: true,
     async setConsentMode(mode) {
       try {
         await changePref("consent", mode);
@@ -78,8 +101,12 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
       if (tab === "mcp") get().refreshMcp();
       if (tab === "account" || tab === "cloud") get().fetchAccountInfo();
     },
-    closeSettings() { set({ settingsTab: null, settingsTarget: null }); },
-    fetchCCSettings() { control({ t: "settings_get" }).catch(() => {}); },
+    closeSettings() {
+      set({ settingsTab: null, settingsTarget: null });
+    },
+    fetchCCSettings() {
+      control({ t: "settings_get" }).catch(() => {});
+    },
     saveCCSettings(values) {
       set({ ccSaving: true });
       control({ t: "settings_set", values }).catch((e: any) => {
@@ -87,7 +114,9 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
         get().localNote(`保存 Claude Code 设置失败：${e?.message || String(e)}`, "err");
       });
     },
-    fetchInstructions() { control({ t: "instructions_get" }).catch(() => {}); },
+    fetchInstructions() {
+      control({ t: "instructions_get" }).catch(() => {});
+    },
     saveInstructions(text) {
       set({ instSaving: true, instNotice: "", instructions: text });
       control({ t: "instructions_set", text }).catch((e: any) => {
@@ -95,27 +124,40 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
         get().localNote(`保存长期指令失败：${e?.message || String(e)}`, "err");
       });
     },
-    fetchAccountInfo() { control({ t: "account_get" }).catch(() => {}); },
+    fetchAccountInfo() {
+      control({ t: "account_get" }).catch(() => {});
+    },
     askAdmin() {
       set({ acctAsk: "busy" });
       control({ t: "account_ask" }).catch(() => set({ acctAsk: "" }));
     },
     async redeemCard(code) {
       set({ cardNotice: null });
-      if (parseInvite(code)) { set({ cardNotice: { ok: false, text: "这是加入码，用来添加账号，不能续期。" } }); return; }
-      try { await control({ t: "redeem_card", code: code.trim() }); }
-      catch (e: any) { set({ cardNotice: { ok: false, text: e?.message || String(e) } }); }
+      if (parseInvite(code)) {
+        set({ cardNotice: { ok: false, text: "这是加入码，用来添加账号，不能续期。" } });
+        return;
+      }
+      try {
+        await control({ t: "redeem_card", code: code.trim() });
+      } catch (e: any) {
+        set({ cardNotice: { ok: false, text: e?.message || String(e) } });
+      }
     },
     async redeemMonth() {
       set({ cardNotice: null });
-      try { await control({ t: "redeem_month" }); }
-      catch (e: any) { set({ cardNotice: { ok: false, text: e?.message || String(e) } }); }
+      try {
+        await control({ t: "redeem_month" });
+      } catch (e: any) {
+        set({ cardNotice: { ok: false, text: e?.message || String(e) } });
+      }
     },
     async refreshMcp() {
       try {
         const st = await invoke<McpRuntimeState[]>("mcp_status");
         if (JSON.stringify(st) !== JSON.stringify(get().mcpState)) set({ mcpState: st });
-      } catch { /* */ }
+      } catch {
+        /* */
+      }
     },
     async toggleMcp(name, on) {
       const next = get().prefs.mcp.map((m) => {
@@ -123,11 +165,18 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
         const { off: _off, ...rest } = m;
         return on ? rest : { ...rest, off: true };
       });
-      try { await changeMcp(next); } catch (e: any) { get().localNote(`更新 MCP 失败：${e?.message || String(e)}`, "err"); }
+      try {
+        await changeMcp(next);
+      } catch (e: any) {
+        get().localNote(`更新 MCP 失败：${e?.message || String(e)}`, "err");
+      }
     },
     async reconnectMcp(name) {
-      try { set({ mcpState: await invoke<McpRuntimeState[]>("mcp_reconnect", { name: mcpKey(name) }) }); }
-      catch { await get().refreshMcp(); }
+      try {
+        set({ mcpState: await invoke<McpRuntimeState[]>("mcp_reconnect", { name: mcpKey(name) }) });
+      } catch {
+        await get().refreshMcp();
+      }
     },
     async importMcp() {
       try {
@@ -137,7 +186,11 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
         const added = r.servers.filter((m) => !have.some((x) => sameMcp(x.name, m.name)));
         if (added.length) await changeMcp([...have, ...added]);
         const skipped = r.skipped.length ? ` 远程服务器内核接不了，没有导入：${r.skipped.join("、")}。` : "";
-        return (added.length ? `已导入 ${added.length} 个 MCP 服务器：${added.map((x) => x.name).join("、")}。` : "没有发现新的 MCP 配置。") + skipped;
+        return (
+          (added.length
+            ? `已导入 ${added.length} 个 MCP 服务器：${added.map((x) => x.name).join("、")}。`
+            : "没有发现新的 MCP 配置。") + skipped
+        );
       } catch (e: any) {
         return `导入失败：${e?.message || String(e)}`;
       }

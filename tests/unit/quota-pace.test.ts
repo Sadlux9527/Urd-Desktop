@@ -1,9 +1,14 @@
 import { expect, test } from "vitest";
 import { paceAtText, paceText, quotaAlerts, weekPace } from "../../src/cloud/resets";
 
-const H = 3600, D = 86400;
-const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
-const now = new Date(2026, 11, 15, 10, 0).getTime(), t = now / 1000;
+const H = 3600,
+  D = 86400;
+const memory = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
+const now = new Date(2026, 11, 15, 10, 0).getTime(),
+  t = now / 1000;
 
 test("5 小时窗口：重置前会用完说几点用完，不会用完说重置时用到多少", () => {
   expect(paceText(t + 2 * H, now)).toBe("照现在的速度，约 12:00 用完");
@@ -44,19 +49,35 @@ test("额度提醒：80% 和 95% 各一次，重启后不重复，窗口重置�
 
 test("额度提醒只管 5 小时和每周窗口；已重置、没有重置时间的不提醒", () => {
   const store = memory();
-  expect(quotaAlerts("E", "Claude", [
-    { name: "seven_day_oauth_apps", utilization: 99, resets_at: t + D },
-    { name: "extra", utilization: 99, resets_at: t + D },
-    { name: "five_hour", utilization: 99, resets_at: 0 },
-    { name: "five_hour", utilization: 99, resets_at: t + H, reset: true },
-  ], now, store)).toEqual([]);
+  expect(
+    quotaAlerts(
+      "E",
+      "Claude",
+      [
+        { name: "seven_day_oauth_apps", utilization: 99, resets_at: t + D },
+        { name: "extra", utilization: 99, resets_at: t + D },
+        { name: "five_hour", utilization: 99, resets_at: 0 },
+        { name: "five_hour", utilization: 99, resets_at: t + H, reset: true },
+      ],
+      now,
+      store,
+    ),
+  ).toEqual([]);
   // Gemini 按模型组分开：label 带组名，两组各提醒各的
   const pro = { name: "seven_day", label: "Pro · 本周", utilization: 81, resets_at: t + D };
-  expect(quotaAlerts("E", "Gemini", [pro, { ...pro, label: "Flash · 本周" }], now, store))
-    .toEqual([expect.stringMatching(/^Gemini Pro · 本周 已用 81%，周. 10:00 重置$/), expect.stringMatching(/^Gemini Flash · 本周/)]);
+  expect(quotaAlerts("E", "Gemini", [pro, { ...pro, label: "Flash · 本周" }], now, store)).toEqual([
+    expect.stringMatching(/^Gemini Pro · 本周 已用 81%，周. 10:00 重置$/),
+    expect.stringMatching(/^Gemini Flash · 本周/),
+  ]);
 });
 
 test("额度提醒里的窗口名是中文：按模型分的周额度、Fable 周额度", () => {
-  const rows = [{ name: "seven_day_opus", utilization: 85, resets_at: t + D }, { name: "seven_day_overage_included", utilization: 85, resets_at: t + D }];
-  expect(quotaAlerts("E", "Claude", rows, now, memory())).toEqual([expect.stringMatching(/^Claude 本周（opus） 已用 85%/), expect.stringMatching(/^Claude 本周 Fable（订阅内） 已用 85%/)]);
+  const rows = [
+    { name: "seven_day_opus", utilization: 85, resets_at: t + D },
+    { name: "seven_day_overage_included", utilization: 85, resets_at: t + D },
+  ];
+  expect(quotaAlerts("E", "Claude", rows, now, memory())).toEqual([
+    expect.stringMatching(/^Claude 本周（opus） 已用 85%/),
+    expect.stringMatching(/^Claude 本周 Fable（订阅内） 已用 85%/),
+  ]);
 });

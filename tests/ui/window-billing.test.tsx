@@ -18,7 +18,9 @@ async function openBillingWindow(query = "") {
   });
   const button = document.body.appendChild(document.createElement("button"));
   button.textContent = "打开测试窗口";
-  button.onclick = () => { popup.win = window.open(`/tests/ui/window-billing.html${query}`, "_blank"); };
+  button.onclick = () => {
+    popup.win = window.open(`/tests/ui/window-billing.html${query}`, "_blank");
+  };
   try {
     await page.getByRole("button", { name: "打开测试窗口" }).click();
   } finally {

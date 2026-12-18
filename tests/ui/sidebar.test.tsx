@@ -93,8 +93,12 @@ test("手动排序可见对话时保留筛选隐藏项的相对位置", async ()
   const b = document.querySelector<HTMLElement>('[data-drag-conv="b"]')!;
   const rect = b.getBoundingClientRect();
   a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
-  window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: rect.left + 4, clientY: rect.bottom - 1 }));
-  window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: rect.left + 4, clientY: rect.bottom - 1 }));
+  window.dispatchEvent(
+    new PointerEvent("pointermove", { bubbles: true, clientX: rect.left + 4, clientY: rect.bottom - 1 }),
+  );
+  window.dispatchEvent(
+    new PointerEvent("pointerup", { bubbles: true, clientX: rect.left + 4, clientY: rect.bottom - 1 }),
+  );
   await expect.poll(() => useUiPrefs.getState().convOrder).toEqual(["b", "hidden", "a"]);
 });
 
@@ -110,7 +114,10 @@ test("窗口失焦取消拖拽且不保留重排状态", async () => {
 });
 
 test("右键改名：名字发给服务器，服务器回来后列表跟着变；取消就什么都不发", async () => {
-  const rename = async () => { await userEvent.click(row("家里的"), { button: "right" }); await userEvent.click(page.getByText("重命名…")); };
+  const rename = async () => {
+    await userEvent.click(row("家里的"), { button: "right" });
+    await userEvent.click(page.getByText("重命名…"));
+  };
   await rename();
   await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "取消" }));
   expect(got("chat_rename")).toEqual([]);
@@ -142,7 +149,10 @@ test("重命名时选中文字的 Enter 不会提交，选完再按才保存", a
 });
 
 test("删除要先确认，确认后才告诉服务器", async () => {
-  const remove = async () => { await userEvent.click(row("家里的"), { button: "right" }); await userEvent.click(page.getByText("删除…")); };
+  const remove = async () => {
+    await userEvent.click(row("家里的"), { button: "right" });
+    await userEvent.click(page.getByText("删除…"));
+  };
   await remove();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -165,7 +175,14 @@ test("拿附件和路径开头的对话显示文件名，重命名框里还是�
 
 test("额度直接摊在侧栏底部：进度条、百分比、重置时间都不用点开", async () => {
   const at = Math.floor(Date.now() / 1000);
-  const usage = (h5: number) => push("c2ly-usage", { me: "me-a", quota: [{ name: "five_hour", utilization: h5, resets_at: at + 9000 }, { name: "seven_day", utilization: 7, resets_at: at + 400000 }] });
+  const usage = (h5: number) =>
+    push("c2ly-usage", {
+      me: "me-a",
+      quota: [
+        { name: "five_hour", utilization: h5, resets_at: at + 9000 },
+        { name: "seven_day", utilization: 7, resets_at: at + 400000 },
+      ],
+    });
   await usage(11);
   await expect.element(page.getByRole("progressbar", { name: "5 小时" })).toHaveAttribute("value", "11");
   await expect.element(page.getByRole("progressbar", { name: "本周" })).toHaveAttribute("value", "7");
@@ -178,7 +195,9 @@ test("额度直接摊在侧栏底部：进度条、百分比、重置时间都�
 
 test("复制对话 ID：右键菜单和标题栏菜单里都有", async () => {
   const copied: string[] = [];
-  const write = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (t) => { copied.push(t); });
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (t) => {
+    copied.push(t);
+  });
   await userEvent.click(row("家里的"), { button: "right" });
   await userEvent.click(page.getByRole("menuitem", { name: "复制对话 ID" }));
   await expect.poll(() => copied).toEqual(["h"]);
@@ -204,7 +223,11 @@ test("运行中置顶区按工作区排列时也各自显示项目名", async ()
 
 const seedWorkspace = async () => {
   const now = Math.floor(Date.now() / 1000);
-  await list(...Array.from({ length: 8 }, (_, i) => conv(`w${i}`, `工作 ${i}`, { folder: "/work", on_computer: true, updated_at: now - i * 60 })));
+  await list(
+    ...Array.from({ length: 8 }, (_, i) =>
+      conv(`w${i}`, `工作 ${i}`, { folder: "/work", on_computer: true, updated_at: now - i * 60 }),
+    ),
+  );
 };
 
 test("工作区折叠时不藏未读的对话，保持原顺序且显示更多只算藏起来的条数", async () => {
@@ -212,12 +235,24 @@ test("工作区折叠时不藏未读的对话，保持原顺序且显示更多�
   useC2.getState().markUnread("w7");
   await expect.element(row("工作 7")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "显示更多（2）", exact: true })).toBeVisible();
-  expect(rows().filter((t) => t!.startsWith("工作"))).toEqual(["工作 0", "工作 1", "工作 2", "工作 3", "工作 4", "工作 7"]);
+  expect(rows().filter((t) => t!.startsWith("工作"))).toEqual([
+    "工作 0",
+    "工作 1",
+    "工作 2",
+    "工作 3",
+    "工作 4",
+    "工作 7",
+  ]);
 });
 
 test("工作区折叠时不藏等待确认的对话", async () => {
   await seedWorkspace();
-  await chat({ t: "event", session: "w7", kind: "question", text: JSON.stringify({ id: "q1", questions: [{ question: "继续？", options: [{ label: "是" }] }] }) });
+  await chat({
+    t: "event",
+    session: "w7",
+    kind: "question",
+    text: JSON.stringify({ id: "q1", questions: [{ question: "继续？", options: [{ label: "是" }] }] }),
+  });
   await expect.element(row("工作 7")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "显示更多（2）", exact: true })).toBeVisible();
 });
@@ -229,7 +264,9 @@ test("工作区折叠时不藏分屏里开着的对话", async () => {
   await expect.element(page.getByRole("button", { name: "显示更多（2）", exact: true })).toBeVisible();
 });
 
-test("工作区从列表移除：只去掉记录，磁盘上的文件不动；下面还有对话的先问一句，之后能加回来", async ({ onTestFinished }) => {
+test("工作区从列表移除：只去掉记录，磁盘上的文件不动；下面还有对话的先问一句，之后能加回来", async ({
+  onTestFinished,
+}) => {
   const prevOn = { ...fake.on };
   const prevFolders = useC2.getState().prefs.folders;
   const prevFolder = useC2.getState().folder;
@@ -242,7 +279,10 @@ test("工作区从列表移除：只去掉记录，磁盘上的文件不动；�
   put("/tmp/rm-a/keep.txt", "still here");
   put("/tmp/rm-b/keep.txt", "still here");
   const folderCalls: string[][] = [];
-  fake.on.set_folders = ({ folders }) => { folderCalls.push([...folders]); return null; };
+  fake.on.set_folders = ({ folders }) => {
+    folderCalls.push([...folders]);
+    return null;
+  };
   useC2.setState((s) => ({
     prefs: { ...s.prefs, folders: ["/tmp/rm-a", "/tmp/rm-b"] },
     folder: "/tmp/rm-b",
@@ -288,8 +328,10 @@ test("工作区从列表移除：只去掉记录，磁盘上的文件不动；�
 });
 
 test("工作区列表连着改两次：每一次都从最新的列表算，后一次不把前一次盖掉", async ({ onTestFinished }) => {
-  const prevOn = { ...fake.on }, prevPrefs = fake.prefs;
-  const prevFolders = useC2.getState().prefs.folders, prevFolder = useC2.getState().folder;
+  const prevOn = { ...fake.on },
+    prevPrefs = fake.prefs;
+  const prevFolders = useC2.getState().prefs.folders,
+    prevFolder = useC2.getState().folder;
   onTestFinished(() => {
     for (const k of Object.keys(fake.on)) delete fake.on[k];
     Object.assign(fake.on, prevOn);
@@ -298,8 +340,14 @@ test("工作区列表连着改两次：每一次都从最新的列表算，后�
   });
   const calls: string[][] = [];
   let release = () => {};
-  const held = new Promise<void>((ok) => { release = ok; });
-  fake.on.set_folders = async ({ folders }) => { calls.push([...folders]); if (calls.length === 1) await held; return null; };
+  const held = new Promise<void>((ok) => {
+    release = ok;
+  });
+  fake.on.set_folders = async ({ folders }) => {
+    calls.push([...folders]);
+    if (calls.length === 1) await held;
+    return null;
+  };
   useC2.setState((s) => ({ prefs: { ...s.prefs, folders: ["/tmp/q-a", "/tmp/q-b", "/tmp/q-c"] }, folder: "" }));
   const { removeAllowedFolder } = useC2.getState();
   const both = Promise.all([removeAllowedFolder("/tmp/q-a"), removeAllowedFolder("/tmp/q-b")]);
@@ -313,15 +361,22 @@ test("工作区列表连着改两次：每一次都从最新的列表算，后�
 
 test("工作区列表存不下时什么都不变：内核没收到新列表，侧栏里还在，有提示", async ({ onTestFinished }) => {
   const prevOn = { ...fake.on };
-  const prevFolders = useC2.getState().prefs.folders, prevFolder = useC2.getState().folder;
+  const prevFolders = useC2.getState().prefs.folders,
+    prevFolder = useC2.getState().folder;
   onTestFinished(() => {
     for (const k of Object.keys(fake.on)) delete fake.on[k];
     Object.assign(fake.on, prevOn);
     useC2.setState((s) => ({ prefs: { ...s.prefs, folders: prevFolders }, folder: prevFolder }));
   });
   const calls: string[][] = [];
-  fake.on.set_folders = ({ folders }) => { calls.push([...folders]); return null; };
-  fake.on.core_prefs = ({ patch }) => { if (patch?.folders) throw "磁盘满了"; return fake.prefs; };
+  fake.on.set_folders = ({ folders }) => {
+    calls.push([...folders]);
+    return null;
+  };
+  fake.on.core_prefs = ({ patch }) => {
+    if (patch?.folders) throw "磁盘满了";
+    return fake.prefs;
+  };
   useC2.setState((s) => ({ prefs: { ...s.prefs, folders: ["/tmp/full-a"] }, folder: "" }));
   await userEvent.click(page.getByRole("button", { name: "full-a 的项目操作" }));
   await userEvent.click(page.getByRole("menuitem", { name: "从工作区列表移除" }));
@@ -332,8 +387,10 @@ test("工作区列表存不下时什么都不变：内核没收到新列表，�
 });
 
 test("已经移除的工作区下面点「+」：先加回列表，再开新对话", async ({ onTestFinished }) => {
-  const prevOn = { ...fake.on }, prevPrefs = fake.prefs;
-  const prevFolders = useC2.getState().prefs.folders, prevFolder = useC2.getState().folder;
+  const prevOn = { ...fake.on },
+    prevPrefs = fake.prefs;
+  const prevFolders = useC2.getState().prefs.folders,
+    prevFolder = useC2.getState().folder;
   onTestFinished(() => {
     for (const k of Object.keys(fake.on)) delete fake.on[k];
     Object.assign(fake.on, prevOn);
@@ -341,33 +398,53 @@ test("已经移除的工作区下面点「+」：先加回列表，再开新对�
     useC2.setState((s) => ({ prefs: { ...s.prefs, folders: prevFolders }, folder: prevFolder }));
   });
   const calls: string[][] = [];
-  fake.on.set_folders = ({ folders }) => { calls.push([...folders]); return null; };
+  fake.on.set_folders = ({ folders }) => {
+    calls.push([...folders]);
+    return null;
+  };
   useC2.setState((s) => ({ prefs: { ...s.prefs, folders: ["/tmp/plus-b"] }, folder: "/tmp/plus-b" }));
-  await list(conv("plus-conv", "还留着的对话", { folder: "/tmp/plus-a", on_computer: true, updated_at: Math.floor(Date.now() / 1000) }));
+  await list(
+    conv("plus-conv", "还留着的对话", {
+      folder: "/tmp/plus-a",
+      on_computer: true,
+      updated_at: Math.floor(Date.now() / 1000),
+    }),
+  );
   await userEvent.click(page.getByRole("button", { name: "在 plus-a 里新建对话" }));
   await expect.poll(() => calls).toEqual([["/tmp/plus-a", "/tmp/plus-b"]]);
   await expect.poll(() => useC2.getState().folder).toBe("/tmp/plus-a");
 });
 
 test("只发图片的对话标题是一个 🖼：打开后按内容改名，正在跑的等跑完", async () => {
-  const pic = [{ id: 1, kind: "user", text: "" }, { id: 2, kind: "attach", text: "1" }, { id: 3, kind: "text", text: "这是登录页的报错。先看日志" }];
+  const pic = [
+    { id: 1, kind: "user", text: "" },
+    { id: 2, kind: "attach", text: "1" },
+    { id: 3, kind: "text", text: "这是登录页的报错。先看日志" },
+  ];
   await list(conv("pic", "🖼", { folder: "/work" }), conv("busy", "🖼", { folder: "/home", running: true }));
   await expect.poll(rows).toEqual(expect.arrayContaining(["图片", "图片"]));
 
   useC2.getState().open("pic");
   await history("pic", pic);
-  await expect.poll(() => got("chat_rename")).toEqual([{ t: "chat_rename", session: "pic", title: "这是登录页的报错" }]);
+  await expect
+    .poll(() => got("chat_rename"))
+    .toEqual([{ t: "chat_rename", session: "pic", title: "这是登录页的报错" }]);
 
   useC2.getState().open("busy");
   await history("busy", pic);
   expect(got("chat_rename")).toHaveLength(1);
   await chat({ t: "event", session: "busy", kind: "status", text: "idle" });
-  await expect.poll(() => got("chat_rename").at(-1)).toEqual({ t: "chat_rename", session: "busy", title: "这是登录页的报错" });
+  await expect
+    .poll(() => got("chat_rename").at(-1))
+    .toEqual({ t: "chat_rename", session: "busy", title: "这是登录页的报错" });
 });
 
 test("自己取过名字的对话不会被改名", async () => {
   useC2.getState().open("h");
-  await history("h", [{ id: 1, kind: "user", text: "" }, { id: 2, kind: "text", text: "这是登录页的报错。" }]);
+  await history("h", [
+    { id: 1, kind: "user", text: "" },
+    { id: 2, kind: "text", text: "这是登录页的报错。" },
+  ]);
   await chat({ t: "event", session: "h", kind: "status", text: "idle" });
   expect(got("chat_rename")).toEqual([]);
 });

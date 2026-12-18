@@ -5,7 +5,13 @@ import type { C2State } from "./store/types";
 export const anchorKey = (file: string, compareKey: string, row: Pick<ReviewLine, "side" | "line">) =>
   `${file}\0${compareKey}\0${row.side}\0${row.line}`;
 
-interface Comment { file: string; line: number; side: ReviewLine["side"]; fragment?: string; text: string }
+interface Comment {
+  file: string;
+  line: number;
+  side: ReviewLine["side"];
+  fragment?: string;
+  text: string;
+}
 interface Review {
   comments: Record<string, Comment>;
   draft?: { key: string; text: string };
@@ -15,25 +21,32 @@ export const emptyReview: Review = { comments: {} };
 export const useReviews = create<Record<string, Review>>(() => ({}));
 
 export function patchReview(scope: string, patch: Partial<Review>) {
-  useReviews.setState(s => ({ [scope]: { ...(s[scope] ?? emptyReview), ...patch } }));
+  useReviews.setState((s) => ({ [scope]: { ...(s[scope] ?? emptyReview), ...patch } }));
 }
 
 export function forgetReviewSession(id: string) {
   const suffix = `::${id}`;
-  useReviews.setState(s => Object.fromEntries(Object.entries(s).filter(([key]) => !key.endsWith(suffix))), true);
+  useReviews.setState((s) => Object.fromEntries(Object.entries(s).filter(([key]) => !key.endsWith(suffix))), true);
 }
 
 export function saveComment(scope: string, key: string, file: string, row: ReviewLine, partial: boolean, text: string) {
   const review = useReviews.getState()[scope];
   const comments = { ...review?.comments };
-  if (text.trim()) comments[key] = { file, line: row.line, side: row.side, text: text.trim(),
-    fragment: partial ? Array.from(row.text.slice(0, 160)).slice(0, 80).join("") : undefined };
+  if (text.trim())
+    comments[key] = {
+      file,
+      line: row.line,
+      side: row.side,
+      text: text.trim(),
+      fragment: partial ? Array.from(row.text.slice(0, 160)).slice(0, 80).join("") : undefined,
+    };
   else delete comments[key];
   patchReview(scope, { comments, draft: review?.draft?.key === key ? undefined : review?.draft });
 }
 
 function formatComment(c: Comment) {
-  if (c.fragment !== undefined) return `- \`${c.file}\`（这次编辑片段里的第 ${c.line} 行：\`${c.fragment}\`）— ${c.text}`;
+  if (c.fragment !== undefined)
+    return `- \`${c.file}\`（这次编辑片段里的第 ${c.line} 行：\`${c.fragment}\`）— ${c.text}`;
   const old = c.side === "old" ? `（改动前第 ${c.line} 行）` : "";
   return `- \`${c.file}:${c.line}\`${old} — ${c.text}`;
 }
@@ -52,7 +65,9 @@ export async function sendComments(scope: string, send: C2State["send"]) {
     const comments = { ...current.comments };
     for (const [key, c] of Object.entries(review.comments)) if (comments[key] === c) delete comments[key];
     patchReview(scope, { comments });
-  } catch { /* store 已提示 */ } finally {
+  } catch {
+    /* store 已提示 */
+  } finally {
     if (useReviews.getState()[scope]) patchReview(scope, { sending: false });
   }
 }

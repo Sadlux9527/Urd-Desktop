@@ -1,12 +1,29 @@
 import * as native from "../native";
 import {
-  DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SNAPSHOTS, DEFAULT_MAX_REPO_BYTES, DEFAULT_MIN_FREE_BYTES, DEFAULT_GC_BACKOFF_MS,
-  DEFAULT_MAX_CAPTURE_BYTES, GC_MIN_SNAPS_BETWEEN,
-  type SnapshotRecord, type SnapshotOptions, type SnapshotFailure,
+  DEFAULT_MAX_FILE_BYTES,
+  DEFAULT_MAX_SNAPSHOTS,
+  DEFAULT_MAX_REPO_BYTES,
+  DEFAULT_MIN_FREE_BYTES,
+  DEFAULT_GC_BACKOFF_MS,
+  DEFAULT_MAX_CAPTURE_BYTES,
+  GC_MIN_SNAPS_BETWEEN,
+  type SnapshotRecord,
+  type SnapshotOptions,
+  type SnapshotFailure,
 } from "./types";
 import {
-  withSnapLock, REPO_REL, gitEnv, resolveWorkTree, readMeta, writeMeta, readInterruptedRestore,
-  ensureBareRepo, cleanPackTemps, hasPackFiles, checkDiskAndRepoSize, captureWorktree,
+  withSnapLock,
+  REPO_REL,
+  gitEnv,
+  resolveWorkTree,
+  readMeta,
+  writeMeta,
+  readInterruptedRestore,
+  ensureBareRepo,
+  cleanPackTemps,
+  hasPackFiles,
+  checkDiskAndRepoSize,
+  captureWorktree,
 } from "./repository";
 
 export async function createSnapshotRef(
@@ -84,13 +101,15 @@ async function pruneUnlocked(
     if (idx < 0) return false;
     const [victim] = meta.snapshots.splice(idx, 1);
     await native.runGit(["update-ref", "-d", `refs/c2/snaps/${victim.id}`], { cwd: workTree, env }).catch(() => {});
-    await native.runGit(["update-ref", "-d", `refs/c2/snaps/${victim.id}-after`], { cwd: workTree, env }).catch(() => {});
+    await native
+      .runGit(["update-ref", "-d", `refs/c2/snaps/${victim.id}-after`], { cwd: workTree, env })
+      .catch(() => {});
     removedIds.push(victim.id);
     return true;
   };
 
   while (meta.snapshots.length > maxSnapshots) {
-    if (!await dropOldest()) break;
+    if (!(await dropOldest())) break;
   }
 
   let { repoBytes } = await checkDiskAndRepoSize(dataDir, repoDir).catch(() => ({ freeBytes: 0, repoBytes: 0 }));
@@ -99,7 +118,8 @@ async function pruneUnlocked(
   let prunedDrops = 0;
   let gcFailed = false;
   let metaChanged = false;
-  const gcCoolingDown = !opts.forceGc && typeof meta.gcBackoffUntilMs === "number" && Date.now() < meta.gcBackoffUntilMs;
+  const gcCoolingDown =
+    !opts.forceGc && typeof meta.gcBackoffUntilMs === "number" && Date.now() < meta.gcBackoffUntilMs;
 
   const runLoosePrune = async (): Promise<void> => {
     await native.runGit(["prune", "--expire=now"], { cwd: workTree, env, timeoutMs: 60_000 }).catch(() => {});
@@ -134,11 +154,11 @@ async function pruneUnlocked(
     // 先删最旧快照直到低于上限或只剩受保护的。每删一批（第 1、6、11……张）用轻量的 git prune 清松散对象再量（不生成 tmp_pack_*）
     let sizeDrops = 0;
     while (repoBytes > maxRepoBytes && meta.snapshots.length > 3) {
-      if (!await dropOldest()) break;
+      if (!(await dropOldest())) break;
       sizeDrops++;
       if (sizeDrops % 5 !== 1 && meta.snapshots.length > 4) continue;
       await runLoosePrune();
-      if (repoBytes <= maxRepoBytes || !await hasPackFiles(pid)) continue;
+      if (repoBytes <= maxRepoBytes || !(await hasPackFiles(pid))) continue;
       // 还超限又有 pack：删掉的快照可能还在 pack 里占着地方，只有全量 gc 能量准。
       // 离上次 gc 够远就跑一次；不管跑没跑、成没成都停手，等下一轮再量，不按量不准的体积一路删下去
       if (!gcCoolingDown && !gcFailed && meta.snapsSinceGc >= GC_MIN_SNAPS_BETWEEN) await tryFullGc();
@@ -169,7 +189,9 @@ export async function takeSnapshot(folder: string, opts: SnapshotOptions = {}): 
     if (performance.now() >= deadline) throw timeoutError;
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeoutError), waitMs); });
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timeoutError), waitMs);
+  });
   try {
     return await Promise.race([captureSnapshot(folder, opts, checkDeadline), timeout]);
   } finally {
@@ -186,7 +208,11 @@ function classifySnapshotError(error: unknown, atMs: number): SnapshotFailure {
   return { atMs, code: "other", reason: message.split("：")[0].slice(0, 120) || "快照失败" };
 }
 
-async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadline?: () => void): Promise<SnapshotRecord> {
+async function captureSnapshot(
+  folder: string,
+  opts: SnapshotOptions,
+  checkDeadline?: () => void,
+): Promise<SnapshotRecord> {
   const ctx = await resolveWorkTree(folder);
   if (!ctx.ok) throw new Error(ctx.error);
   const kind = opts.kind ?? "turn";
@@ -209,8 +235,17 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
     const meta = await readMeta(ctx.dataDir, ctx.projectId, ctx.real);
     checkDeadline?.();
     // 只拦每轮自动快照；恢复前的备份不拦，不然工作区变大以后就回不去了
-    const maxCaptureBytes = kind === "turn" ? opts.maxCaptureBytes ?? DEFAULT_MAX_CAPTURE_BYTES : undefined;
-    const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, maxFileBytes, undefined, checkDeadline, maxCaptureBytes);
+    const maxCaptureBytes = kind === "turn" ? (opts.maxCaptureBytes ?? DEFAULT_MAX_CAPTURE_BYTES) : undefined;
+    const cap = await captureWorktree(
+      ctx.real,
+      repoDir,
+      ctx.projectId,
+      meta.lastLarge,
+      maxFileBytes,
+      undefined,
+      checkDeadline,
+      maxCaptureBytes,
+    );
     checkDeadline?.();
     const atMs = opts.atMs ?? Date.now();
     const id = `snap-${atMs}-${Math.random().toString(36).slice(2, 7)}`;
@@ -244,7 +279,9 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
         ...meta,
         lastAttempt: kind === "turn" ? { ok: true, atMs, streak: 0 } : meta.lastAttempt,
         snapshots: [
-          ...meta.snapshots.map((s) => (s.id === opts.closes && !s.afterTurnTree ? { ...s, afterTurnTree: cap.tree, afterTurnAtMs: atMs } : s)),
+          ...meta.snapshots.map((s) =>
+            s.id === opts.closes && !s.afterTurnTree ? { ...s, afterTurnTree: cap.tree, afterTurnAtMs: atMs } : s,
+          ),
           rec,
         ],
         lastLarge: cap.skippedLarge.map((x) => x.path),
@@ -255,9 +292,15 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
     } catch (error) {
       // 元数据写入若赶上期限，仍在项目锁内撤下本轮记录再清理 ref。
       if (published) {
-        try { await writeMeta(meta); } catch { throw error; } // 回滚失败，不能再删元数据仍引用的 ref
+        try {
+          await writeMeta(meta);
+        } catch {
+          throw error;
+        } // 回滚失败，不能再删元数据仍引用的 ref
       }
-      await native.runGit(["update-ref", "-d", `refs/c2/snaps/${id}`], { cwd: ctx.real, env: gitEnv(repoDir, ctx.real) }).catch(() => {});
+      await native
+        .runGit(["update-ref", "-d", `refs/c2/snaps/${id}`], { cwd: ctx.real, env: gitEnv(repoDir, ctx.real) })
+        .catch(() => {});
       throw error;
     }
 
@@ -274,19 +317,29 @@ async function captureSnapshot(folder: string, opts: SnapshotOptions, checkDeadl
       return await capture();
     } catch (error) {
       if (kind === "turn") {
-        await readMeta(ctx.dataDir, ctx.projectId, ctx.real, true).then((meta) => writeMeta({
-          ...meta,
-          lastAttempt: { ...classifySnapshotError(error, Date.now()), ok: false, streak: (meta.lastAttempt?.streak ?? 0) + 1 },
-        })).catch(() => {});
+        await readMeta(ctx.dataDir, ctx.projectId, ctx.real, true)
+          .then((meta) =>
+            writeMeta({
+              ...meta,
+              lastAttempt: {
+                ...classifySnapshotError(error, Date.now()),
+                ok: false,
+                streak: (meta.lastAttempt?.streak ?? 0) + 1,
+              },
+            }),
+          )
+          .catch(() => {});
       }
       throw error;
     }
   }).then((rec) => {
     if (!opts.skipPrune && opts.backgroundPrune) {
-      void withSnapLock(ctx.projectId, () => pruneUnlocked(ctx.real, ctx.dataDir, ctx.projectId, {
-        maxSnapshots: opts.maxSnapshots,
-        maxRepoBytes: opts.maxRepoBytes,
-      })).catch(() => {});
+      void withSnapLock(ctx.projectId, () =>
+        pruneUnlocked(ctx.real, ctx.dataDir, ctx.projectId, {
+          maxSnapshots: opts.maxSnapshots,
+          maxRepoBytes: opts.maxRepoBytes,
+        }),
+      ).catch(() => {});
     }
     return rec;
   });
@@ -338,7 +391,11 @@ export async function markTurnEnd(folder: string, sessionId: string | null, snap
     const meta = await readMeta(ctx.dataDir, ctx.projectId, ctx.real);
     let target: SnapshotRecord | null = null;
     for (let i = meta.snapshots.length - 1; i >= 0; i--) {
-      if (meta.snapshots[i].session === sessionId && meta.snapshots[i].kind === "turn" && (!snapId || meta.snapshots[i].id === snapId)) {
+      if (
+        meta.snapshots[i].session === sessionId &&
+        meta.snapshots[i].kind === "turn" &&
+        (!snapId || meta.snapshots[i].id === snapId)
+      ) {
         target = meta.snapshots[i];
         break;
       }
@@ -347,10 +404,23 @@ export async function markTurnEnd(folder: string, sessionId: string | null, snap
     try {
       const repoDir = await ensureBareRepo(ctx.dataDir, ctx.projectId);
       // 这一轮里放进来几 GB 资料时一样拦：不记轮末树，恢复预览只是少一项「对话停下后手动改过的」提示
-      const cap = await captureWorktree(ctx.real, repoDir, ctx.projectId, meta.lastLarge, target.maxFileBytes || DEFAULT_MAX_FILE_BYTES, undefined, undefined, DEFAULT_MAX_CAPTURE_BYTES);
+      const cap = await captureWorktree(
+        ctx.real,
+        repoDir,
+        ctx.projectId,
+        meta.lastLarge,
+        target.maxFileBytes || DEFAULT_MAX_FILE_BYTES,
+        undefined,
+        undefined,
+        DEFAULT_MAX_CAPTURE_BYTES,
+      );
       await createSnapshotRef(ctx.real, repoDir, `${target.id}-after`, cap.tree, `c2 after-turn ${sessionId}`);
       const after = { ...target, afterTurnTree: cap.tree, afterTurnAtMs: Date.now() };
-      await writeMeta({ ...meta, snapshots: meta.snapshots.map((s) => s === target ? after : s), lastTurnEndError: undefined });
+      await writeMeta({
+        ...meta,
+        snapshots: meta.snapshots.map((s) => (s === target ? after : s)),
+        lastTurnEndError: undefined,
+      });
       return cap.tree;
     } catch (error) {
       await writeMeta({ ...meta, lastTurnEndError: classifySnapshotError(error, Date.now()) }).catch(() => {});
@@ -381,7 +451,12 @@ export async function findSnapshotForRewind(
 }
 
 /** 先按接在哪一条后面（mark）找，准的。以前的快照没记这个，和接着连发的几条一样，再看时间 */
-export function pickSnapshot(list: SnapshotRecord[], session: string, atMs: number, turnMark?: string | null): SnapshotRecord | null {
+export function pickSnapshot(
+  list: SnapshotRecord[],
+  session: string,
+  atMs: number,
+  turnMark?: string | null,
+): SnapshotRecord | null {
   const turns = list.filter((s) => s.kind === "turn" && s.session === session);
   const exact = turnMark === undefined ? [] : turns.filter((s) => (s.turnMark ?? null) === turnMark);
   if (turnMark && exact.length === 1) return exact[0];

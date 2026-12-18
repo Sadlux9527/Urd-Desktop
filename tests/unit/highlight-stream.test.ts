@@ -4,14 +4,44 @@ import { highlight, streamCode, type CodeChunks } from "../../src/highlight";
 
 /** 固定种子的随机数 */
 function lcg(seed: number) {
-  return (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };
+  return (n: number) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 16) % n;
+  };
 }
 
 // 专挑能跨行、会改前面上色的写法：块注释、反引号字符串、没合上的引号、行尾的反斜杠
-const bits = ["const a = 1;", "/*", "*/", "/* 一行 */", "`", "`${x}", "b`;", "// 注释 ` /*", "# 井号 /*", "-- 横线 /*",
-  "\"字符串 /* 里\"", "\"没合上 /*", "'c'", "\\", "x \\", "a / b * c", "0x1f + 2.5e3", "return", "", "", "  缩进 SELECT"];
+const bits = [
+  "const a = 1;",
+  "/*",
+  "*/",
+  "/* 一行 */",
+  "`",
+  "`${x}",
+  "b`;",
+  "// 注释 ` /*",
+  "# 井号 /*",
+  "-- 横线 /*",
+  '"字符串 /* 里"',
+  '"没合上 /*',
+  "'c'",
+  "\\",
+  "x \\",
+  "a / b * c",
+  "0x1f + 2.5e3",
+  "return",
+  "",
+  "",
+  "  缩进 SELECT",
+];
 
-for (const [lang, seed] of [["ts", 1], ["py", 2], ["sql", 3], ["diff", 4], ["text", 5]] as const) {
+for (const [lang, seed] of [
+  ["ts", 1],
+  ["py", 2],
+  ["sql", 3],
+  ["diff", 4],
+  ["text", 5],
+] as const) {
   test(`${lang}：随机代码一个字一个字地长，分段上色拼起来和整段上色一样，定下来的段不变`, () => {
     const rand = lcg(seed);
     let froze = 0;

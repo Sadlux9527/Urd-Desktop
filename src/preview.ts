@@ -22,7 +22,10 @@ export interface PvTab {
   cloudPort?: number;
 }
 
-interface State { tabs: PvTab[]; active: Record<string, string> }
+interface State {
+  tabs: PvTab[];
+  active: Record<string, string>;
+}
 
 const LS = "c2-refresh-preview";
 let seq = 0;
@@ -31,10 +34,20 @@ function load(): State {
   try {
     const raw = JSON.parse(localStorage.getItem(LS) || "{}");
     const tabs: PvTab[] = Array.isArray(raw.tabs)
-      ? raw.tabs.filter((t: PvTab) => t && typeof t.id === "string" && typeof t.url === "string" && isSafeLocalUrl(t.url))
-        .map((t: PvTab) => ({ id: t.id, folder: String(t.folder || ""), url: t.url, src: t.url, title: String(t.title || ""), rev: 0, server: t.server, cloudPort: t.cloudPort }))
+      ? raw.tabs
+          .filter((t: PvTab) => t && typeof t.id === "string" && typeof t.url === "string" && isSafeLocalUrl(t.url))
+          .map((t: PvTab) => ({
+            id: t.id,
+            folder: String(t.folder || ""),
+            url: t.url,
+            src: t.url,
+            title: String(t.title || ""),
+            rev: 0,
+            server: t.server,
+            cloudPort: t.cloudPort,
+          }))
       : [];
-    const active = raw.active && typeof raw.active === "object" ? raw.active as Record<string, string> : {};
+    const active = raw.active && typeof raw.active === "object" ? (raw.active as Record<string, string>) : {};
     return { tabs, active };
   } catch {
     return { tabs: [], active: {} };
@@ -46,7 +59,14 @@ const subs = new Set<() => void>();
 function set(next: State, save = true) {
   st = next;
   if (save) {
-    try { localStorage.setItem(LS, JSON.stringify({ tabs: st.tabs.map(({ rev: _r, src: _s, ...t }) => t), active: st.active })); } catch { /* */ }
+    try {
+      localStorage.setItem(
+        LS,
+        JSON.stringify({ tabs: st.tabs.map(({ rev: _r, src: _s, ...t }) => t), active: st.active }),
+      );
+    } catch {
+      /* */
+    }
   }
   subs.forEach((f) => f());
 }
@@ -64,7 +84,15 @@ addEventListener("storage", (e) => {
 
 export const previewSnapshot = () => st;
 export function usePreview() {
-  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+    () => st,
+  );
 }
 
 export function tabsOf(folder: string): PvTab[] {
@@ -81,25 +109,44 @@ export function classifyUrl(raw: string): { local: string } | { external: string
   if (!s) return { bad: true };
   const withProto = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `http://${s}`;
   let u: URL;
-  try { u = new URL(withProto); } catch { return { bad: true }; }
+  try {
+    u = new URL(withProto);
+  } catch {
+    return { bad: true };
+  }
   if (u.protocol !== "http:" && u.protocol !== "https:") return { bad: true };
   return isSafeLocalUrl(u.href) ? { local: u.href } : { external: u.href };
 }
 
-const sameOrigin = (a: string, b: string) => { try { return new URL(a).origin === new URL(b).origin; } catch { return false; } };
+const sameOrigin = (a: string, b: string) => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * 开一个预览标签。reuse：同项目里已有同源（同协议、主机、端口）的标签就切过去并换地址，不再新开——
  * 开发服务器重启、Claude 的命令又打印一次地址时不会越开越多。
  */
-export function openPreview(folder: string, url: string, o: { server?: string; cloudPort?: number; reuse?: boolean; activate?: boolean } = {}): string | null {
+export function openPreview(
+  folder: string,
+  url: string,
+  o: { server?: string; cloudPort?: number; reuse?: boolean; activate?: boolean } = {},
+): string | null {
   if (!isSafeLocalUrl(url)) return null;
-  const hit = o.reuse !== false ? tabsOf(folder).find((t) => o.cloudPort == null ? sameOrigin(t.url, url) : t.cloudPort === o.cloudPort) : undefined;
+  const hit =
+    o.reuse !== false
+      ? tabsOf(folder).find((t) => (o.cloudPort == null ? sameOrigin(t.url, url) : t.cloudPort === o.cloudPort))
+      : undefined;
   let id: string;
   let tabs: PvTab[];
   if (hit) {
     id = hit.id;
-    tabs = st.tabs.map((t) => (t.id === id ? { ...t, url, src: url, rev: t.rev + 1, server: o.server ?? t.server } : t));
+    tabs = st.tabs.map((t) =>
+      t.id === id ? { ...t, url, src: url, rev: t.rev + 1, server: o.server ?? t.server } : t,
+    );
   } else {
     id = `p${Date.now().toString(36)}${++seq}`;
     tabs = [...st.tabs, { id, folder, url, src: url, title: "", rev: 0, server: o.server, cloudPort: o.cloudPort }];
@@ -131,7 +178,8 @@ export function closePreview(id: string) {
   for (const folder of Object.keys(active)) {
     if (active[folder] !== id) continue;
     const rest = tabs.filter((x) => x.folder === folder);
-    if (rest.length) active[folder] = rest[rest.length - 1].id; else delete active[folder];
+    if (rest.length) active[folder] = rest[rest.length - 1].id;
+    else delete active[folder];
   }
   set({ tabs, active });
 }

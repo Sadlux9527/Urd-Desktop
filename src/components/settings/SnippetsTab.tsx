@@ -58,14 +58,33 @@ export function SnippetsTab() {
 
   return (
     <div className="set-pane">
-      <h3>提示片段（在输入框打 <code>;名称</code> 插入）</h3>
+      <h3>
+        提示片段（在输入框打 <code>;名称</code> 插入）
+      </h3>
       <div className="snip-add">
-        <input ref={nameRef} type="text" className="set-input" placeholder="简短名称，同名会覆盖" value={name} onChange={(e) => setName(e.target.value)} />
-        <textarea className="set-textarea" rows={3} placeholder="片段正文内容…" value={val} onChange={(e) => setVal(e.target.value)} />
+        <input
+          ref={nameRef}
+          type="text"
+          className="set-input"
+          placeholder="简短名称，同名会覆盖"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <textarea
+          className="set-textarea"
+          rows={3}
+          placeholder="片段正文内容…"
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+        />
         <div className="set-actions">
-          <button type="button" className="p-btn primary" disabled={!trimmed || !val.trim()} onClick={save}>{saveLabel}</button>
+          <button type="button" className="p-btn primary" disabled={!trimmed || !val.trim()} onClick={save}>
+            {saveLabel}
+          </button>
           {editing !== null && (
-            <button type="button" className="p-btn" onClick={reset}>取消</button>
+            <button type="button" className="p-btn" onClick={reset}>
+              取消
+            </button>
           )}
         </div>
       </div>
@@ -78,8 +97,12 @@ export function SnippetsTab() {
                 <span className="set-d">{sn.v}</span>
               </div>
               <div className="mcp-acts">
-                <button type="button" className="p-btn" onClick={() => startEdit(sn)}>编辑</button>
-                <button type="button" className="p-btn danger" onClick={() => remove(sn.n)}>删除</button>
+                <button type="button" className="p-btn" onClick={() => startEdit(sn)}>
+                  编辑
+                </button>
+                <button type="button" className="p-btn danger" onClick={() => remove(sn.n)}>
+                  删除
+                </button>
               </div>
             </div>
           ))}

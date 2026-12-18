@@ -15,13 +15,22 @@ const START = "tests/smoke/update.html";
 
 function build(version, updater) {
   const conf = {
-    productName: NAME, version, identifier: "io.urd.desktop.updtest",
+    productName: NAME,
+    version,
+    identifier: "io.urd.desktop.updtest",
     bundle: { createUpdaterArtifacts: updater },
-    plugins: { updater: { endpoints: [`http://127.0.0.1:${PORT}/latest.json`], dangerousInsecureTransportProtocol: true } },
+    plugins: {
+      updater: { endpoints: [`http://127.0.0.1:${PORT}/latest.json`], dangerousInsecureTransportProtocol: true },
+    },
   };
   execFileSync("pnpm", ["tauri", "build", "--debug", "--bundles", "app", "-c", JSON.stringify(conf)], {
     stdio: "inherit",
-    env: { ...process.env, C2DESK_SMOKE: "1", TAURI_SIGNING_PRIVATE_KEY: readFileSync(join(homedir(), ".tauri/c2-desktop.key"), "utf8"), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" },
+    env: {
+      ...process.env,
+      C2DESK_SMOKE: "1",
+      TAURI_SIGNING_PRIVATE_KEY: readFileSync(join(homedir(), ".tauri/c2-desktop.key"), "utf8"),
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "",
+    },
   });
 }
 
@@ -40,25 +49,58 @@ const server = createServer((q, r) => {
   if (q.url === "/latest.json") {
     const p = { signature, url: `http://127.0.0.1:${PORT}/app.tar.gz` };
     r.setHeader("content-type", "application/json");
-    r.end(JSON.stringify({ version: "0.0.2", notes: "", pub_date: new Date().toISOString(), platforms: { "darwin-aarch64": p, "darwin-x86_64": p } }));
+    r.end(
+      JSON.stringify({
+        version: "0.0.2",
+        notes: "",
+        pub_date: new Date().toISOString(),
+        platforms: { "darwin-aarch64": p, "darwin-x86_64": p },
+      }),
+    );
     return;
   }
   const body = Buffer.from(pkg);
   if (!downloads++) body[body.length >> 1] ^= 0xff; // 第一次给改过一个字节的包
   r.setHeader("content-length", body.length);
   let at = 0; // 分块慢慢给，看得到进度
-  const step = () => { r.write(body.subarray(at, at += Math.ceil(body.length / 20))); if (at < body.length) setTimeout(step, 100); else r.end(); };
+  const step = () => {
+    r.write(body.subarray(at, (at += Math.ceil(body.length / 20))));
+    if (at < body.length) setTimeout(step, 100);
+    else r.end();
+  };
   step();
 }).listen(PORT, "127.0.0.1");
 
 const exe = join(DIR, `${NAME}.app/Contents/MacOS/urd-desktop`);
-const child = spawn(exe, { env: { ...process.env, C2DESK_START: START, C2_KERNEL_ID: "com.c2ly.cloud.bgtest" }, stdio: "inherit" });
-const read = () => { try { return JSON.parse(readFileSync(RESULT, "utf8")); } catch { return {}; } };
-for (const t0 = Date.now(); Date.now() - t0 < 150_000 && !read().done && !read().crash;) await new Promise((r) => setTimeout(r, 500));
+const child = spawn(exe, {
+  env: { ...process.env, C2DESK_START: START, C2_KERNEL_ID: "com.c2ly.cloud.bgtest" },
+  stdio: "inherit",
+});
+const read = () => {
+  try {
+    return JSON.parse(readFileSync(RESULT, "utf8"));
+  } catch {
+    return {};
+  }
+};
+for (const t0 = Date.now(); Date.now() - t0 < 150_000 && !read().done && !read().crash;)
+  await new Promise((r) => setTimeout(r, 500));
 const R = read();
-const onDisk = existsSync(exe) ? execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleShortVersionString", join(DIR, `${NAME}.app/Contents/Info.plist`)]).toString().trim() : "没有了";
+const onDisk = existsSync(exe)
+  ? execFileSync("/usr/libexec/PlistBuddy", [
+      "-c",
+      "Print CFBundleShortVersionString",
+      join(DIR, `${NAME}.app/Contents/Info.plist`),
+    ])
+      .toString()
+      .trim()
+  : "没有了";
 child.kill();
-try { execFileSync("pkill", ["-f", DIR]); } catch { /* 已经退了 */ }
+try {
+  execFileSync("pkill", ["-f", DIR]);
+} catch {
+  /* 已经退了 */
+}
 server.close();
 const ok = !!R.done && R.before === "0.0.1" && R.after === "0.0.2" && !!R.refused && !R.bar && onDisk === "0.0.2";
 console.log(JSON.stringify({ ...R, onDisk, downloads, ok }, null, 2));

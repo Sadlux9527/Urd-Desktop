@@ -10,20 +10,39 @@ const CHUNK = 512 * 1024;
 /** 这么久没收到下一块，就当断在半路了 */
 const QUIET = 5 * 60_000;
 
-export interface BackupFile { name: string; size: number; at?: number }
-interface LB { busy: boolean; restoring: boolean; error: string; done: string; list: BackupFile[] }
+export interface BackupFile {
+  name: string;
+  size: number;
+  at?: number;
+}
+interface LB {
+  busy: boolean;
+  restoring: boolean;
+  error: string;
+  done: string;
+  list: BackupFile[];
+}
 const EMPTY: LB = { busy: false, restoring: false, error: "", done: "", list: [] };
 export const useLocalBackup = create<LB>(() => ({ ...EMPTY }));
-const set = useLocalBackup.setState, get = useLocalBackup.getState;
+const set = useLocalBackup.setState,
+  get = useLocalBackup.getState;
 const why = (e: unknown) => serverText(e instanceof Error ? e.message : String(e));
 
 export const backupPrefs = () => {
   const p = readParentPrefs() || {};
-  return { dir: String(p.backupDir || ""), keep: Math.max(1, Math.min(30, Math.round(Number(p.backupKeep)) || 7)), day: String(p.backupDay || "") };
+  return {
+    dir: String(p.backupDir || ""),
+    keep: Math.max(1, Math.min(30, Math.round(Number(p.backupKeep)) || 7)),
+    day: String(p.backupDay || ""),
+  };
 };
 export const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
 /** 备份文件名里的时间：c2-backup-20261203-101500.tgz */
-export const backupWhen = (name: string) => name.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/)?.slice(1).reduce((s, x, i) => s + ["", "-", "-", " ", ":"][i] + x, "") || name;
+export const backupWhen = (name: string) =>
+  name
+    .match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/)
+    ?.slice(1)
+    .reduce((s, x, i) => s + ["", "-", "-", " ", ":"][i] + x, "") || name;
 
 let version = 0;
 let chain: Promise<unknown> = Promise.resolve();
@@ -42,7 +61,8 @@ const watch = (job: number) => {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (backupLive(job)) fail(job, "服务器没有把备份发完，稍后会再试。");
-    else if (restoreLive(job)) set({ restoring: false, error: "服务器没有回应，不确定有没有恢复完。可以再恢复一次，不会重复。" });
+    else if (restoreLive(job))
+      set({ restoring: false, error: "服务器没有回应，不确定有没有恢复完。可以再恢复一次，不会重复。" });
   }, QUIET);
 };
 
@@ -58,10 +78,15 @@ export async function backup(force = false) {
   const { dir, day } = backupPrefs();
   if (!dir || !isOnline() || get().busy || get().restoring || (!force && day === today())) return;
   const job = ++version;
-  chain = Promise.resolve(); part = null;
+  chain = Promise.resolve();
+  part = null;
   set({ busy: true, error: "", done: "" });
   watch(job);
-  try { await control({ t: "local_backup" }); } catch (e) { fail(job, e); }
+  try {
+    await control({ t: "local_backup" });
+  } catch (e) {
+    fail(job, e);
+  }
 }
 
 async function finished(job: number, name: string, size: number) {
@@ -99,7 +124,9 @@ export async function restore(name: string) {
       if (!restoreLive(job) || last) break;
     }
     if (restoreLive(job)) watch(job);
-  } catch (e) { if (restoreLive(job)) set({ restoring: false, error: why(e) }); }
+  } catch (e) {
+    if (restoreLive(job)) set({ restoring: false, error: why(e) });
+  }
 }
 
 export const isLocalBackup = (kind: unknown) => typeof kind === "string" && /^(lbackup|lrestore)_/.test(kind);
@@ -108,23 +135,37 @@ export function onLocalBackup(kind: string, text: string) {
   if (kind.startsWith("lbackup_") && !backupLive(job)) return;
   if (kind.startsWith("lrestore_") && !restoreLive(job)) return;
   if (kind === "lbackup_chunk") {
-    let c: any; try { c = JSON.parse(text); } catch { return; }
+    let c: any;
+    try {
+      c = JSON.parse(text);
+    } catch {
+      return;
+    }
     if (!get().busy) return; // 已经放弃的那一份
     const { dir } = backupPrefs();
     const at = { dir, name: String(c.name) };
     watch(job);
-    chain = chain.then(async () => {
-      if (!backupLive(job)) return;
-      part = at;
-      await invoke("backup_append", { ...at, data: c.data, first: c.seq === 0 });
-      if (backupLive(job) && c.last) await finished(job, at.name, await invoke<number>("backup_finish", at));
-    }).catch((e) => fail(job, e));
+    chain = chain
+      .then(async () => {
+        if (!backupLive(job)) return;
+        part = at;
+        await invoke("backup_append", { ...at, data: c.data, first: c.seq === 0 });
+        if (backupLive(job) && c.last) await finished(job, at.name, await invoke<number>("backup_finish", at));
+      })
+      .catch((e) => fail(job, e));
   } else if (kind === "lbackup_empty") void finished(job, "", 0).catch((e) => fail(job, e));
   else if (kind === "lbackup_error") fail(job, text);
-  else if (kind === "lrestore_error") { clearTimeout(timer); set({ restoring: false, error: serverText(text) }); }
-  else if (kind === "lrestore_done") {
+  else if (kind === "lrestore_error") {
     clearTimeout(timer);
-    let r: any = {}; try { r = JSON.parse(text); } catch { /* 没带数目 */ }
+    set({ restoring: false, error: serverText(text) });
+  } else if (kind === "lrestore_done") {
+    clearTimeout(timer);
+    let r: any = {};
+    try {
+      r = JSON.parse(text);
+    } catch {
+      /* 没带数目 */
+    }
     set({ restoring: false, done: `已恢复 ${r.restored ?? 0} 个对话，${r.present ?? 0} 个本来就在。` });
     control({ t: "chat_list" }).catch(() => {});
   }

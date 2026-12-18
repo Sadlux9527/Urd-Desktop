@@ -1,0 +1,5 @@
+# 只格式化 JS/TS（pnpm lint 里按扩展名挑），这里排除打包产物和第三方代码。.gitignore 里的也不碰。
+src/artifacts/vendor/react.iife.js
+src-tauri/
+third-party/
+public/

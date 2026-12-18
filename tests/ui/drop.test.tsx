@@ -10,30 +10,65 @@ import { useDrafts } from "../../src/drafts";
 import { useC2 } from "../../src/store";
 
 const box = page.getByRole("combobox");
-const notes = () => useC2.getState().items.flatMap((x) => (x.k === "note" ? [x.text] : [])).join("\n");
+const notes = () =>
+  useC2
+    .getState()
+    .items.flatMap((x) => (x.k === "note" ? [x.text] : []))
+    .join("\n");
 const drop = (...paths: string[]) => emit("tauri://drag-drop", { paths });
 const files: Record<string, string> = {}; // 路径 → 内容；以 / 结尾的是文件夹
 
 beforeEach(async () => {
-  Object.assign(files, { "/w/app/src/main.py": "print(1)", "/w/app/子目录/": "", "/u/桌面/旧版 合同.doc": "x", "/u/a.zip": "x", "/u/说明.txt": "你好" });
+  Object.assign(files, {
+    "/w/app/src/main.py": "print(1)",
+    "/w/app/子目录/": "",
+    "/u/桌面/旧版 合同.doc": "x",
+    "/u/a.zip": "x",
+    "/u/说明.txt": "你好",
+  });
   fake.on.native = ({ op, args, ...more }: any) => {
     const a = args ?? more;
-    if (op === "hello") return { bundleId: "test", platform: "mac", dataDir: "/data", ops: [], limits: { readMax: 8 << 20 } };
+    if (op === "hello")
+      return { bundleId: "test", platform: "mac", dataDir: "/data", ops: [], limits: { readMax: 8 << 20 } };
     if (op === "fs.stat") {
-      const dir = a.path + "/" in files, text = files[a.path];
-      return { path: a.path, exists: dir || text !== undefined, type: dir ? "dir" : "file", size: text?.length ?? 0, mtimeMs: 1 };
+      const dir = a.path + "/" in files,
+        text = files[a.path];
+      return {
+        path: a.path,
+        exists: dir || text !== undefined,
+        type: dir ? "dir" : "file",
+        size: text?.length ?? 0,
+        mtimeMs: 1,
+      };
     }
-    if (op === "fs.read") { const b = new TextEncoder().encode(files[a.path]); return { b64: btoa(String.fromCharCode(...b)), offset: 0, length: b.length, size: b.length, eof: true, mtimeMs: 1 }; }
+    if (op === "fs.read") {
+      const b = new TextEncoder().encode(files[a.path]);
+      return {
+        b64: btoa(String.fromCharCode(...b)),
+        offset: 0,
+        length: b.length,
+        size: b.length,
+        eof: true,
+        mtimeMs: 1,
+      };
+    }
     throw "没有这个操作";
   };
-  fake.on.read_attachment = ({ path }) => { if (/大图/.test(path)) throw "larger than 5 MB"; return { media_type: "image/png", data: "iVBORw0KGgo=" }; };
+  fake.on.read_attachment = ({ path }) => {
+    if (/大图/.test(path)) throw "larger than 5 MB";
+    return { media_type: "image/png", data: "iVBORw0KGgo=" };
+  };
   await push("c2ly-usage", { me: "m1", cloud: true });
   await list(conv("a", "a", { folder: "/w/app", on_computer: true }), conv("c"));
   useC2.getState().open("a");
   await history("a", []);
   await show(<Composer />);
 });
-afterEach(() => { for (const k of Object.keys(fake.on)) delete fake.on[k]; useC2.getState().closeSplit(); useDrafts.setState({ buckets: {} }); });
+afterEach(() => {
+  for (const k of Object.keys(fake.on)) delete fake.on[k];
+  useC2.getState().closeSplit();
+  useDrafts.setState({ buckets: {} });
+});
 
 test("读不了的文件、文件夹写成 @路径：项目里的用相对路径，别处的用完整路径，有空格的加引号", async () => {
   await userEvent.fill(box, "看看");
@@ -41,7 +76,13 @@ test("读不了的文件、文件夹写成 @路径：项目里的用相对路径
   await expect.element(box).toHaveValue('看看 @src/main.py @子目录/ @/u/a.zip @"/u/桌面/旧版 合同.doc" ');
   expect(notes()).not.toContain("不支持");
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(got("chat_send").map((m) => m.text)).toEqual(['看看 @src/main.py @子目录/ @/u/a.zip @"/u/桌面/旧版 合同.doc"']), { timeout: 8000 });
+  await vi.waitFor(
+    () =>
+      expect(got("chat_send").map((m) => m.text)).toEqual([
+        '看看 @src/main.py @子目录/ @/u/a.zip @"/u/桌面/旧版 合同.doc"',
+      ]),
+    { timeout: 8000 },
+  );
 });
 
 test("能读的照旧做附件；读失败的改成路径，不留一张发不出去的卡片", async () => {
@@ -75,10 +116,16 @@ test("云端对话不变：文件传到容器，不写本机路径", async () =>
 test("拖文件经过子元素不丢高亮，放下只附一次，拖文字和拖到分屏不接附件", async () => {
   hide();
   useC2.getState().openSplit("c");
-  await show(<div className="split-stage is-split">
-    <div className="primary-pane"><Composer /></div>
-    <div className="secondary-pane"><SplitPane /></div>
-  </div>);
+  await show(
+    <div className="split-stage is-split">
+      <div className="primary-pane">
+        <Composer />
+      </div>
+      <div className="secondary-pane">
+        <SplitPane />
+      </div>
+    </div>,
+  );
   const right = page.getByRole("region", { name: "分屏对话窗格" });
   await expect.element(right).toBeVisible();
   const composer = box.element().closest(".composer")!;
@@ -88,7 +135,9 @@ test("拖文件经过子元素不丢高亮，放下只附一次，拖文字和�
   const drag = (type: string, target: EventTarget, dataTransfer = transfer) => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     try {
-      act(() => { target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer })); });
+      act(() => {
+        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      });
     } finally {
       vi.unstubAllGlobals();
     }

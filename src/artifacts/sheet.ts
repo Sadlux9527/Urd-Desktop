@@ -2,7 +2,13 @@
 // 格式和 sheet-runtime.js 一致：{ v:1, base:版本号, cols:[列名], rows:[[文字]], at }
 import * as A from "./store";
 
-export interface SheetEdits { v: 1; base: number; cols: string[]; rows: string[][]; at: number }
+export interface SheetEdits {
+  v: 1;
+  base: number;
+  cols: string[];
+  rows: string[][];
+  at: number;
+}
 
 const field = (s: unknown) => {
   const t = s == null ? "" : String(s);
@@ -22,8 +28,15 @@ function valid(x: unknown): x is SheetEdits {
 export function saveFrame(win: Window | null | undefined): Promise<void> {
   if (!win) return Promise.resolve();
   return new Promise((ok, fail) => {
-    const done = (err: string) => { removeEventListener("message", on); clearTimeout(timer); if (err) fail(new Error(err)); else ok(); };
-    const on = (e: MessageEvent) => { if (e.source === win && e.data?.c2sheet === "saved") done(String(e.data.error || "")); };
+    const done = (err: string) => {
+      removeEventListener("message", on);
+      clearTimeout(timer);
+      if (err) fail(new Error(err));
+      else ok();
+    };
+    const on = (e: MessageEvent) => {
+      if (e.source === win && e.data?.c2sheet === "saved") done(String(e.data.error || ""));
+    };
     // 表格页没什么要存时马上回话；1.5 秒没回就是还在写盘或卡住了，这时读盘拿到的是旧编辑
     const timer = setTimeout(() => done("表格还没存完，稍后再试"), 1500);
     addEventListener("message", on);
@@ -41,7 +54,9 @@ export async function readEdits(id: string): Promise<SheetEdits | null> {
  * 把在当前版上的编辑存成新的一版。存完编辑就是新版原样：编辑挪到 "sheet.prev" 留备份，"sheet" 清掉。
  * 当前版上没有编辑时 edited=false，什么都不做。
  */
-export async function saveEditsAsVersion(meta: A.ArtMeta): Promise<{ edited: boolean; added: boolean; meta: A.ArtMeta; rows: number }> {
+export async function saveEditsAsVersion(
+  meta: A.ArtMeta,
+): Promise<{ edited: boolean; added: boolean; meta: A.ArtMeta; rows: number }> {
   const e = await readEdits(meta.id);
   if (!e || e.base !== meta.current) return { edited: false, added: false, meta, rows: 0 };
   const design = meta.versions.find((x) => x.n === meta.current)?.design;

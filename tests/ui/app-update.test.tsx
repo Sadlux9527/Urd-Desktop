@@ -19,14 +19,25 @@ it.each(["稍后安装", "仍然安装", "没有草稿"])("草稿存储空间不
   const installed: string[] = [];
   fake.on["plugin:updater|check"] = () => ({ rid: 1, version: "9.0.0", currentVersion: "1.0.0" });
   fake.on["plugin:updater|download"] = () => 2;
-  fake.on["plugin:updater|install"] = () => { installed.push("install"); };
+  fake.on["plugin:updater|install"] = () => {
+    installed.push("install");
+  };
   await list(conv("quota"));
-  await show(<><AppVersionCtl /><AppUpdateBar /></>);
+  await show(
+    <>
+      <AppVersionCtl />
+      <AppUpdateBar />
+    </>,
+  );
   const block = "x".repeat(64 * 1024);
   let used = "";
   for (;;) {
-    try { localStorage.setItem("test-quota", used + block); }
-    catch (e) { expect(e).toHaveProperty("name", "QuotaExceededError"); break; }
+    try {
+      localStorage.setItem("test-quota", used + block);
+    } catch (e) {
+      expect(e).toHaveProperty("name", "QuotaExceededError");
+      break;
+    }
     used += block;
   }
   if (choice !== "没有草稿") useDrafts.getState().setText("c1::quota", block + "未发的文字");
@@ -55,18 +66,31 @@ it("确认更新后，安装程序启动前已经保存刚输入的草稿", asyn
   const readDraft = () => JSON.parse(localStorage.getItem("c2desk-drafts") ?? "{}")["c1::a"]?.text;
   const listener = new AbortController();
   onTestFinished(() => listener.abort());
-  fake.on["plugin:updater|download"] = () => new Promise<number>((finishDownload) => {
-    // 同一个输入事件里结束下载，不让防抖或窗口切到后台先写盘。
-    window.addEventListener("input", () => {
-      beforeInstall.push(readDraft());
-      finishDownload(2);
-    }, { once: true, signal: listener.signal });
-  });
-  fake.on["plugin:updater|install"] = () => { atInstall.push(readDraft()); };
+  fake.on["plugin:updater|download"] = () =>
+    new Promise<number>((finishDownload) => {
+      // 同一个输入事件里结束下载，不让防抖或窗口切到后台先写盘。
+      window.addEventListener(
+        "input",
+        () => {
+          beforeInstall.push(readDraft());
+          finishDownload(2);
+        },
+        { once: true, signal: listener.signal },
+      );
+    });
+  fake.on["plugin:updater|install"] = () => {
+    atInstall.push(readDraft());
+  };
   await push("c2ly-usage", { me: "member", cloud: true });
   await list(conv("a"), conv("b", "另一个对话", { running: true }));
   useC2.getState().open("a");
-  await show(<><AppVersionCtl /><AppUpdateBar /><Composer /></>);
+  await show(
+    <>
+      <AppVersionCtl />
+      <AppUpdateBar />
+      <Composer />
+    </>,
+  );
   await userEvent.click(page.getByRole("button", { name: "检查更新" }));
   await userEvent.click(page.getByRole("region", { name: "Urd 更新" }).getByRole("button", { name: "更新并重启" }));
   await expect.element(page.getByText(/有 1 个对话还在运行/)).toBeVisible();
@@ -82,8 +106,15 @@ it("设置里查到新版可直接点更新并重启，并在该行显示下载�
   let finishDownload!: (rid: number) => void;
   let finishInstall!: () => void;
   let installCalls = 0;
-  fake.on["plugin:updater|download"] = () => new Promise<number>((r) => { finishDownload = r; });
-  fake.on["plugin:updater|install"] = () => new Promise<void>((r) => { installCalls++; finishInstall = r; });
+  fake.on["plugin:updater|download"] = () =>
+    new Promise<number>((r) => {
+      finishDownload = r;
+    });
+  fake.on["plugin:updater|install"] = () =>
+    new Promise<void>((r) => {
+      installCalls++;
+      finishInstall = r;
+    });
 
   await show(<AppVersionCtl />);
   await userEvent.click(page.getByRole("button", { name: "检查更新" }));

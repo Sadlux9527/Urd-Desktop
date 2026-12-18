@@ -82,21 +82,35 @@ export function syncParentNotifyDedup(_p?: AttentionPrefs) {
     pw.notify = function (kind: string, body: string) {
       if (kind === "connection") return origNotify(kind, body);
     };
-    pw.chime = function () { /* 新界面自己播提示音 */ };
+    pw.chime = function () {
+      /* 新界面自己播提示音 */
+    };
     pw.__c2uiAlertsTaken = true;
-    window.addEventListener("pagehide", () => {
-      try {
-        pw.notify = origNotify;
-        pw.chime = origChime;
-        pw.__c2uiAlertsTaken = false;
-      } catch { /* */ }
-    }, { once: true });
-  } catch { /* 原窗口未就绪时忽略，下次上报时再试 */ }
+    window.addEventListener(
+      "pagehide",
+      () => {
+        try {
+          pw.notify = origNotify;
+          pw.chime = origChime;
+          pw.__c2uiAlertsTaken = false;
+        } catch {
+          /* */
+        }
+      },
+      { once: true },
+    );
+  } catch {
+    /* 原窗口未就绪时忽略，下次上报时再试 */
+  }
 }
 
 export function saveAttentionPrefs(patch: Partial<AttentionPrefs>): AttentionPrefs {
   currentPrefs = { ...currentPrefs, ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify(currentPrefs)); } catch { /* */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(currentPrefs));
+  } catch {
+    /* */
+  }
   syncParentNotifyDedup(currentPrefs);
   listeners.forEach((fn) => fn(currentPrefs));
   return currentPrefs;
@@ -225,7 +239,9 @@ function flushNotice() {
   if (!next || !isBackground()) return;
   // 我们自己播 WebAudio 提示音时关闭系统自带叮咚，避免双响
   const sysSound = currentPrefs.soundLevel === "off";
-  transport.invoke("notify", { title: next.title, body: next.body, sound: sysSound, target: next.target }).catch(() => {});
+  transport
+    .invoke("notify", { title: next.title, body: next.body, sound: sysSound, target: next.target })
+    .catch(() => {});
 }
 
 if (typeof window !== "undefined") {
@@ -271,17 +287,25 @@ export function reportQuota(body: string, account: string) {
   const p = currentPrefs;
   syncParentNotifyDedup(p); // 内嵌时原版自己也会提醒额度，换掉它的
   if (!p.notifyEnabled || !p.notifyQuota || !isBackground()) return;
-  transport.invoke("notify", { title: "额度快用完", body, sound: p.soundLevel !== "off",
-    target: { kind: "openSettings", account, tab: "account" } }).catch(() => {});
+  transport
+    .invoke("notify", {
+      title: "额度快用完",
+      body,
+      sound: p.soundLevel !== "off",
+      target: { kind: "openSettings", account, tab: "account" },
+    })
+    .catch(() => {});
 }
 
 /** 供设置页点击「测试系统通知」验证链路。 */
 export function sendTestNotification() {
   syncParentNotifyDedup(currentPrefs);
   playCue("done", currentPrefs.soundLevel === "off" ? "medium" : currentPrefs.soundLevel, true);
-  return transport.invoke("notify", {
-    title: "Urd",
-    body: "这是一条测试通知：后台任务完成或需要批准时会收到类似提醒。",
-    sound: currentPrefs.soundLevel === "off",
-  }).catch(() => {});
+  return transport
+    .invoke("notify", {
+      title: "Urd",
+      body: "这是一条测试通知：后台任务完成或需要批准时会收到类似提醒。",
+      sound: currentPrefs.soundLevel === "off",
+    })
+    .catch(() => {});
 }

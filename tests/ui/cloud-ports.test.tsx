@@ -24,7 +24,10 @@ beforeEach(async () => {
   opens.length = 0;
   rows = [];
   pollCount = 0;
-  fake.on.port_list = () => { pollCount++; return rows; };
+  fake.on.port_list = () => {
+    pollCount++;
+    return rows;
+  };
   fake.on.port_forward = (args) => {
     opens.push(args);
     rows = [{ remote: args.port, local: 43123, connections: 0, error: "" }];
@@ -94,7 +97,9 @@ test("切到本机对话仍能看到转发，在浏览器打开，停止后移�
   await list(conv("stop-cloud"), conv("stop-local", "本机对话", { on_computer: true, folder: "/work" }));
   state().open("stop-cloud");
   const opened: string[] = [];
-  fake.on["plugin:opener|open_url"] = ({ url }) => { opened.push(url); };
+  fake.on["plugin:opener|open_url"] = ({ url }) => {
+    opened.push(url);
+  };
   await show(<RightPanel />);
   await open3000();
   await expect.element(tab).toBeVisible();
@@ -153,12 +158,17 @@ test("命令输出保留本机地址，点云端地址时先转发", async () =>
   const folder = "/port-chip-work";
   await list(conv("chip-cloud", "云端对话", { folder }));
   state().open("chip-cloud");
-  await history("chip-cloud", seal([
-    user("跑开发服务器"),
-    step("dev"),
-    stepDone("dev", "Ready at http://localhost:3000/app"),
-  ]));
-  await push("c2ly-activity", { tool: "exec", command: "pnpm dev", ok: true, root: folder, stdout: "Ready at http://localhost:5173/local" });
+  await history(
+    "chip-cloud",
+    seal([user("跑开发服务器"), step("dev"), stepDone("dev", "Ready at http://localhost:3000/app")]),
+  );
+  await push("c2ly-activity", {
+    tool: "exec",
+    command: "pnpm dev",
+    ok: true,
+    root: folder,
+    stdout: "Ready at http://localhost:5173/local",
+  });
   await show(<RightPanel />);
   const local = area.getByRole("button", { name: "localhost:5173/local" });
   await expect.element(local).toBeVisible();
@@ -176,13 +186,16 @@ test("命令输出保留本机地址，点云端地址时先转发", async () =>
 test("云端命令输出里同一端口出现两次时，取最新的地址", async () => {
   await list(conv("chip-order"));
   state().open("chip-order");
-  await history("chip-order", seal([
-    user("跑两次开发服务器"),
-    step("old"),
-    stepDone("old", "Ready at http://localhost:3000/old"),
-    step("new"),
-    stepDone("new", "Ready at http://localhost:3000/new"),
-  ]));
+  await history(
+    "chip-order",
+    seal([
+      user("跑两次开发服务器"),
+      step("old"),
+      stepDone("old", "Ready at http://localhost:3000/old"),
+      step("new"),
+      stepDone("new", "Ready at http://localhost:3000/new"),
+    ]),
+  );
   await show(<RightPanel />);
   await expect.element(area.getByRole("button", { name: "localhost:3000/new" })).toBeVisible();
   await expect.element(area.getByRole("button", { name: "localhost:3000/old" })).not.toBeInTheDocument();

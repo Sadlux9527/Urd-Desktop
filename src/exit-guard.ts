@@ -11,7 +11,8 @@ const finish = (action: Request | "hide") => invoke("finish_main_exit", { action
 const alive = (asking = false) => invoke("main_exit_guard_ready", { asking });
 
 export function watchMainExit() {
-  let active = true, asking = false;
+  let active = true,
+    asking = false;
   const onRequest = async (kind: Request) => {
     if (asking) return alive(true);
     const s = useC2.getState();
@@ -28,7 +29,9 @@ export function watchMainExit() {
       const choice = await choose({
         title: "退出 Urd？",
         body: `有 ${work}还在运行，退出会打断。也可以只关掉窗口，让它们继续跑。`,
-        ok: "退出", extra: "在后台继续", danger: "ok",
+        ok: "退出",
+        extra: "在后台继续",
+        danger: "ok",
       });
       if (choice !== "cancel") await finish(choice === "ok" ? "quit" : "hide");
     } finally {
@@ -39,5 +42,8 @@ export function watchMainExit() {
     void onRequest(payload).catch((e) => console.warn("[exit]", e));
   });
   void listener.then(() => active && alive()).catch((e) => console.warn("[exit]", e));
-  return () => { active = false; void listener.then((off) => off()).catch(() => {}); };
+  return () => {
+    active = false;
+    void listener.then((off) => off()).catch(() => {});
+  };
 }

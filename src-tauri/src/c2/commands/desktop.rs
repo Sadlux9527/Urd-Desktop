@@ -45,7 +45,9 @@ fn open_any(target: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let r = spawn_and_reap(std::process::Command::new("open").arg(target));
     #[cfg(target_os = "windows")]
-    let r = spawn_and_reap(std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", target]));
+    let r = spawn_and_reap(
+        std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", target]),
+    );
     #[cfg(target_os = "linux")]
     let r = spawn_and_reap(std::process::Command::new("xdg-open").arg(target));
     r.map(|_| ()).map_err(|e| e.to_string())
@@ -105,10 +107,12 @@ pub(crate) fn open_in_editor(
                 "phpstorm",
                 "rustrover",
             ] {
-                if spawn_and_reap(std::process::Command::new(cli)
-                    .args(["--line", &l])
-                    .arg(&path)
-                ).is_ok()
+                if spawn_and_reap(
+                    std::process::Command::new(cli)
+                        .args(["--line", &l])
+                        .arg(&path),
+                )
+                .is_ok()
                 {
                     return Ok(());
                 }
@@ -148,9 +152,14 @@ mod child_tests {
     fn spawned_desktop_helper_is_reaped_without_blocking_caller() {
         let (tx, rx) = std::sync::mpsc::channel();
         spawn_and_reap_with(
-            std::process::Command::new("/bin/sh").arg("-c").arg("exit 9"),
-            move |status| { let _ = tx.send(status.code()); },
-        ).unwrap();
+            std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg("exit 9"),
+            move |status| {
+                let _ = tx.send(status.code());
+            },
+        )
+        .unwrap();
         assert_eq!(rx.recv().unwrap(), Some(9));
     }
 }

@@ -27,7 +27,13 @@ const scaleTo = (fontScale: number) => applyTheme({ ...loadTheme(), fontScale },
 test("窄栏、界面字号 120%：权限确认卡的按钮折行也装得下字", async () => {
   scaleTo(1.2);
   // 窗口最窄 720、侧栏收起、分屏拖到 0.3：一栏约 216px，dock 本身还有左右内边距
-  await show(<div style={{ width: "216px" }}><div className="dock"><Consents /></div></div>);
+  await show(
+    <div style={{ width: "216px" }}>
+      <div className="dock">
+        <Consents />
+      </div>
+    </div>,
+  );
   await push("c2ly-consent", { id: 7001, tool: "exec", summary: "pnpm install" });
   for (const name of ["允许", "拒绝", "这条命令以后不问"]) {
     const btn = page.getByRole("button", { name, exact: true });
@@ -44,14 +50,18 @@ test("思考窗口已经往上推过时调大界面字号，最新一行仍在�
   try {
     const text = Array.from({ length: 12 }, (_, i) => `第 ${i + 1} 行思考`).join("\n");
     // 正在流式输出的思考（读历史出来的都不是 live）
-    await show(<Steps item={{ k: "steps", id: 1, steps: [{ k: "think", text, live: true }], closed: false } as never} />);
+    await show(
+      <Steps item={{ k: "steps", id: 1, steps: [{ k: "think", text, live: true }], closed: false } as never} />,
+    );
     const win = () => document.querySelector(".think-window")!;
     // 最后一个字画在哪儿，和窗口边框比
     const lastInside = () => {
       const node = win().querySelector("pre")!.firstChild as Text;
       const r = document.createRange();
-      r.setStart(node, node.length - 1); r.setEnd(node, node.length);
-      const a = r.getBoundingClientRect(), b = win().getBoundingClientRect();
+      r.setStart(node, node.length - 1);
+      r.setEnd(node, node.length);
+      const a = r.getBoundingClientRect(),
+        b = win().getBoundingClientRect();
       return a.top >= b.top && a.bottom <= b.bottom;
     };
     await expect.poll(lastInside).toBe(true);
@@ -64,7 +74,13 @@ test("思考窗口已经往上推过时调大界面字号，最新一行仍在�
 
 test("调大「界面字号」后，设置页、搜索框、右侧面板里的字跟着变大；回答正文和代码块字号保持独立", async () => {
   const folder = "/work/demo";
-  fake.on.list_dir = ({ rel }) => (rel ? [] : [["README.md", false], ["src", true]]);
+  fake.on.list_dir = ({ rel }) =>
+    rel
+      ? []
+      : [
+          ["README.md", false],
+          ["src", true],
+        ];
   await list(conv("s1", "看看布局", { folder, on_computer: true }));
 
   await show(<App />, false);
@@ -131,10 +147,28 @@ test("调大「界面字号」后，设置页、搜索框、右侧面板里的�
 test("页面缩放 115%、输入框空着：占位文字不被横向滚动条挤掉；文件编辑器的长行照样能横着滚", async () => {
   applyTheme({ ...loadTheme(), zoom: 1.15 }, false, false);
   useC2.setState({ instructions: "" });
-  await show(<><Composer /><InstructionsTab /><div style={{ height: "200px", display: "flex" }}><FileEditor root="/w" rel="long.txt" base={"x".repeat(2000)} onBack={() => {}} onSaved={() => {}} onDone={() => {}} /></div></>);
+  await show(
+    <>
+      <Composer />
+      <InstructionsTab />
+      <div style={{ height: "200px", display: "flex" }}>
+        <FileEditor
+          root="/w"
+          rel="long.txt"
+          base={"x".repeat(2000)}
+          onBack={() => {}}
+          onSaved={() => {}}
+          onDone={() => {}}
+        />
+      </div>
+    </>,
+  );
   const main = page.getByRole("combobox").first();
   const inst = page.getByPlaceholder("写下你的长期规则", { exact: false });
-  for (const [name, box] of [["主输入框", main], ["长期指令", inst]] as const) {
+  for (const [name, box] of [
+    ["主输入框", main],
+    ["长期指令", inst],
+  ] as const) {
     await expect.element(box).toBeVisible();
     const el = box.element() as HTMLTextAreaElement;
     expect(el.value, name).toBe("");
@@ -142,7 +176,10 @@ test("页面缩放 115%、输入框空着：占位文字不被横向滚动条挤
     // 没有横向滚动条占掉底部
     const cs = getComputedStyle(el);
     // （clientHeight 取整，差不到一个像素是舍入）
-    expect(el.offsetHeight - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth) - el.clientHeight, name).toBeLessThan(1);
+    expect(
+      el.offsetHeight - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth) - el.clientHeight,
+      name,
+    ).toBeLessThan(1);
   }
   const editor = page.getByRole("textbox", { name: "编辑 long.txt" }).element();
   expect(editor.scrollWidth).toBeGreaterThan(editor.clientWidth);

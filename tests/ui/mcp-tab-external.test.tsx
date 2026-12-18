@@ -9,7 +9,10 @@ import { useC2 } from "../../src/store";
 test("外置内核只显示工具名，不提供试调", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const { prefs: { mcp }, mcpState } = useC2.getState();
+  const {
+    prefs: { mcp },
+    mcpState,
+  } = useC2.getState();
   try {
     useC2.setState((s) => ({
       prefs: { ...s.prefs, mcp: [{ name: "docs", command: "uvx docs" }] },

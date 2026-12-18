@@ -63,7 +63,10 @@ const reportKey = (r: CheckTarget & { folder?: string }) => `${sessionKey(r)}::$
 
 const isFallbackKey = (key: string | null) => key?.startsWith("t:") || key?.startsWith("e:");
 
-export function reportForTurn(state: SelfCheckState, q: CheckTarget & { folder?: string; prevAt?: number; nextAt?: number }) {
+export function reportForTurn(
+  state: SelfCheckState,
+  q: CheckTarget & { folder?: string; prevAt?: number; nextAt?: number },
+) {
   const exact = state.reports[reportKey(q)];
   if (exact) return exact;
   if (q.session === null || q.turnAt == null) return null;
@@ -94,7 +97,8 @@ export function latestReportsForInbox(reports: SelfCheckState["reports"]) {
 export function latestReportForSession(state: SelfCheckState, account: string, session: string | null, folder: string) {
   let latest: SelfCheckReport | null = null;
   for (const r of Object.values(state.reports)) {
-    if (r.account === account && r.session === session && r.folder === folder && (!latest || r.at >= latest.at)) latest = r;
+    if (r.account === account && r.session === session && r.folder === folder && (!latest || r.at >= latest.at))
+      latest = r;
   }
   return latest;
 }
@@ -106,7 +110,7 @@ function saveReport(report: SelfCheckReport) {
   st.reports[key] = report;
   const keys = Object.keys(st.reports);
   if (keys.length > 60) {
-    const oldest = keys.reduce((a, b) => st.reports[a].at <= st.reports[b].at ? a : b);
+    const oldest = keys.reduce((a, b) => (st.reports[a].at <= st.reports[b].at ? a : b));
     delete st.reports[oldest];
   }
 }
@@ -120,7 +124,7 @@ const MAX_RAW_BUF = 32 * 1024;
 function loadEnabled(): Record<string, boolean> {
   try {
     const raw = JSON.parse(localStorage.getItem(LS_ENABLED) || "{}");
-    return raw && typeof raw === "object" ? raw as Record<string, boolean> : {};
+    return raw && typeof raw === "object" ? (raw as Record<string, boolean>) : {};
   } catch {
     return {};
   }
@@ -131,7 +135,11 @@ const subs = new Set<() => void>();
 function emit(save = false) {
   st = { enabled: { ...st.enabled }, running: { ...st.running }, active: { ...st.active }, reports: { ...st.reports } };
   if (save) {
-    try { localStorage.setItem(LS_ENABLED, JSON.stringify(st.enabled)); } catch { /* */ }
+    try {
+      localStorage.setItem(LS_ENABLED, JSON.stringify(st.enabled));
+    } catch {
+      /* */
+    }
   }
   subs.forEach((f) => f());
 }
@@ -145,7 +153,9 @@ export function clearSelfCheckReportForTest(folder?: string) {
 }
 export function subscribeSelfCheck(fn: () => void) {
   subs.add(fn);
-  return () => { subs.delete(fn); };
+  return () => {
+    subs.delete(fn);
+  };
 }
 export function useSelfCheck() {
   return useSyncExternalStore(subscribeSelfCheck, selfCheckSnapshot);
@@ -172,7 +182,8 @@ function detectEngine(cmd: string, explicit?: unknown): CheckDef["engine"] {
 
 export function describeEngine(steps: { engine: CheckDef["engine"] }[]): string {
   const set = new Set(steps.map((s) => s.engine));
-  if (set.has("chromium") && set.has("webkit")) return "引擎：Chromium + WebKit（Chromium 与 C2 预览的 WebKit 渲染可能有差异）";
+  if (set.has("chromium") && set.has("webkit"))
+    return "引擎：Chromium + WebKit（Chromium 与 C2 预览的 WebKit 渲染可能有差异）";
   if (set.has("chromium")) return "引擎：Chromium（和 C2 预览里看到的 WebKit 渲染可能不一样）";
   if (set.has("webkit")) return "引擎：WebKit（与 C2 预览一致）";
   return "引擎：未报告（项目命令检查）";
@@ -189,7 +200,13 @@ export async function loadChecks(folder: string): Promise<CheckDef[]> {
       for (let i = 0; i < arr.length; i++) {
         const it = arr[i];
         if (typeof it === "string" && it.trim()) {
-          out.push({ name: `检查 ${i + 1}`, command: it.trim(), cwd: folder, source: "launch.json", engine: detectEngine(it) });
+          out.push({
+            name: `检查 ${i + 1}`,
+            command: it.trim(),
+            cwd: folder,
+            source: "launch.json",
+            engine: detectEngine(it),
+          });
         } else if (it && typeof it === "object") {
           const c = it as Record<string, unknown>;
           let cmd = typeof c.command === "string" ? c.command.trim() : "";
@@ -198,7 +215,8 @@ export async function loadChecks(folder: string): Promise<CheckDef[]> {
             cmd = [c.runtimeExecutable.trim(), ...args].map(shq).join(" ");
           }
           if (!cmd) continue;
-          const cwd = typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
+          const cwd =
+            typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
           out.push({
             name: typeof c.name === "string" && c.name.trim() ? c.name.trim().slice(0, 40) : `检查 ${out.length + 1}`,
             command: cmd,
@@ -214,7 +232,8 @@ export async function loadChecks(folder: string): Promise<CheckDef[]> {
           if (typeof c.runtimeExecutable !== "string" || !c.runtimeExecutable.trim()) continue;
           const args = Array.isArray(c.runtimeArgs) ? c.runtimeArgs.map(String) : [];
           const cmd = [c.runtimeExecutable.trim(), ...args].map(shq).join(" ");
-          const cwd = typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
+          const cwd =
+            typeof c.cwd === "string" && c.cwd.trim() && c.cwd.trim() !== "." ? joinPath(folder, c.cwd.trim()) : folder;
           out.push({
             name: String(c.name || c.runtimeExecutable).slice(0, 40),
             command: cmd,
@@ -225,15 +244,22 @@ export async function loadChecks(folder: string): Promise<CheckDef[]> {
         }
       }
       if (out.length) return out;
-    } catch { /* launch.json 语法错时退回 package.json */ }
+    } catch {
+      /* launch.json 语法错时退回 package.json */
+    }
   }
 
   const pkgRaw = await readMaybe(joinPath(folder, "package.json"));
   if (pkgRaw == null) return [];
   let scripts: Record<string, string> = {};
-  try { scripts = JSON.parse(pkgRaw)?.scripts || {}; } catch { return []; }
+  try {
+    scripts = JSON.parse(pkgRaw)?.scripts || {};
+  } catch {
+    return [];
+  }
   const pm = await detectPackageManager(folder);
-  const run = (s: string) => (pm === "pnpm" ? `pnpm ${s}` : pm === "yarn" ? `yarn ${s}` : pm === "bun" ? `bun run ${s}` : `npm run ${s}`);
+  const run = (s: string) =>
+    pm === "pnpm" ? `pnpm ${s}` : pm === "yarn" ? `yarn ${s}` : pm === "bun" ? `bun run ${s}` : `npm run ${s}`;
   const out: CheckDef[] = [];
   for (const s of ["typecheck", "lint", "test"]) {
     const sc = scripts[s];
@@ -246,7 +272,10 @@ export async function loadChecks(folder: string): Promise<CheckDef[]> {
 
 // ---- 单步执行（优先原生 PTY，只缓存目标 PTY 且实时滚动截断；超时杀进程组） ----
 
-interface RollingBuf { dec: TextDecoder; text: string }
+interface RollingBuf {
+  dec: TextDecoder;
+  text: string;
+}
 
 function appendRolling(map: Map<number, RollingBuf>, id: number, b64: string) {
   let b = map.get(id);
@@ -255,7 +284,11 @@ function appendRolling(map: Map<number, RollingBuf>, id: number, b64: string) {
   if (b.text.length > MAX_RAW_BUF) b.text = b.text.slice(-MAX_RAW_BUF);
 }
 
-async function runCmdPty(command: string, cwd: string, timeoutMs = STEP_TIMEOUT_MS): Promise<{ code: number; output: string }> {
+async function runCmdPty(
+  command: string,
+  cwd: string,
+  timeoutMs = STEP_TIMEOUT_MS,
+): Promise<{ code: number; output: string }> {
   const bufs = new Map<number, RollingBuf>();
   const exits = new Map<number, number>();
   let want = -1;
@@ -270,7 +303,10 @@ async function runCmdPty(command: string, cwd: string, timeoutMs = STEP_TIMEOUT_
   };
   const finish = () => {
     if (!done || want < 0 || !exits.has(want)) return;
-    if (timer) { clearTimeout(timer); timer = 0; }
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
     done({ code: exits.get(want)!, output: readOut(want) });
     done = null;
   };
@@ -327,15 +363,29 @@ async function execStep(def: CheckDef, folder: string): Promise<CheckStepResult>
       code = r.code;
       output = r.output;
     } else {
-      const r = await transport.invoke<{ code: number | null; out: string }>("run_shell", { root: cwd, command: def.command }, STEP_TIMEOUT_MS);
+      const r = await transport.invoke<{ code: number | null; out: string }>(
+        "run_shell",
+        { root: cwd, command: def.command },
+        STEP_TIMEOUT_MS,
+      );
       code = r?.code ?? -1;
-      output = stripAnsi(String(r?.out || "")).trim().slice(-MAX_STEP_OUT);
+      output = stripAnsi(String(r?.out || ""))
+        .trim()
+        .slice(-MAX_STEP_OUT);
     }
   } catch (e) {
     code = -1;
     output = `启动检查失败：${e instanceof Error ? e.message : String(e)}`;
   }
-  return { name: def.name, command: def.command, ok: code === 0, code, ms: Math.round(performance.now() - t0), output, engine: def.engine };
+  return {
+    name: def.name,
+    command: def.command,
+    ok: code === 0,
+    code,
+    ms: Math.round(performance.now() - t0),
+    output,
+    engine: def.engine,
+  };
 }
 
 export function formatReportForChat(r: SelfCheckReport): string {
@@ -355,7 +405,9 @@ export function formatReportForChat(r: SelfCheckReport): string {
 
 export function formatFailurePrompt(r: SelfCheckReport): string {
   const failed = r.steps.filter((s) => !s.ok);
-  const body = failed.map((s) => `步骤「${s.name}」（${s.command}，退出码 ${s.code}）：\n\`\`\`\n${s.output.slice(-2000)}\n\`\`\``).join("\n\n");
+  const body = failed
+    .map((s) => `步骤「${s.name}」（${s.command}，退出码 ${s.code}）：\n\`\`\`\n${s.output.slice(-2000)}\n\`\`\``)
+    .join("\n\n");
   return `改后自检失败（${r.engineNote}），请根据下面输出定位并修复：\n\n${body}`;
 }
 
@@ -367,16 +419,20 @@ function isSessionDeleted(account: string, session: string | null): boolean {
   if (!session) return false;
   const s = useC2.getState();
   if (s.prefs.active !== account || s.current === session || s.splitSession === session) return false;
-  return !s.sessions.some(c => c.id === session);
+  return !s.sessions.some((c) => c.id === session);
 }
 
 function targetOf(opts: Partial<CheckTarget>): CheckTarget {
   const s = useC2.getState();
   const account = opts.account ?? s.prefs.active;
   const session = opts.session === undefined ? s.current : opts.session;
-  const turn = opts.turnKey !== undefined ? { turnKey: opts.turnKey, turnAt: opts.turnAt }
-    : session && session === s.current && account === s.prefs.active ? latestTurnOf(s.items) : null;
-  return { account, session, ...turn ?? { turnKey: null } };
+  const turn =
+    opts.turnKey !== undefined
+      ? { turnKey: opts.turnKey, turnAt: opts.turnAt }
+      : session && session === s.current && account === s.prefs.active
+        ? latestTurnOf(s.items)
+        : null;
+  return { account, session, ...(turn ?? { turnKey: null }) };
 }
 
 /** 立即跑一次项目的自检，锁在 loadChecks 之前同步占用；报告按 targetSession 投递绝不串会话。 */
@@ -392,7 +448,7 @@ export async function runSelfCheck(
   if (st.running[folder]) {
     let q = rerunQueued.get(folder);
     if (!q) rerunQueued.set(folder, (q = []));
-    const queued = q.find(x => x.account === account && x.session === targetSession && x.turnKey === target.turnKey);
+    const queued = q.find((x) => x.account === account && x.session === targetSession && x.turnKey === target.turnKey);
     if (queued) queued.postToChat ||= postToChat;
     else q.push({ ...target, postToChat, defs: opts.defs });
     return null;
@@ -429,13 +485,14 @@ export async function runSelfCheck(
     st.running[folder] = false;
     delete st.active[folder];
     emit();
-    if (rerunQueued.has(folder)) queueMicrotask(() => {
-      const q = rerunQueued.get(folder);
-      let next = q?.shift();
-      while (next && isSessionDeleted(next.account, next.session)) next = q?.shift();
-      if (q && !q.length) rerunQueued.delete(folder);
-      if (next) void runSelfCheck(folder, next);
-    });
+    if (rerunQueued.has(folder))
+      queueMicrotask(() => {
+        const q = rerunQueued.get(folder);
+        let next = q?.shift();
+        while (next && isSessionDeleted(next.account, next.session)) next = q?.shift();
+        if (q && !q.length) rerunQueued.delete(folder);
+        if (next) void runSelfCheck(folder, next);
+      });
   }
 
   if (report && postToChat && account === useC2.getState().prefs.active && !isSessionDeleted(account, targetSession)) {
@@ -457,7 +514,8 @@ interface WatchEntry {
 let watcherUnsub: (() => void) | null = null;
 const entries = new Map<string, WatchEntry>();
 
-const watchKey = (account: string, folder: string, session: string | null) => JSON.stringify([account, folder, session]);
+const watchKey = (account: string, folder: string, session: string | null) =>
+  JSON.stringify([account, folder, session]);
 
 function latestChangeMs(folder: string, session: string | null): number {
   const acts = useC2.getState().activities;
@@ -472,7 +530,10 @@ function latestChangeMs(folder: string, session: string | null): number {
 }
 
 function clearEntryTimer(e: WatchEntry) {
-  if (e.timer) { clearTimeout(e.timer); e.timer = 0; }
+  if (e.timer) {
+    clearTimeout(e.timer);
+    e.timer = 0;
+  }
   e.scheduledForMs = 0;
 }
 
@@ -515,7 +576,13 @@ export function startSelfCheckWatcher(silenceMs = SILENCE_MS): () => void {
     let e = entries.get(k);
     if (!e) {
       // 首次看到某个「项目 + 会话」（如打开历史会话或刚切过来）：只建基线，绝不因历史活动误触发
-      e = { baselineMs: latestChangeMs(folder, session), running: isRunning, armed: false, scheduledForMs: 0, timer: 0 };
+      e = {
+        baselineMs: latestChangeMs(folder, session),
+        running: isRunning,
+        armed: false,
+        scheduledForMs: 0,
+        timer: 0,
+      };
       entries.set(k, e);
     }
     return e;

@@ -10,7 +10,8 @@ export function reportError(where: string, e: unknown) {
   const text = e instanceof Error ? `${e.name}: ${e.message}\n${e.stack || ""}` : String(e);
   const key = text.split("\n", 1)[0].slice(0, 300); // 同一句错从不同地方抛出，调用栈不同，也算一个
   if (seen.has(key) || count >= 20) return;
-  seen.add(key); count++;
+  seen.add(key);
+  count++;
   invoke("log_error", { text: `[${where}] ${text}\nUA: ${navigator.userAgent}` }).catch(() => {});
 }
 
@@ -27,7 +28,8 @@ export async function noticeLastCrash() {
   const open = await ask({
     title: "上次 Urd 意外退出了",
     body: `出错的经过记在这个文件里，可以发给开发者看：\n${file}`,
-    ok: "打开所在文件夹", cancel: "知道了",
+    ok: "打开所在文件夹",
+    cancel: "知道了",
   });
   if (open) await native.call("ws.reveal", { path: file }).catch(() => {});
 }

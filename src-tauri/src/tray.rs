@@ -82,7 +82,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             "tray-quick" => crate::quick_entry::quick_entry_toggle(app.clone()),
             "tray-inbox" => {
                 crate::show_main(app);
-                let _ = app.emit_to(EventTarget::webview_window("main"), "urd-tray-open-inbox", ());
+                let _ = app.emit_to(
+                    EventTarget::webview_window("main"),
+                    "urd-tray-open-inbox",
+                    (),
+                );
             }
             "tray-quit" => app.exit(0),
             _ => {}
@@ -142,7 +146,8 @@ pub fn set_attention_badge(app: AppHandle, blocking: u32) -> tauri::Result<()> {
     let tray = app.try_state::<Tray>();
     if let Some(tray) = &tray {
         tray.status.set_text(status_text(blocking))?;
-        tray.icon.set_tooltip(Some(tooltip_text(&tray.name, blocking)))?;
+        tray.icon
+            .set_tooltip(Some(tooltip_text(&tray.name, blocking)))?;
     }
     let window = app.get_webview_window("main");
     #[cfg(target_os = "macos")]
@@ -157,7 +162,11 @@ pub fn set_attention_badge(app: AppHandle, blocking: u32) -> tauri::Result<()> {
     }
     #[cfg(windows)]
     if let Some(tray) = &tray {
-        let icon = if blocking == 0 { &tray.normal } else { &tray.pending };
+        let icon = if blocking == 0 {
+            &tray.normal
+        } else {
+            &tray.pending
+        };
         tray.icon.set_icon(Some(icon.clone()))?;
         if let Some(window) = &window {
             window.set_overlay_icon((blocking > 0).then(|| tray.overlay.clone()))?;
@@ -183,16 +192,28 @@ mod tests {
     #[test]
     fn tooltip_shows_pending_work() {
         assert_eq!(tooltip_text("Urd Desktop", 0), "Urd Desktop · 没有待处理");
-        assert_eq!(tooltip_text("Urd Desktop", 2), "Urd Desktop · 2 项需要你处理");
-        assert_eq!(tooltip_text("Urd Desktop", 100), "Urd Desktop · 99+ 项需要你处理");
+        assert_eq!(
+            tooltip_text("Urd Desktop", 2),
+            "Urd Desktop · 2 项需要你处理"
+        );
+        assert_eq!(
+            tooltip_text("Urd Desktop", 100),
+            "Urd Desktop · 99+ 项需要你处理"
+        );
     }
 
     #[test]
     fn dev_and_test_builds_are_told_apart() {
         assert_eq!(app_name("io.urd.desktop", false), "Urd Desktop");
         assert_eq!(app_name("io.urd.desktop", true), "Urd Desktop（开发）");
-        assert_eq!(app_name("io.urd.desktop.coretest", false), "Urd Desktop（测试）");
-        assert_eq!(app_name("io.urd.desktop.smoke", true), "Urd Desktop（其他）");
+        assert_eq!(
+            app_name("io.urd.desktop.coretest", false),
+            "Urd Desktop（测试）"
+        );
+        assert_eq!(
+            app_name("io.urd.desktop.smoke", true),
+            "Urd Desktop（其他）"
+        );
     }
 
     #[test]

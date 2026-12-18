@@ -88,7 +88,10 @@ async fn launchd(case: &str) {
                 let login = fs::read_to_string(dir.join("login-path")).unwrap();
                 let system = fs::read_to_string("/etc/paths").unwrap();
                 for expected in system.lines().filter(|p| p.starts_with('/')) {
-                    assert!(login.split(':').any(|p| p == expected), "missing system path: {expected}");
+                    assert!(
+                        login.split(':').any(|p| p == expected),
+                        "missing system path: {expected}"
+                    );
                 }
             }
         }
@@ -126,7 +129,9 @@ async fn mcp_path_is_runtime_only_and_explicit_override_wins() {
 #[test]
 #[ignore = "subprocess fixture"]
 fn launchd_fixture() {
-    let Ok(case) = std::env::var("URD_PATH_CASE") else { return };
+    let Ok(case) = std::env::var("URD_PATH_CASE") else {
+        return;
+    };
     let home = super::home();
     let override_path = format!("{}:/bin", home.join("override bin").display());
     match case.as_str() {
@@ -144,17 +149,33 @@ fn launchd_fixture() {
             assert_eq!(fs::read(home.join("probes")).unwrap(), b"x");
         }
         "override" => {
-            let out = run(&json!({ "exe": "urd-interactive-probe", "env": { "PATH": override_path } })).unwrap();
+            let out =
+                run(&json!({ "exe": "urd-interactive-probe", "env": { "PATH": override_path } }))
+                    .unwrap();
             assert_eq!(out["stdout"], format!("override:{override_path}\n"));
         }
         "deadline" => {
-            let out = run(&json!({ "exe": "sh", "args": ["-c", "printf '%s' \"$PATH\""] })).unwrap();
+            let out =
+                run(&json!({ "exe": "sh", "args": ["-c", "printf '%s' \"$PATH\""] })).unwrap();
             assert_eq!(out["code"], 0);
             let path = out["stdout"].as_str().unwrap();
-            assert!(std::env::split_paths(path).any(|dir| dir == Path::new("/usr/local/bin")), "{path}");
-            let pid: libc::pid_t = fs::read_to_string(home.join("shell-pid")).unwrap().parse().unwrap();
-            assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "probe shell still exists");
-            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            assert!(
+                std::env::split_paths(path).any(|dir| dir == Path::new("/usr/local/bin")),
+                "{path}"
+            );
+            let pid: libc::pid_t = fs::read_to_string(home.join("shell-pid"))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(
+                unsafe { libc::kill(pid, 0) },
+                -1,
+                "probe shell still exists"
+            );
+            assert_eq!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(libc::ESRCH)
+            );
         }
         "mcp" => tauri::async_runtime::block_on(async {
             let implicit = home.join("mcp-implicit-path");
@@ -164,12 +185,19 @@ fn launchd_fixture() {
                 { "name": "explicit", "command": "exec urd-mcp-path-probe", "env": { "URD_PATH_RECORD": explicit, "PATH": override_path } }
             ] });
             mcp_prefs(Some(original.clone())).await.unwrap();
-            mcp::set_mcp(serde_json::from_value(original["servers"].clone()).unwrap(), None).await;
+            mcp::set_mcp(
+                serde_json::from_value(original["servers"].clone()).unwrap(),
+                None,
+            )
+            .await;
             mcp::test_mcp().await; // Both probes exit after recording the actual subprocess environment.
             assert_eq!(mcp_prefs(None).await.unwrap(), Some(original));
             assert_eq!(fs::read_to_string(explicit).unwrap(), override_path);
             let actual = fs::read_to_string(implicit).unwrap();
-            assert!(std::env::split_paths(&actual).any(|dir| dir == home.join("profile bin")), "{actual}");
+            assert!(
+                std::env::split_paths(&actual).any(|dir| dir == home.join("profile bin")),
+                "{actual}"
+            );
             mcp::set_mcp(vec![], None).await;
         }),
         _ => panic!("unknown path test {case}"),

@@ -3,8 +3,9 @@ import { SEND_LIMIT } from "./attach/extract";
 import { splitMessage } from "./attach/format";
 import { editsIn, KIND, relOf, type ShownFile, type TurnFound } from "./turn-files";
 
-const TOTAL = 18000, PER_FILE = 4000;
-const short = (text: string) => text.length > 1500 ? text.slice(0, 1496) + "…已截断" : text;
+const TOTAL = 18000,
+  PER_FILE = 4000;
+const short = (text: string) => (text.length > 1500 ? text.slice(0, 1496) + "…已截断" : text);
 
 interface ReviewInput {
   ask: string;
@@ -13,7 +14,11 @@ interface ReviewInput {
   report: string | null;
 }
 
-interface ReviewDiff { text: string; omitted: number; records: boolean }
+interface ReviewDiff {
+  text: string;
+  omitted: number;
+  records: boolean;
+}
 
 export function buildReviewDraft({ ask, files, diffs, report }: ReviewInput) {
   const request = splitMessage(ask).rest.trim() || "（只有附件，没有文字说明）";
@@ -23,7 +28,13 @@ export function buildReviewDraft({ ask, files, diffs, report }: ReviewInput) {
   for (const [i, file] of files.entries()) {
     const diff = diffs.get(file.path);
     const path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-    const note = diff?.omitted ? `（省略 ${diff.omitted} 行）` : !file.lines ? diff?.records ? "（编辑记录已截断）" : "（二进制文件）" : "";
+    const note = diff?.omitted
+      ? `（省略 ${diff.omitted} 行）`
+      : !file.lines
+        ? diff?.records
+          ? "（编辑记录已截断）"
+          : "（二进制文件）"
+        : "";
     let entry = `${KIND[file.status]} ${path}${note}\n`;
     if (diff?.records && diff.text) entry += "没有快照，下面是 Claude 这一轮的编辑记录，不是净改动。\n";
     if (diff?.text) entry += diff.text + "\n";
@@ -38,7 +49,9 @@ export function buildReviewDraft({ ask, files, diffs, report }: ReviewInput) {
 }
 
 function hunks(change: { old?: string | null; new?: string; tool?: string; all?: boolean }) {
-  let old = 1, next = 1, start = true;
+  let old = 1,
+    next = 1,
+    start = true;
   const lines: string[] = [];
   for (const row of buildDiffRows(diffOf(change).ops)) {
     if (row.kind === "fold") {
@@ -47,9 +60,12 @@ function hunks(change: { old?: string | null; new?: string; tool?: string; all?:
       start = true;
       continue;
     }
-    if (start) lines.push(change.tool === "fs_edit"
-      ? `@@ 局部编辑（没有整文件行号${change.all ? "，全部替换" : ""}）@@`
-      : `@@ -${old} +${next} @@`);
+    if (start)
+      lines.push(
+        change.tool === "fs_edit"
+          ? `@@ 局部编辑（没有整文件行号${change.all ? "，全部替换" : ""}）@@`
+          : `@@ -${old} +${next} @@`,
+      );
     start = false;
     lines.push(row.op + row.text);
     if (row.op !== "+") old++;
@@ -62,7 +78,7 @@ export async function reviewDiffs(turn: TurnFound & { folder: string; session: s
   const { folder, files, range } = turn;
   const diffs = new Map<string, ReviewDiff>();
   const read = range ? (await import("./rewind/turn")).turnFileText : null;
-  const edits = range ? [] : editsIn(activities, turn).filter(a => !a.undone);
+  const edits = range ? [] : editsIn(activities, turn).filter((a) => !a.undone);
   let left = TOTAL;
   for (const file of files) {
     const result = { text: "", omitted: file.lines ? file.lines[0] + file.lines[1] : 0, records: !range };
@@ -74,7 +90,7 @@ export async function reviewDiffs(turn: TurnFound & { folder: string; session: s
       if (!change) continue;
       diff = hunks(change);
     } else {
-      const changes = edits.filter(a => relOf(a, folder) === file.path);
+      const changes = edits.filter((a) => relOf(a, folder) === file.path);
       if (!changes.length) continue;
       diff = changes.map(hunks).join("\n");
     }

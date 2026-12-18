@@ -53,8 +53,13 @@ function negPatternToRegExp(pat: string): RegExp | null {
   for (let i = 0; i < p.length; i++) {
     const c = p[i];
     if (c === "*" && p[i + 1] === "*") {
-      if (p[i + 2] === "/") { re += "(?:.*/)?"; i += 2; }
-      else { re += ".*"; i += 1; }
+      if (p[i + 2] === "/") {
+        re += "(?:.*/)?";
+        i += 2;
+      } else {
+        re += ".*";
+        i += 1;
+      }
     } else if (c === "*") {
       re += "[^/]*";
     } else if (c === "?") {
@@ -67,7 +72,11 @@ function negPatternToRegExp(pat: string): RegExp | null {
   }
   const prefix = anchored ? "^" : "(?:^|/)";
   const suffix = dirOnly ? "/.*$" : "(?:/.*)?$";
-  try { return new RegExp(prefix + re + suffix); } catch { return null; }
+  try {
+    return new RegExp(prefix + re + suffix);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -115,21 +124,27 @@ export async function applyWorktreeInclude(sourceRoot: string, targetRoot: strin
 
   const incText = await native.readText(incPath, 512 * 1024).catch(() => "");
   // 1. 拿被 git 忽略的未跟踪文件集合
-  const ignRes = await native.runGit(
-    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard"],
-    { cwd: srcReal, maxOutput: 4 * 1024 * 1024 },
-  );
-  try { requireCompleteGitCandidates(ignRes, "读取 git 忽略清单失败"); }
-  catch (e) { return EMPTY_REPORT(true, e instanceof Error ? e.message : String(e)); }
+  const ignRes = await native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-standard"], {
+    cwd: srcReal,
+    maxOutput: 4 * 1024 * 1024,
+  });
+  try {
+    requireCompleteGitCandidates(ignRes, "读取 git 忽略清单失败");
+  } catch (e) {
+    return EMPTY_REPORT(true, e instanceof Error ? e.message : String(e));
+  }
   const ignoredSet = new Set(parseZeroList(ignRes.stdout));
 
   // 2. 按 .worktreeinclude 拿匹配清单
-  const incRes = await native.runGit(
-    ["ls-files", "-z", "--others", "--ignored", "--exclude-from=.worktreeinclude"],
-    { cwd: srcReal, maxOutput: 4 * 1024 * 1024 },
-  );
-  try { requireCompleteGitCandidates(incRes, "解析 .worktreeinclude 失败"); }
-  catch (e) { return EMPTY_REPORT(true, e instanceof Error ? e.message : String(e)); }
+  const incRes = await native.runGit(["ls-files", "-z", "--others", "--ignored", "--exclude-from=.worktreeinclude"], {
+    cwd: srcReal,
+    maxOutput: 4 * 1024 * 1024,
+  });
+  try {
+    requireCompleteGitCandidates(incRes, "解析 .worktreeinclude 失败");
+  } catch (e) {
+    return EMPTY_REPORT(true, e instanceof Error ? e.message : String(e));
+  }
   const incList = parseZeroList(incRes.stdout);
 
   // 3. 只保留同时被 git 忽略的文件，并兜底应用嵌套目录的 ! 排除项
@@ -140,9 +155,9 @@ export async function applyWorktreeInclude(sourceRoot: string, targetRoot: strin
   if (!candidates.length) return EMPTY_REPORT(true);
 
   try {
-    const r = await native.call<Pick<WorktreeIncludeReport, "copied" | "skippedExisting" | "skippedSymlink" | "failed">>(
-      "fs.copyFiles", { from: srcReal, to: dstReal, files: candidates }, 120_000,
-    );
+    const r = await native.call<
+      Pick<WorktreeIncludeReport, "copied" | "skippedExisting" | "skippedSymlink" | "failed">
+    >("fs.copyFiles", { from: srcReal, to: dstReal, files: candidates }, 120_000);
     return { hasInclude: true, matched: candidates, ...r };
   } catch (e: any) {
     return { ...EMPTY_REPORT(true, `复制文件失败：${e?.message || String(e)}`), matched: candidates };
@@ -156,15 +171,23 @@ export function formatWorktreeIncludeNote(r: WorktreeIncludeReport): string {
   const parts: string[] = [];
   if (r.copied.length) parts.push(`已按 .worktreeinclude 复制 ${r.copied.length} 个被忽略文件`);
   if (r.skippedExisting.length) {
-    const sample = r.skippedExisting.slice(0, 5).join("、") + (r.skippedExisting.length > 5 ? ` 等 ${r.skippedExisting.length} 个` : "");
+    const sample =
+      r.skippedExisting.slice(0, 5).join("、") +
+      (r.skippedExisting.length > 5 ? ` 等 ${r.skippedExisting.length} 个` : "");
     parts.push(`目标已存在跳过：${sample}`);
   }
   if (r.skippedSymlink.length) {
-    const sample = r.skippedSymlink.slice(0, 3).map((x) => `${x.path}（${x.reason}）`).join("、");
+    const sample = r.skippedSymlink
+      .slice(0, 3)
+      .map((x) => `${x.path}（${x.reason}）`)
+      .join("、");
     parts.push(`跳过符号链接：${sample}`);
   }
   if (r.failed.length) {
-    const sample = r.failed.slice(0, 3).map((x) => `${x.path}（${x.reason}）`).join("、");
+    const sample = r.failed
+      .slice(0, 3)
+      .map((x) => `${x.path}（${x.reason}）`)
+      .join("、");
     parts.push(`未复制：${sample}`);
   }
   if (!parts.length) return ".worktreeinclude 没有匹配到需要复制的被忽略文件";

@@ -14,7 +14,11 @@ async function until(what: string, f: () => unknown, ms = 60_000) {
   throw new Error(`等不到：${what}`);
 }
 const out = (r: unknown) => native.writeData(FILE, JSON.stringify(r, null, 2));
-const shot = async (n: string) => { await sleep(400); const s = await native.snapshot({}); await native.call("fs.write", { path: `test/update-${n}.png`, b64: s.png }); };
+const shot = async (n: string) => {
+  await sleep(400);
+  const s = await native.snapshot({});
+  await native.call("fs.write", { path: `test/update-${n}.png`, b64: s.png });
+};
 const bar = () => document.querySelector<HTMLElement>('[aria-label="Urd 更新"]');
 const click = (root: ParentNode, text: string) => {
   const b = [...root.querySelectorAll("button")].find((x) => x.textContent === text);

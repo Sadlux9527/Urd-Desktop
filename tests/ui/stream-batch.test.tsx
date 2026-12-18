@@ -16,13 +16,18 @@ test("主栏和分屏按同一顺序显示混合流式事件，stats 刷出最�
 
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  root.render(<div style={{ display: "flex", height: "100vh" }}>
-    <section aria-label="主栏" style={{ display: "flex", width: "55%" }}><Chat /></section>
-    <SplitPane />
-  </div>);
+  root.render(
+    <div style={{ display: "flex", height: "100vh" }}>
+      <section aria-label="主栏" style={{ display: "flex", width: "55%" }}>
+        <Chat />
+      </section>
+      <SplitPane />
+    </div>,
+  );
   const panes = ["主栏", "分屏对话窗格"].map((name) => page.getByRole("region", { name }));
   const event = async (kind: string, text: string | object) => {
-    for (const session of ids) await chat({ t: "event", session, kind, text: typeof text === "string" ? text : JSON.stringify(text) });
+    for (const session of ids)
+      await chat({ t: "event", session, kind, text: typeof text === "string" ? text : JSON.stringify(text) });
   };
 
   try {
@@ -60,14 +65,18 @@ test("主栏和分屏按同一顺序显示混合流式事件，stats 刷出最�
     }
 
     for (const pane of panes) {
-      const rows = () => [...pane.element().querySelectorAll(".m.user .bubble, .m.ai .prose, .steps, .qcard .qt")]
-        .map((el) => el.classList.contains("steps") ? "步骤" : el.textContent?.trim());
+      const rows = () =>
+        [...pane.element().querySelectorAll(".m.user .bubble, .m.ai .prose, .steps, .qcard .qt")].map((el) =>
+          el.classList.contains("steps") ? "步骤" : el.textContent?.trim(),
+        );
       expect(rows()).toEqual(["帮我校验", "先给初步答复", "步骤", "要继续吗？", "等待确认"]);
       const steps = page.elementLocator(pane.element().querySelector(".steps-head")!);
       await expect.element(steps).toHaveAttribute("aria-expanded", "false");
       await steps.click();
       expect([...pane.element().querySelectorAll(".step-head .line")].map((el) => el.textContent)).toEqual([
-        "思考：交叉校验", "运行 echo test", "子任务：第二次校验",
+        "思考：交叉校验",
+        "运行 echo test",
+        "子任务：第二次校验",
       ]);
       await pane.getByRole("button", { name: "运行 echo test", exact: true }).click();
       await expect.element(pane.getByText("工具校验成功", { exact: true })).toBeVisible();

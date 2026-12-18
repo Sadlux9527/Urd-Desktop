@@ -9,13 +9,18 @@ type Slice = Pick<C2State, "fetchCloud" | "undoCloud" | "downloadCloudFile" | "s
 export function createCloudFilesSlice(set: SetC2, get: GetC2): Slice {
   const { invoke } = transport;
   return {
-    fetchCloud() { control({ t: "cloud_get" }).catch(() => {}); },
+    fetchCloud() {
+      control({ t: "cloud_get" }).catch(() => {});
+    },
     async undoCloud(rec, later) {
       if (!rec.ok || rec.undone || rec.running || !rec.path) return false;
       const account = accountWorkSignal();
       const err = await cloudUndo(rec.conv, rec.id);
       if (account.aborted) return false;
-      if (err !== null) { get().localNoteFor(rec.conv, `${rec.path}：没有撤销（${err}）`, "err"); return false; }
+      if (err !== null) {
+        get().localNoteFor(rec.conv, `${rec.path}：没有撤销（${err}）`, "err");
+        return false;
+      }
       set((st) => {
         const u = { ...st.cloudUndone, [`${rec.conv}:${rec.id}`]: true as const };
         for (const x of later) u[`${x.conv}:${x.id}`] = true;
@@ -42,12 +47,16 @@ export function createCloudFilesSlice(set: SetC2, get: GetC2): Slice {
     showDownload(path) {
       const account = accountWorkSignal();
       const d = get().downloads[path];
-      if (d?.local) invoke("download_show", { path: d.local }).catch((e: any) => {
-        if (account.aborted) return;
-        // 已经被挪走或删了：回到「下载」，能再下一次
-        set((st) => { const { [path]: _gone, ...rest } = st.downloads; return { downloads: rest }; });
-        get().localNote(`打不开文件夹：${e?.message || e}`, "warn");
-      });
+      if (d?.local)
+        invoke("download_show", { path: d.local }).catch((e: any) => {
+          if (account.aborted) return;
+          // 已经被挪走或删了：回到「下载」，能再下一次
+          set((st) => {
+            const { [path]: _gone, ...rest } = st.downloads;
+            return { downloads: rest };
+          });
+          get().localNote(`打不开文件夹：${e?.message || e}`, "warn");
+        });
     },
   };
 }

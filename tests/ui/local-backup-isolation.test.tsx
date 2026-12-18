@@ -12,7 +12,10 @@ afterEach(async () => {
 
 test("a restore reading from disk is cancelled on account change", async () => {
   let finish!: (value: [string, boolean]) => void;
-  fake.on.backup_read = () => new Promise<[string, boolean]>((resolve) => { finish = resolve; });
+  fake.on.backup_read = () =>
+    new Promise<[string, boolean]>((resolve) => {
+      finish = resolve;
+    });
   const running = restore("fixture.tgz");
   await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
   await state().switchAccount("c2");

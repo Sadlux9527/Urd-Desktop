@@ -6,12 +6,15 @@ import { transport } from "../bridge";
 const FILE_EVENT = /^file_(part|done|error|list|data|removed)$/;
 export const isFileEvent = (kind: string) => FILE_EVENT.test(kind);
 
-export class Refused extends Error { refused = true }
+export class Refused extends Error {
+  refused = true;
+}
 export const refused = (e: unknown) => !!(e as any)?.refused;
 export const newId = (p: string) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 export function b64bytes(b64: string) {
-  const bin = atob(b64), out = new Uint8Array(bin.length);
+  const bin = atob(b64),
+    out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
@@ -25,13 +28,27 @@ let online = true;
 const waiters = new Set<() => void>();
 const backSubs = new Set<() => void>();
 /** 断线后又连上时调 fn（远程终端要重新接上：服务器只把画面发给打开它的那条连接）。 */
-export function onReconnect(fn: () => void) { backSubs.add(fn); return () => { backSubs.delete(fn); }; }
+export function onReconnect(fn: () => void) {
+  backSubs.add(fn);
+  return () => {
+    backSubs.delete(fn);
+  };
+}
 /** store 在连接状态变化时告诉这里。 */
 export function setOnline(v: boolean) {
   const back = v && !online;
   online = v;
-  if (v) { for (const w of [...waiters]) w(); }
-  if (back) for (const f of [...backSubs]) { try { f(); } catch { /* */ } }
+  if (v) {
+    for (const w of [...waiters]) w();
+  }
+  if (back)
+    for (const f of [...backSubs]) {
+      try {
+        f();
+      } catch {
+        /* */
+      }
+    }
 }
 export const isOnline = () => online;
 let accountWork = new AbortController();
@@ -51,7 +68,10 @@ export async function askAgain<T>(
   task?: AbortSignal,
 ): Promise<T> {
   const account = accountWorkSignal();
-  const check = () => { account.throwIfAborted(); task?.throwIfAborted(); };
+  const check = () => {
+    account.throwIfAborted();
+    task?.throwIfAborted();
+  };
   check();
   let abort!: () => void;
   const cancelled = new Promise<never>((_, reject) => {
@@ -62,7 +82,8 @@ export async function askAgain<T>(
   try {
     for (let tries = 0; ; tries++) {
       check();
-      let timer: ReturnType<typeof setTimeout> | undefined, off = () => {};
+      let timer: ReturnType<typeof setTimeout> | undefined,
+        off = () => {};
       try {
         const answer = new Promise<T>((resolve, reject) => {
           off = wait(resolve, reject);
@@ -84,10 +105,16 @@ export async function askAgain<T>(
           timer = setTimeout(() => resolve(wasOnline), wasOnline ? 3000 : 9 * 60_000);
           if (!wasOnline) waiters.add(up);
         });
-        try { if (!(await Promise.race([cancelled, pause]))) throw e; }
-        finally { waiters.delete(up); }
+        try {
+          if (!(await Promise.race([cancelled, pause]))) throw e;
+        } finally {
+          waiters.delete(up);
+        }
         if (!wasOnline) tries--;
-      } finally { clearTimeout(timer); off(); }
+      } finally {
+        clearTimeout(timer);
+        off();
+      }
     }
   } finally {
     account.removeEventListener("abort", abort);
@@ -95,26 +122,52 @@ export async function askAgain<T>(
   }
 }
 
-interface Wait { kinds: string[]; match?: (a: any, kind: string) => boolean; ok: (a: any) => void; bad: (e: Error) => void }
+interface Wait {
+  kinds: string[];
+  match?: (a: any, kind: string) => boolean;
+  ok: (a: any) => void;
+  bad: (e: Error) => void;
+}
 const waits = new Map<string, Wait>();
 
 export function onFileAnswer(kind: string, text: string) {
-  let a: any; try { a = JSON.parse(text); } catch { return; }
+  let a: any;
+  try {
+    a = JSON.parse(text);
+  } catch {
+    return;
+  }
   const w = waits.get(a?.id);
   if (!w) return;
   if (kind === "file_error") w.bad(new Refused(a.error || "服务器拒绝了"));
   else if (w.kinds.includes(kind) && (!w.match || w.match(a, kind))) w.ok({ kind, ...a });
 }
 
-export function cloudAsk(msg: any, kinds: string[], match?: (a: any, kind: string) => boolean, task?: AbortSignal): Promise<any> {
-  return askAgain(msg, (ok, bad) => {
-    const w: Wait = { kinds, match, ok, bad };
-    waits.set(msg.id, w);
-    return () => { if (waits.get(msg.id) === w) waits.delete(msg.id); };
-  }, 30_000, task);
+export function cloudAsk(
+  msg: any,
+  kinds: string[],
+  match?: (a: any, kind: string) => boolean,
+  task?: AbortSignal,
+): Promise<any> {
+  return askAgain(
+    msg,
+    (ok, bad) => {
+      const w: Wait = { kinds, match, ok, bad };
+      waits.set(msg.id, w);
+      return () => {
+        if (waits.get(msg.id) === w) waits.delete(msg.id);
+      };
+    },
+    30_000,
+    task,
+  );
 }
 
-export interface CloudEntry { name: string; dir: boolean; size?: number }
+export interface CloudEntry {
+  name: string;
+  dir: boolean;
+  size?: number;
+}
 /** 容器里一个文件夹的内容（"" 是工作文件夹本身）；more：太多了没列全。 */
 export async function cloudList(path: string): Promise<{ entries: CloudEntry[]; more: boolean }> {
   const a = await cloudAsk({ t: "file_list", id: newId("l"), path }, ["file_list"]);
@@ -126,21 +179,24 @@ export const cloudRemove = (path: string) => cloudAsk({ t: "file_remove", id: ne
 export async function cloudPart(id: string, path: string, offset: number, task = accountWorkSignal()) {
   const a = await cloudAsk({ t: "file_get", id, path, offset }, ["file_data"], (x) => x.offset === offset, task);
   const bytes = b64bytes(a.data || "");
-  if (await sha256hex(bytes) !== a.sum) throw new Error("有一块数据传坏了，请重新下载");
+  if ((await sha256hex(bytes)) !== a.sum) throw new Error("有一块数据传坏了，请重新下载");
   task.throwIfAborted();
   return { bytes, data: a.data as string, size: a.size as number, at: a.at, last: !!a.last };
 }
 
 /** 下载到这台电脑的「下载」文件夹，返回本机路径。 */
 export async function downloadCloud(path: string, onProgress: (got: number, size: number) => void): Promise<string> {
-  const id = newId("d"), task = accountWorkSignal();
+  const id = newId("d"),
+    task = accountWorkSignal();
   await transport.invoke("download_begin", { id, name: path.slice(path.lastIndexOf("/") + 1) });
   try {
-    let size: number | null = null, at: unknown = null;
+    let size: number | null = null,
+      at: unknown = null;
     for (let offset = 0; ;) {
       const p = await cloudPart(id, path, offset, task);
       if (size !== null && (p.size !== size || p.at !== at)) throw new Error("下载时文件变了，请重新下载");
-      size = p.size; at = p.at;
+      size = p.size;
+      at = p.at;
       await transport.invoke("download_write", { id, data: p.data });
       task.throwIfAborted();
       offset += p.bytes.length;

@@ -10,7 +10,17 @@
 // 项目 id = 文件夹真实路径的 SHA-256 前 16 位，换账号仍然共享。
 import { create } from "zustand";
 import * as native from "../native";
-import { books, decks, extract, kindOf, newId as attId, ocrPage, officeNow, unsupportedHint, type Att } from "../attach/extract";
+import {
+  books,
+  decks,
+  extract,
+  kindOf,
+  newId as attId,
+  ocrPage,
+  officeNow,
+  unsupportedHint,
+  type Att,
+} from "../attach/extract";
 import { baseName } from "../paths";
 import { rawBlock, type SentAttachment } from "../attach/format";
 import type { ArtKind } from "../artifacts/store";
@@ -53,11 +63,17 @@ async function readTextRel(r: string): Promise<string> {
 }
 const writeJson = (r: string, v: unknown) => native.writeData(r, JSON.stringify(v, null, 1));
 async function listDir(r: string): Promise<{ name: string; type: string }[]> {
-  try { return (await native.call<{ entries: { name: string; type: string }[] }>("fs.list", { path: r })).entries; }
-  catch { return []; }
+  try {
+    return (await native.call<{ entries: { name: string; type: string }[] }>("fs.list", { path: r })).entries;
+  } catch {
+    return [];
+  }
 }
 const subId = (p: "s" | "d") => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const checkSub = (id: string) => { if (!SUB_RE.test(id)) throw new Error("id 不对：" + id); return id; };
+const checkSub = (id: string) => {
+  if (!SUB_RE.test(id)) throw new Error("id 不对：" + id);
+  return id;
+};
 
 async function sha256(data: string | Uint8Array): Promise<string> {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
@@ -66,13 +82,25 @@ async function sha256(data: string | Uint8Array): Promise<string> {
 }
 
 export async function available(): Promise<boolean> {
-  return (await native.has("fs.write")) && (await native.has("fs.list")) && (await native.has("fs.remove")) && (await native.has("fs.stat"));
+  return (
+    (await native.has("fs.write")) &&
+    (await native.has("fs.list")) &&
+    (await native.has("fs.remove")) &&
+    (await native.has("fs.stat"))
+  );
 }
 
 // ---------- 界面状态：哪个项目的资料页开着、记到项目的草稿、数据版本号 ----------
 
 /** 「记到项目」的草稿；edit 有值时是改一条已有的决定（保存走 correctDecision） */
-export interface DecisionDraft { folder: string; session: string | null; sessionTitle: string; text: string; samples: { lang: string; code: string }[]; edit?: Decision }
+export interface DecisionDraft {
+  folder: string;
+  session: string | null;
+  sessionTitle: string;
+  text: string;
+  samples: { lang: string; code: string }[];
+  edit?: Decision;
+}
 interface ProjState {
   /** 每次写入项目数据就加 1，输入框据此重拼上下文 */
   rev: number;
@@ -85,18 +113,36 @@ interface ProjState {
 }
 export type ProjTab = "sources" | "notes" | "memory" | "design";
 export const useProject = create<ProjState>((set, get) => ({
-  rev: 0, page: null, draft: null,
-  bump() { set({ rev: get().rev + 1 }); },
-  openPage(folder, tab = "sources") { set({ page: { folder, tab } }); },
-  closePage() { set({ page: null }); },
-  setDraft(d) { set({ draft: d }); },
+  rev: 0,
+  page: null,
+  draft: null,
+  bump() {
+    set({ rev: get().rev + 1 });
+  },
+  openPage(folder, tab = "sources") {
+    set({ page: { folder, tab } });
+  },
+  closePage() {
+    set({ page: null });
+  },
+  setDraft(d) {
+    set({ draft: d });
+  },
 }));
 const projInfoCache = new Map<string, ProjectInfo | null>();
-const changed = () => { projInfoCache.clear(); useProject.getState().bump(); };
+const changed = () => {
+  projInfoCache.clear();
+  useProject.getState().bump();
+};
 
 // ---------- 项目 ----------
 
-export interface ProjectInfo { id: string; folder: string; name: string; created: number }
+export interface ProjectInfo {
+  id: string;
+  folder: string;
+  name: string;
+  created: number;
+}
 
 const idCache = new Map<string, Promise<{ id: string; real: string }>>();
 
@@ -120,8 +166,14 @@ export async function getProject(folder: string, create = false): Promise<Projec
   const { id, real } = await projectId(folder);
   if (!create && projInfoCache.has(id)) return projInfoCache.get(id)!;
   const info = await readJson<ProjectInfo>(rel(id, "project.json"));
-  if (info) { projInfoCache.set(id, info); return info; }
-  if (!create) { projInfoCache.set(id, null); return null; }
+  if (info) {
+    projInfoCache.set(id, info);
+    return info;
+  }
+  if (!create) {
+    projInfoCache.set(id, null);
+    return null;
+  }
   const fresh: ProjectInfo = { id, folder: real, name: baseName(real), created: Date.now() };
   await writeJson(rel(id, "project.json"), fresh);
   projInfoCache.set(id, fresh);
@@ -141,14 +193,22 @@ export async function writeNotes(folder: string, text: string): Promise<void> {
 
 export type DecisionStatus = "active" | "corrected" | "deleted";
 export interface Decision {
-  id: string; text: string; sample?: { lang: string; code: string };
-  session: string | null; sessionTitle?: string;
-  created: number; updated: number; status: DecisionStatus;
-  replaces?: string; replacedBy?: string;
+  id: string;
+  text: string;
+  sample?: { lang: string; code: string };
+  session: string | null;
+  sessionTitle?: string;
+  created: number;
+  updated: number;
+  status: DecisionStatus;
+  replaces?: string;
+  replacedBy?: string;
 }
 
 export async function listDecisions(pid: string): Promise<Decision[]> {
-  const files = (await listDir(rel(pid, "memory"))).filter((e) => e.type === "file" && /^d[0-9a-z]+\.json$/.test(e.name));
+  const files = (await listDir(rel(pid, "memory"))).filter(
+    (e) => e.type === "file" && /^d[0-9a-z]+\.json$/.test(e.name),
+  );
   const all = await Promise.all(files.map((e) => readJson<Decision>(rel(pid, "memory", e.name)).catch(() => null)));
   const records = all.filter((d): d is Decision => !!d).sort((a, b) => b.created - a.created);
   // 以新版的替换关系为准。旧文件可能没来得及更新，删除新版也不能让上一版重新生效。
@@ -158,15 +218,31 @@ export async function listDecisions(pid: string): Promise<Decision[]> {
   }
   for (const d of records) {
     const next = replaced.get(d.id);
-    if (next && d.status === "active") { d.status = "corrected"; d.replacedBy = next; }
+    if (next && d.status === "active") {
+      d.status = "corrected";
+      d.replacedBy = next;
+    }
   }
   return records;
 }
 
-export async function addDecision(folder: string, d: { text: string; sample?: Decision["sample"]; session: string | null; sessionTitle?: string; replaces?: string }): Promise<Decision> {
+export async function addDecision(
+  folder: string,
+  d: { text: string; sample?: Decision["sample"]; session: string | null; sessionTitle?: string; replaces?: string },
+): Promise<Decision> {
   const p = (await getProject(folder, true))!;
   const now = Date.now();
-  const dec: Decision = { id: subId("d"), text: d.text.trim(), sample: d.sample, session: d.session, sessionTitle: d.sessionTitle, created: now, updated: now, status: "active", replaces: d.replaces };
+  const dec: Decision = {
+    id: subId("d"),
+    text: d.text.trim(),
+    sample: d.sample,
+    session: d.session,
+    sessionTitle: d.sessionTitle,
+    created: now,
+    updated: now,
+    status: "active",
+    replaces: d.replaces,
+  };
   if (!dec.text) throw new Error("内容是空的");
   await writeJson(rel(p.id, "memory", dec.id + ".json"), dec);
   changed();
@@ -174,53 +250,99 @@ export async function addDecision(folder: string, d: { text: string; sample?: De
 }
 
 /** 改一条决定：旧的标成「已更正」，另存一条新的（记着替换关系），历史不丢。 */
-export async function correctDecision(folder: string, old: Decision, text: string, sample?: Decision["sample"]): Promise<Decision> {
+export async function correctDecision(
+  folder: string,
+  old: Decision,
+  text: string,
+  sample?: Decision["sample"],
+): Promise<Decision> {
   const p = (await getProject(folder, true))!;
   const path = rel(p.id, "memory", checkSub(old.id) + ".json");
-  const next = await addDecision(folder, { text, sample, session: old.session, sessionTitle: old.sessionTitle, replaces: old.id });
+  const next = await addDecision(folder, {
+    text,
+    sample,
+    session: old.session,
+    sessionTitle: old.sessionTitle,
+    replaces: old.id,
+  });
   // 新记录已提交。旧文件的反向链接只为兼容旧版，写失败也不要提示重试、再建一份新版。
-  await writeJson(path, { ...old, status: "corrected", replacedBy: next.id, updated: Date.now() } satisfies Decision).catch(() => {});
+  await writeJson(path, {
+    ...old,
+    status: "corrected",
+    replacedBy: next.id,
+    updated: Date.now(),
+  } satisfies Decision).catch(() => {});
   return next;
 }
 
 export async function setDecisionStatus(folder: string, d: Decision, status: DecisionStatus): Promise<void> {
   const p = (await getProject(folder, true))!;
-  await writeJson(rel(p.id, "memory", checkSub(d.id) + ".json"), { ...d, status, updated: Date.now() } satisfies Decision);
+  await writeJson(rel(p.id, "memory", checkSub(d.id) + ".json"), {
+    ...d,
+    status,
+    updated: Date.now(),
+  } satisfies Decision);
   changed();
 }
 
 // ---------- 固定资料 ----------
 
-export interface Chunk { n: number; title: string; text: string }
+export interface Chunk {
+  n: number;
+  title: string;
+  text: string;
+}
 export interface SourceEntry {
-  id: string; path: string; name: string; kind: string;
-  size: number; mtimeMs: number; hash: string;
-  chunks: number; chars: number; added: number; indexed: number;
-  status: "ok" | "partial" | "failed" | "missing"; error?: string; notes: string[];
+  id: string;
+  path: string;
+  name: string;
+  kind: string;
+  size: number;
+  mtimeMs: number;
+  hash: string;
+  chunks: number;
+  chars: number;
+  added: number;
+  indexed: number;
+  status: "ok" | "partial" | "failed" | "missing";
+  error?: string;
+  notes: string[];
 }
 
-export const listSources = async (pid: string) => (await readJson<SourceEntry[]>(rel(pid, "sources", "index.json"))) ?? [];
+export const listSources = async (pid: string) =>
+  (await readJson<SourceEntry[]>(rel(pid, "sources", "index.json"))) ?? [];
 const saveSources = (pid: string, list: SourceEntry[]) => writeJson(rel(pid, "sources", "index.json"), list);
-export const readChunks = async (pid: string, sid: string) => (await readJson<{ chunks: Chunk[] }>(rel(pid, "sources", checkSub(sid) + ".json")))?.chunks ?? [];
+export const readChunks = async (pid: string, sid: string) =>
+  (await readJson<{ chunks: Chunk[] }>(rel(pid, "sources", checkSub(sid) + ".json")))?.chunks ?? [];
 
 /** 用附件那套提取读出一份文件，按页、段落或工作表切块。 */
-export async function chunkFile(path: string): Promise<{ kind: string; chunks: Chunk[]; status: "ok" | "partial"; notes: string[] }> {
+export async function chunkFile(
+  path: string,
+): Promise<{ kind: string; chunks: Chunk[]; status: "ok" | "partial"; notes: string[] }> {
   const name = baseName(path);
   const k = kindOf(name);
   if (k === "image") throw new Error("图片不能当资料（只收文字）");
   if (!k) throw new Error(unsupportedHint(name));
   const st = await native.stat(path);
-  let a: Att = await extract({ id: attId(), name, path, kind: k, size: st.size ?? 0, status: "reading", notes: [] }, { path });
+  let a: Att = await extract(
+    { id: attId(), name, path, kind: k, size: st.size ?? 0, status: "reading", notes: [] },
+    { path },
+  );
   try {
     if (a.status === "failed") throw new Error(a.error || "读不出来");
     const notes = [...a.notes];
     if (a.status === "scan" && a.pages) {
-      const want = a.pages.filter((p) => p.chars < 5).map((p) => p.page).slice(0, OCR_PAGES_MAX);
+      const want = a.pages
+        .filter((p) => p.chars < 5)
+        .map((p) => p.page)
+        .slice(0, OCR_PAGES_MAX);
       const pages = [...a.pages];
       for (const n of want) pages[n - 1] = await ocrPage(path, n);
       a = { ...a, pages };
       notes.length = 0;
-      notes.push(`扫描件，识别了 ${want.length} 页文字${(a.pageCount ?? 0) > OCR_PAGES_MAX ? `（只识别前 ${OCR_PAGES_MAX} 页）` : ""}`);
+      notes.push(
+        `扫描件，识别了 ${want.length} 页文字${(a.pageCount ?? 0) > OCR_PAGES_MAX ? `（只识别前 ${OCR_PAGES_MAX} 页）` : ""}`,
+      );
     }
     const raw: { title: string; text: string }[] = [];
     switch (a.kind) {
@@ -238,25 +360,37 @@ export async function chunkFile(path: string): Promise<{ kind: string; chunks: C
         break;
       case "sheet":
       case "csv": {
-        const off = officeNow(), book = books.get(a.id);
+        const off = officeNow(),
+          book = books.get(a.id);
         if (!off || !book) throw new Error("表格没加载上");
         for (const sh of a.sheets ?? []) {
           if (!sh.ref || sh.hidden) continue;
           const r = off.defaultRange(sh.ref, 2000);
           if (!r) continue;
           const md = off.sliceSheet(book.book, sh.name, r).md;
-          raw.push({ title: (a.sheets!.length > 1 ? `工作表「${sh.name}」` : "表格") + (r !== sh.ref ? `（前 2000 行）` : ""), text: md });
+          raw.push({
+            title: (a.sheets!.length > 1 ? `工作表「${sh.name}」` : "表格") + (r !== sh.ref ? `（前 2000 行）` : ""),
+            text: md,
+          });
         }
         break;
       }
       case "text": {
         // 按 Markdown 标题分段，没有标题就整篇按段落拼
         const lines = (a.text ?? "").split(/\r?\n/);
-        let title = "", buf: string[] = [];
-        const flush = () => { const t = buf.join("\n").trim(); if (t) raw.push({ title: title || "正文", text: t }); buf = []; };
+        let title = "",
+          buf: string[] = [];
+        const flush = () => {
+          const t = buf.join("\n").trim();
+          if (t) raw.push({ title: title || "正文", text: t });
+          buf = [];
+        };
         for (const ln of lines) {
           const h = /^#{1,4}\s+(.+)$/.exec(ln);
-          if (h) { flush(); title = h[1].trim().slice(0, 80); }
+          if (h) {
+            flush();
+            title = h[1].trim().slice(0, 80);
+          }
           buf.push(ln);
         }
         flush();
@@ -266,12 +400,19 @@ export async function chunkFile(path: string): Promise<{ kind: string; chunks: C
     const chunks: Chunk[] = [];
     for (const r of raw) {
       const parts = pack(r.text);
-      parts.forEach((t, i) => chunks.push({ n: chunks.length + 1, title: parts.length > 1 ? `${r.title}（${i + 1}/${parts.length}）` : r.title, text: t }));
+      parts.forEach((t, i) =>
+        chunks.push({
+          n: chunks.length + 1,
+          title: parts.length > 1 ? `${r.title}（${i + 1}/${parts.length}）` : r.title,
+          text: t,
+        }),
+      );
     }
     if (!chunks.length) throw new Error("没有读到文字");
     return { kind: a.kind, chunks, status: a.status === "partial" ? "partial" : "ok", notes };
   } finally {
-    books.delete(a.id); decks.delete(a.id);
+    books.delete(a.id);
+    decks.delete(a.id);
   }
 }
 
@@ -283,7 +424,10 @@ const sourceListLocks = new Map<string, Promise<unknown>>();
 function withSourceListLock<T>(pid: string, fn: () => Promise<T>): Promise<T> {
   const prev = sourceListLocks.get(pid) ?? Promise.resolve();
   const next = prev.then(fn, fn);
-  sourceListLocks.set(pid, next.catch(() => undefined));
+  sourceListLocks.set(
+    pid,
+    next.catch(() => undefined),
+  );
   return next;
 }
 
@@ -304,7 +448,21 @@ export async function addSource(folder: string, path: string): Promise<SourceEnt
 async function indexSource(pid: string, path: string, old?: SourceEntry): Promise<SourceEntry> {
   const id = old?.id ?? subId("s");
   const now = Date.now();
-  const base: SourceEntry = old ?? { id, path, name: baseName(path), kind: "", size: 0, mtimeMs: 0, hash: "", chunks: 0, chars: 0, added: now, indexed: 0, status: "ok", notes: [] };
+  const base: SourceEntry = old ?? {
+    id,
+    path,
+    name: baseName(path),
+    kind: "",
+    size: 0,
+    mtimeMs: 0,
+    hash: "",
+    chunks: 0,
+    chars: 0,
+    added: now,
+    indexed: 0,
+    status: "ok",
+    notes: [],
+  };
   try {
     const st = await native.stat(path);
     if (!st.exists) return { ...base, status: "missing", error: "原文件不在了" };
@@ -313,9 +471,17 @@ async function indexSource(pid: string, path: string, old?: SourceEntry): Promis
     await writeJson(rel(pid, "sources", id + ".json"), { path, chunks: r.chunks });
     indexes.get(pid)?.idx.setSource(id, docsOf(base, r.chunks));
     return {
-      ...base, kind: r.kind, size: st.size ?? 0, mtimeMs: st.mtimeMs ?? 0, hash,
-      chunks: r.chunks.length, chars: r.chunks.reduce((n, c) => n + c.text.length, 0), indexed: now,
-      status: r.status, error: undefined, notes: r.notes,
+      ...base,
+      kind: r.kind,
+      size: st.size ?? 0,
+      mtimeMs: st.mtimeMs ?? 0,
+      hash,
+      chunks: r.chunks.length,
+      chars: r.chunks.reduce((n, c) => n + c.text.length, 0),
+      indexed: now,
+      status: r.status,
+      error: undefined,
+      notes: r.notes,
     };
   } catch (e) {
     return { ...base, status: "failed", error: e instanceof Error ? e.message : String(e), indexed: now };
@@ -327,7 +493,10 @@ export async function removeSource(folder: string, sid: string): Promise<void> {
   if (!p) return;
   await withSourceListLock(p.id, async () => {
     const cur = await listSources(p.id);
-    await saveSources(p.id, cur.filter((s) => s.id !== sid));
+    await saveSources(
+      p.id,
+      cur.filter((s) => s.id !== sid),
+    );
   });
   await native.call("fs.remove", { path: rel(p.id, "sources", checkSub(sid) + ".json") }).catch(() => {});
   indexes.get(p.id)?.idx.removeSource(sid);
@@ -345,11 +514,16 @@ export function refreshSources(pid: string): Promise<{ rebuilt: number; missing:
   if (active) return active;
   const run = (async () => {
     const snap = await listSources(pid);
-    let rebuilt = 0, missing = 0;
+    let rebuilt = 0,
+      missing = 0;
     const updates = new Map<string, { origIndexed: number; entry: SourceEntry }>();
     for (const s of snap) {
       let st: native.FsStat;
-      try { st = await native.stat(s.path); } catch { continue; }
+      try {
+        st = await native.stat(s.path);
+      } catch {
+        continue;
+      }
       if (!st.exists) {
         missing++;
         indexes.get(pid)?.idx.removeSource(s.id);
@@ -435,16 +609,39 @@ export async function searchBlocks(folder: string, q: string, k = HITS_MAX): Pro
   if (!p) return [];
   const idx = await indexFor(p.id);
   return idx.search(q, k).map((h) => {
-    const b = rawBlock({ name: h.doc.source, type: "project-source", path: h.doc.path, range: h.doc.title, key: `${h.doc.sid}:${h.doc.n}` }, h.doc.text);
+    const b = rawBlock(
+      {
+        name: h.doc.source,
+        type: "project-source",
+        path: h.doc.path,
+        range: h.doc.title,
+        key: `${h.doc.sid}:${h.doc.n}`,
+      },
+      h.doc.text,
+    );
     return b;
   });
 }
 
 // ---------- 设计规范 ----------
 
-export interface RefComp { artifact: string; title: string; kind: ArtKind; source: string }
-export interface DesignVersion { n: number; at: number; tokens: unknown; usage: string; components: RefComp[] }
-export interface DesignMeta { current: number; versions: { n: number; at: number; vars: number }[] }
+export interface RefComp {
+  artifact: string;
+  title: string;
+  kind: ArtKind;
+  source: string;
+}
+export interface DesignVersion {
+  n: number;
+  at: number;
+  tokens: unknown;
+  usage: string;
+  components: RefComp[];
+}
+export interface DesignMeta {
+  current: number;
+  versions: { n: number; at: number; vars: number }[];
+}
 
 export const designMeta = (pid: string) => readJson<DesignMeta>(rel(pid, "design", "meta.json"));
 export async function readDesign(pid: string, n?: number): Promise<DesignVersion | null> {
@@ -455,7 +652,10 @@ export async function readDesign(pid: string, n?: number): Promise<DesignVersion
 }
 
 /** 存一版新规范（只加不改，成品记的旧版本号一直有效）。 */
-export async function saveDesign(folder: string, d: { tokens: unknown; usage: string; components: RefComp[] }): Promise<DesignVersion> {
+export async function saveDesign(
+  folder: string,
+  d: { tokens: unknown; usage: string; components: RefComp[] },
+): Promise<DesignVersion> {
   const p = (await getProject(folder, true))!;
   const css = tokensToCss(d.tokens);
   const meta = (await designMeta(p.id)) ?? { current: 0, versions: [] };
@@ -463,12 +663,20 @@ export async function saveDesign(folder: string, d: { tokens: unknown; usage: st
   const ver: DesignVersion = { n, at: Date.now(), tokens: d.tokens, usage: d.usage, components: d.components };
   await writeJson(rel(p.id, "design", `v${n}.json`), ver);
   await writeJson(rel(p.id, "design", "tokens.json"), d.tokens);
-  await writeJson(rel(p.id, "design", "meta.json"), { current: n, versions: [...meta.versions, { n, at: ver.at, vars: css.vars.length }] } satisfies DesignMeta);
+  await writeJson(rel(p.id, "design", "meta.json"), {
+    current: n,
+    versions: [...meta.versions, { n, at: ver.at, vars: css.vars.length }],
+  } satisfies DesignMeta);
   changed();
   return ver;
 }
 
-export interface CssVar { name: string; value: string; path: string; type?: string }
+export interface CssVar {
+  name: string;
+  value: string;
+  path: string;
+  type?: string;
+}
 
 /**
  * Design Tokens（W3C 社区组格式：$value、$type，组可以继承 $type）→ :root 上的 CSS 变量。
@@ -476,15 +684,31 @@ export interface CssVar { name: string; value: string; path: string; type?: stri
  * 阴影、排版这类组合值暂不支持，列在 skipped 里。
  */
 export function tokensToCss(tokens: unknown): { css: string; vars: CssVar[]; skipped: string[] } {
-  const vars: CssVar[] = [], skipped: string[] = [];
-  const nameOf = (path: string[]) => "--" + path.map((k) => k.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")).filter(Boolean).join("-");
-  const ref = (s: string) => { const m = /^\{([^{}]+)\}$/.exec(s.trim()); return m ? `var(${nameOf(m[1].split("."))})` : null; };
+  const vars: CssVar[] = [],
+    skipped: string[] = [];
+  const nameOf = (path: string[]) =>
+    "--" +
+    path
+      .map((k) =>
+        k
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, "-")
+          .replace(/^-+|-+$/g, ""),
+      )
+      .filter(Boolean)
+      .join("-");
+  const ref = (s: string) => {
+    const m = /^\{([^{}]+)\}$/.exec(s.trim());
+    return m ? `var(${nameOf(m[1].split("."))})` : null;
+  };
   const safe = (s: string) => (/[<>{};]|\/\*|\\/.test(s) ? null : s.trim());
   const conv = (v: unknown, type?: string): string | null => {
     if (typeof v === "number") return Number.isFinite(v) ? String(v) : null;
     if (typeof v === "string") return ref(v) ?? safe(v);
     if (Array.isArray(v)) {
-      if (type === "cubicBezier" && v.length === 4 && v.every((x) => typeof x === "number")) return `cubic-bezier(${v.join(", ")})`;
+      if (type === "cubicBezier" && v.length === 4 && v.every((x) => typeof x === "number"))
+        return `cubic-bezier(${v.join(", ")})`;
       if (v.every((x) => typeof x === "string")) {
         const parts = v.map((x) => (/[\s,]/.test(x) && !/^["'].*["']$/.test(x) ? `"${x}"` : x));
         return safe(parts.join(", "));
@@ -493,7 +717,8 @@ export function tokensToCss(tokens: unknown): { css: string; vars: CssVar[]; ski
     }
     if (v && typeof v === "object") {
       const o = v as Record<string, unknown>;
-      if ((typeof o.value === "number" || typeof o.value === "string") && typeof o.unit === "string") return safe(`${o.value}${o.unit}`);
+      if ((typeof o.value === "number" || typeof o.value === "string") && typeof o.unit === "string")
+        return safe(`${o.value}${o.unit}`);
       if (typeof o.hex === "string") return safe(o.hex);
     }
     return null;
@@ -521,31 +746,45 @@ export async function designCss(pid: string, n: number): Promise<string> {
   try {
     const d = await readDesign(pid, n);
     return d ? tokensToCss(d.tokens).css : "";
-  } catch { return ""; }
+  } catch {
+    return "";
+  }
 }
 
 /** 成品某一版记的规范 → 生成页面时注入的 CSS；没记规范或读不到返回 null。 */
-export async function designFor(d: { project: string; v: number } | undefined | null): Promise<{ css: string; v: number } | null> {
+export async function designFor(
+  d: { project: string; v: number } | undefined | null,
+): Promise<{ css: string; v: number } | null> {
   if (!d || !ID_RE.test(d.project)) return null;
   const css = await designCss(d.project, d.v);
   return css ? { css, v: d.v } : null;
 }
 
 /** 文件夹当前生效的规范：成品生成时记到 meta 里。没有项目或没有规范返回 null。 */
-export async function currentDesign(folder: string | null | undefined): Promise<{ project: string; v: number; name: string } | null> {
+export async function currentDesign(
+  folder: string | null | undefined,
+): Promise<{ project: string; v: number; name: string } | null> {
   if (!folder) return null;
   try {
     const p = await getProject(folder);
     if (!p) return null;
     const m = await designMeta(p.id);
     return m?.current ? { project: p.id, v: m.current, name: p.name } : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // ---------- 新对话自动带上的上下文 ----------
 
-const day = (ms: number) => { const d = new Date(ms); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")}`; };
-const fence = (lang: string, code: string) => { const f = code.includes("```") ? "````" : "```"; return `${f}${lang}\n${code.trim()}\n${f}`; };
+const day = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const fence = (lang: string, code: string) => {
+  const f = code.includes("```") ? "````" : "```";
+  return `${f}${lang}\n${code.trim()}\n${f}`;
+};
 
 /**
  * 项目约定 + 有效的决定 + 当前设计规范，拼成一个附件块。都没有时返回 null。
@@ -554,7 +793,11 @@ const fence = (lang: string, code: string) => { const f = code.includes("```") ?
 export async function contextBlock(folder: string): Promise<SentAttachment | null> {
   const p = await getProject(folder);
   if (!p) return null;
-  const [notesRaw, decs, design] = await Promise.all([readNotes(p.id), listDecisions(p.id), readDesign(p.id).catch(() => null)]);
+  const [notesRaw, decs, design] = await Promise.all([
+    readNotes(p.id),
+    listDecisions(p.id),
+    readDesign(p.id).catch(() => null),
+  ]);
   const active = decs.filter((d) => d.status === "active");
   const notes = notesRaw.trim();
   if (!notes && !active.length && !design) return null;
@@ -585,7 +828,9 @@ export async function contextBlock(folder: string): Promise<SentAttachment | nul
     const { vars } = tokensToCss(design.tokens);
     let count = 0;
     for (const v of vars) {
-      const prefix = count ? "\n" : "\n在 C2 里预览的成品页面（HTML、SVG、Markdown、JSX、TSX）会自动在 :root 上注入下面这些 CSS 变量。请直接用 var(--名字)，不要再另写一遍这些值。\n";
+      const prefix = count
+        ? "\n"
+        : "\n在 C2 里预览的成品页面（HTML、SVG、Markdown、JSX、TSX）会自动在 :root 上注入下面这些 CSS 变量。请直接用 var(--名字)，不要再另写一遍这些值。\n";
       if (append(prefix, `${v.name}: ${v.value}`)) count++;
     }
     if (count < vars.length) cut.push(`设计变量只带了 ${count}/${vars.length} 条`);
@@ -596,7 +841,8 @@ export async function contextBlock(folder: string): Promise<SentAttachment | nul
   let kept = 0;
   for (const d of active) {
     const src = d.sessionTitle ? `，来自「${d.sessionTitle}」` : "";
-    const line = `- ${d.text}（${day(d.created)}${src}）` + (d.sample ? `\n  样本：\n${fence(d.sample.lang, d.sample.code)}` : "");
+    const line =
+      `- ${d.text}（${day(d.created)}${src}）` + (d.sample ? `\n  样本：\n${fence(d.sample.lang, d.sample.code)}` : "");
     if (!append(kept ? "\n" : "\n\n## 已记住的决定（新的在前）\n", line)) break;
     kept++;
   }
@@ -610,6 +856,18 @@ export async function contextBlock(folder: string): Promise<SentAttachment | nul
     }
     if (count < design.components.length) cut.push(`有 ${design.components.length - count} 个参考组件太长没带`);
   }
-  const range = [hasNotes ? "约定" : "", kept ? `${kept} 条决定` : "", hasDesign ? `规范 v${design.n}` : ""].filter(Boolean).join(" · ");
-  return rawBlock({ name: `项目：${p.name}`, type: "project", path: p.folder, range, truncated: cut.join("；") || undefined, key: "project" }, parts.join(""));
+  const range = [hasNotes ? "约定" : "", kept ? `${kept} 条决定` : "", hasDesign ? `规范 v${design.n}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return rawBlock(
+    {
+      name: `项目：${p.name}`,
+      type: "project",
+      path: p.folder,
+      range,
+      truncated: cut.join("；") || undefined,
+      key: "project",
+    },
+    parts.join(""),
+  );
 }

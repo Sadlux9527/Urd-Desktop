@@ -16,7 +16,9 @@ test("回答变长、出现滚动条时，上面的消息不挪位置", async ()
   const host = await show(
     <div className="primary-pane" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <Chat />
-      <div className="dock"><Composer /></div>
+      <div className="dock">
+        <Composer />
+      </div>
     </div>,
   );
   await history("a", seal([user("问一"), text("短回答。"), stats()]));
@@ -28,7 +30,8 @@ test("回答变长、出现滚动条时，上面的消息不挪位置", async ()
 
   void useC2.getState().send("再问一句", []);
   await vi.waitFor(() => expect(got("chat_send")).toHaveLength(1));
-  await live("status", "running"); await live("user", "再问一句");
+  await live("status", "running");
+  await live("user", "再问一句");
   for (let i = 0; i < 80; i++) await live("delta", i % 5 === 4 ? "\n\n" : `第${i}块比较长的一句话，让它多占几行，`);
   await vi.waitFor(() => expect(sc.scrollHeight).toBeGreaterThan(sc.clientHeight)); // 已经长出滚动条
 

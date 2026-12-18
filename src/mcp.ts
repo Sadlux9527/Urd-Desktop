@@ -4,8 +4,22 @@ import { IS_WIN } from "./paths";
 import { ensureScripts } from "./scripts";
 
 /** 官方用 off: true 表示停用（app.js mcpOn）。enabled 是早先新界面写错的字段，读的时候折算成 off。 */
-export interface McpServerCfg { name: string; command?: string; url?: string; env?: Record<string, string>; off?: boolean; enabled?: boolean; [k: string]: any }
-export interface McpRuntimeState { name: string; state: "connecting" | "ready" | "failed"; tools: string[]; error?: string | null; since?: number }
+export interface McpServerCfg {
+  name: string;
+  command?: string;
+  url?: string;
+  env?: Record<string, string>;
+  off?: boolean;
+  enabled?: boolean;
+  [k: string]: any;
+}
+export interface McpRuntimeState {
+  name: string;
+  state: "connecting" | "ready" | "failed";
+  tools: string[];
+  error?: string | null;
+  since?: number;
+}
 
 export const mcpIsOn = (m: McpServerCfg) => !m.off;
 export const normalizeMcp = (m: McpServerCfg): McpServerCfg => {
@@ -35,19 +49,31 @@ type RemoteHeader = { key: string; value: string };
 export function buildRemoteMcpCommand(url: string, headers: RemoteHeader[] = [], win = IS_WIN) {
   // 双引号包住 & 和 ?。请求头不是网址，不能用 %22 改写值；sh 下用反斜杠。
   // cmd 在双引号里也展开 %VAR%：把 % 放到引号外写成 "%"，变量名带引号就不会被展开。
-  const quote = (s: string) => `"${win
-    ? s.replace(/\\+(?=["%]|$)/g, "$&$&").replace(/"/g, '""').replace(/%/g, '"%"')
-    : s.replace(/[\\$"`]/g, "\\$&")}"`;
-  return `npx -y mcp-remote ${quote(url.replace(/"/g, "%22"))}` +
-    headers.map(({ key, value }) => ` --header ${quote(`${key}: ${value}`)}`).join("");
+  const quote = (s: string) =>
+    `"${
+      win
+        ? s
+            .replace(/\\+(?=["%]|$)/g, "$&$&")
+            .replace(/"/g, '""')
+            .replace(/%/g, '"%"')
+        : s.replace(/[\\$"`]/g, "\\$&")
+    }"`;
+  return (
+    `npx -y mcp-remote ${quote(url.replace(/"/g, "%22"))}` +
+    headers.map(({ key, value }) => ` --header ${quote(`${key}: ${value}`)}`).join("")
+  );
 }
 
 /** 只还原表单能无损编辑的命令，带额外参数的手写命令仍按原文编辑。 */
 export function parseRemoteMcp(command = "", win = IS_WIN) {
   const arg = win ? String.raw`"((?:[^"]|"%"|"")*)"` : String.raw`"((?:[^"\\]|\\.)*)"`;
-  const unquote = (s: string) => win
-    ? s.replace(/(?:\\\\)+(?=""|"%"|$)/g, (v) => v.slice(v.length / 2)).replace(/"%"/g, "%").replace(/""/g, '"')
-    : s.replace(/\\([\\$"`])/g, "$1");
+  const unquote = (s: string) =>
+    win
+      ? s
+          .replace(/(?:\\\\)+(?=""|"%"|$)/g, (v) => v.slice(v.length / 2))
+          .replace(/"%"/g, "%")
+          .replace(/""/g, '"')
+      : s.replace(/\\([\\$"`])/g, "$1");
   const start = new RegExp(`^npx -y mcp-remote ${arg}`, "i").exec(command);
   const url = start && unquote(start[1]);
   if (!url || !/^https?:\/\//i.test(url)) return null;
@@ -67,7 +93,12 @@ export function parseRemoteMcp(command = "", win = IS_WIN) {
 
 /** 交给内核的列表：开着的，只带它认识的字段 */
 export const mcpForKernel = (list: McpServerCfg[]) =>
-  list.filter(mcpIsOn).map(({ name, command, url, env }) => ({ name, ...(command ? { command } : {}), ...(url ? { url } : {}), ...(env ? { env } : {}) }));
+  list.filter(mcpIsOn).map(({ name, command, url, env }) => ({
+    name,
+    ...(command ? { command } : {}),
+    ...(url ? { url } : {}),
+    ...(env ? { env } : {}),
+  }));
 
 // ---- mcp.json ----
 let servers: McpServerCfg[] = [];
@@ -75,9 +106,14 @@ let loaded: Promise<void> | null = null;
 
 export const coreMcp = () => servers;
 export function loadOwnMcp(): Promise<void> {
-  return loaded ??= invoke<{ servers: McpServerCfg[] } | null>("mcp_prefs").then((v) => {
-    servers = (v?.servers || []).filter((m) => typeof m?.name === "string").map(normalizeMcp);
-  }).catch((e) => { loaded = null; throw e; });
+  return (loaded ??= invoke<{ servers: McpServerCfg[] } | null>("mcp_prefs")
+    .then((v) => {
+      servers = (v?.servers || []).filter((m) => typeof m?.name === "string").map(normalizeMcp);
+    })
+    .catch((e) => {
+      loaded = null;
+      throw e;
+    }));
 }
 
 export async function saveOwnMcp(next: McpServerCfg[]): Promise<void> {
@@ -87,4 +123,5 @@ export async function saveOwnMcp(next: McpServerCfg[]): Promise<void> {
 }
 
 /** 列表里用到的自带脚本先写好（新装的电脑、脚本随版本更新） */
-export const prepareMcp = (list: McpServerCfg[]) => ensureScripts((rel) => list.some((m) => mcpIsOn(m) && m.command?.includes(rel)));
+export const prepareMcp = (list: McpServerCfg[]) =>
+  ensureScripts((rel) => list.some((m) => mcpIsOn(m) && m.command?.includes(rel)));

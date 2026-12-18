@@ -15,14 +15,27 @@ use std::time::{Duration, Instant};
 const EXTRA_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 fn search_path() -> Vec<PathBuf> {
-    let v: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let v: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
     #[cfg(unix)]
-    let v: Vec<PathBuf> = v.into_iter().chain(EXTRA_PATH.split(':').map(PathBuf::from)).collect();
+    let v: Vec<PathBuf> = v
+        .into_iter()
+        .chain(EXTRA_PATH.split(':').map(PathBuf::from))
+        .collect();
     // Git 和 Node 的安装包默认目录：装的时候没勾「加到 PATH」，或者装完还没重新登录，PATH 里就没有
     #[cfg(windows)]
-    let v: Vec<PathBuf> = v.into_iter()
-        .chain([("ProgramFiles", r"Git\cmd"), ("LOCALAPPDATA", r"Programs\Git\cmd"), ("ProgramFiles", "nodejs")].into_iter()
-            .filter_map(|(k, d)| std::env::var_os(k).map(|b| PathBuf::from(b).join(d))))
+    let v: Vec<PathBuf> = v
+        .into_iter()
+        .chain(
+            [
+                ("ProgramFiles", r"Git\cmd"),
+                ("LOCALAPPDATA", r"Programs\Git\cmd"),
+                ("ProgramFiles", "nodejs"),
+            ]
+            .into_iter()
+            .filter_map(|(k, d)| std::env::var_os(k).map(|b| PathBuf::from(b).join(d))),
+        )
         .collect();
     v
 }
@@ -35,7 +48,11 @@ fn names(name: &str, windows: bool) -> Vec<String> {
     if !windows || WIN_EXT.iter().any(|e| lower.ends_with(e)) {
         return vec![name.to_string()];
     }
-    WIN_EXT.iter().map(|e| format!("{name}{e}")).chain([name.to_string()]).collect()
+    WIN_EXT
+        .iter()
+        .map(|e| format!("{name}{e}"))
+        .chain([name.to_string()])
+        .collect()
 }
 
 fn executable_file(path: &Path) -> bool {
@@ -59,10 +76,17 @@ pub fn resolve(exe: &str) -> Option<PathBuf> {
     resolve_in(exe, search_path(), true)
 }
 
-fn resolve_in(exe: &str, dirs: impl IntoIterator<Item = PathBuf>, try_home: bool) -> Option<PathBuf> {
+fn resolve_in(
+    exe: &str,
+    dirs: impl IntoIterator<Item = PathBuf>,
+    try_home: bool,
+) -> Option<PathBuf> {
     let p = expand(exe, &home());
     let names = names(&p.file_name()?.to_string_lossy(), cfg!(windows));
-    let here = p.parent().filter(|_| try_home || exe.contains('/')).map(Path::to_path_buf);
+    let here = p
+        .parent()
+        .filter(|_| try_home || exe.contains('/'))
+        .map(Path::to_path_buf);
     let dirs: Vec<_> = here.into_iter().chain(dirs).collect();
     find_command(&dirs, &names)
 }
@@ -94,8 +118,12 @@ pub(crate) fn kill_tree(pid: u32) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()])
-            .creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .creation_flags(0x0800_0000)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
 }
 
@@ -146,7 +174,9 @@ impl OutputReader {
 
 pub fn run(a: &Value) -> R {
     let exe_arg = s(a, "exe").filter(|e| !e.is_empty()).ok_or("缺少 exe")?;
-    let cwd = s(a, "cwd").filter(|c| !c.is_empty()).map(|c| expand(c, &home()));
+    let cwd = s(a, "cwd")
+        .filter(|c| !c.is_empty())
+        .map(|c| expand(c, &home()));
     #[cfg(unix)]
     let explicit_path = s(&a["env"], "PATH");
     #[cfg(unix)]
@@ -156,16 +186,39 @@ pub fn run(a: &Value) -> R {
         // Relative PATH entries are relative to the child's working directory.
         let base = cwd.clone().or_else(|| std::env::current_dir().ok());
         let dirs = std::env::split_paths(&path).map(|dir| {
-            if let Some(base) = &base { base.join(dir) } else { dir }
+            if let Some(base) = &base {
+                base.join(dir)
+            } else {
+                dir
+            }
         });
         resolve_in(exe_arg, dirs, explicit_path.is_none())
     };
     #[cfg(not(unix))]
     let exe = resolve(exe_arg);
     let exe = exe.ok_or_else(|| format!("程序不存在：{exe_arg}"))?;
-    let args: Vec<String> = a["args"].as_array().map(|v| v.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect()).unwrap_or_default();
-    let timeout = Duration::from_millis(a["timeoutMs"].as_f64().map(|t| t.clamp(100.0, 600_000.0) as u64).unwrap_or(30_000));
-    let cap = a["maxOutput"].as_u64().map(|c| c.clamp(1024, READ_MAX)).unwrap_or(1024 * 1024) as usize;
+    let args: Vec<String> = a["args"]
+        .as_array()
+        .map(|v| {
+            v.iter()
+                .map(|x| {
+                    x.as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| x.to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let timeout = Duration::from_millis(
+        a["timeoutMs"]
+            .as_f64()
+            .map(|t| t.clamp(100.0, 600_000.0) as u64)
+            .unwrap_or(30_000),
+    );
+    let cap = a["maxOutput"]
+        .as_u64()
+        .map(|c| c.clamp(1024, READ_MAX))
+        .unwrap_or(1024 * 1024) as usize;
     let b64out = s(a, "encoding") == Some("base64");
     let stdin: Option<Vec<u8>> = match (s(a, "stdin"), s(a, "stdinB64")) {
         (Some(t), _) => Some(t.as_bytes().to_vec()),
@@ -205,12 +258,20 @@ pub fn run(a: &Value) -> R {
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
 
     let t0 = Instant::now();
     let mut child = cmd.spawn().map_err(|e| format!("启动失败：{e}"))?;
     if let (Some(data), Some(mut w)) = (stdin, child.stdin.take()) {
-        std::thread::spawn(move || { let _ = w.write_all(&data); });
+        std::thread::spawn(move || {
+            let _ = w.write_all(&data);
+        });
     }
     let out = OutputReader::new(child.stdout.take().ok_or("no stdout")?, cap);
     let err = OutputReader::new(child.stderr.take().ok_or("no stderr")?, cap);
@@ -245,10 +306,19 @@ pub fn run(a: &Value) -> R {
     let err = err.finish();
     let code = status.and_then(|s| s.code()).unwrap_or(-1);
     #[cfg(unix)]
-    let signal = { use std::os::unix::process::ExitStatusExt; status.and_then(|s| s.signal()).unwrap_or(0) };
+    let signal = {
+        use std::os::unix::process::ExitStatusExt;
+        status.and_then(|s| s.signal()).unwrap_or(0)
+    };
     #[cfg(not(unix))]
     let signal = 0;
-    let text = |b: Vec<u8>| if b64out { b64().encode(b) } else { String::from_utf8_lossy(&b).into_owned() };
+    let text = |b: Vec<u8>| {
+        if b64out {
+            b64().encode(b)
+        } else {
+            String::from_utf8_lossy(&b).into_owned()
+        }
+    };
     Ok(json!({
         "code": code, "signal": signal, "stdout": text(out.bytes), "stderr": text(err.bytes),
         "truncated": out.truncated || err.truncated, "timedOut": timed_out, "ms": t0.elapsed().as_millis() as u64, "exe": shown(&exe),
@@ -269,7 +339,10 @@ mod tests {
 
     #[test]
     fn windows_names_prefer_real_programs() {
-        assert_eq!(names("npm", true), ["npm.exe", "npm.cmd", "npm.bat", "npm.com", "npm"]);
+        assert_eq!(
+            names("npm", true),
+            ["npm.exe", "npm.cmd", "npm.bat", "npm.com", "npm"]
+        );
         assert_eq!(names("Git.EXE", true), ["Git.EXE"]);
         assert_eq!(names("python3.11", true)[0], "python3.11.exe");
         assert_eq!(names("git", false), ["git"]);
@@ -289,7 +362,10 @@ mod tests {
         std::fs::write(&executable, "#!/bin/sh\nexit 0\n").unwrap();
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert_eq!(find_command(&[first, second], &["probe-command".into()]), Some(executable));
+        assert_eq!(
+            find_command(&[first, second], &["probe-command".into()]),
+            Some(executable)
+        );
     }
 
     /// 页面写死的 /usr/bin/git 换个目录也找得到
@@ -312,10 +388,14 @@ mod tests {
     #[ignore = "subprocess fixture"]
     fn proc_pipe_fixture() {
         // Only when the test below starts it; a plain `--include-ignored` run passes by.
-        let Ok(addr) = std::env::var(PIPE_FIXTURE_ADDR) else { return };
+        let Ok(addr) = std::env::var(PIPE_FIXTURE_ADDR) else {
+            return;
+        };
         if std::env::var_os(PIPE_FIXTURE_HOLDER).is_some() {
             let mut stream = std::net::TcpStream::connect(addr).unwrap();
-            stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
             stream.write_all(b"ready").unwrap();
             stream.read_exact(&mut [0]).unwrap();
             std::io::stdout().write_all(b"background stdout\n").unwrap();
@@ -330,7 +410,8 @@ mod tests {
         println!("parent stdout");
         eprintln!("parent stderr");
         let mut holder = Command::new(std::env::current_exe().unwrap());
-        holder.args(["--exact", PIPE_FIXTURE, "--ignored", "--nocapture"])
+        holder
+            .args(["--exact", PIPE_FIXTURE, "--ignored", "--nocapture"])
             .env(PIPE_FIXTURE_HOLDER, "1")
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit());
@@ -348,7 +429,9 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::time::timeout;
 
-        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         let env = json!({ (PIPE_FIXTURE_ADDR): addr });
         #[cfg(unix)]
@@ -357,38 +440,54 @@ mod tests {
             env["PATH"] = EXTRA_PATH.into();
             env
         };
-        let mut request = tokio::task::spawn_blocking(move || run(&json!({
-            "exe": std::env::current_exe().unwrap(),
-            "args": ["--exact", PIPE_FIXTURE, "--ignored", "--nocapture"],
-            "env": env,
-            "timeoutMs": Duration::from_secs(1).as_millis(),
-        })));
+        let mut request = tokio::task::spawn_blocking(move || {
+            run(&json!({
+                "exe": std::env::current_exe().unwrap(),
+                "args": ["--exact", PIPE_FIXTURE, "--ignored", "--nocapture"],
+                "env": env,
+                "timeoutMs": Duration::from_secs(1).as_millis(),
+            }))
+        });
 
         let guard = Duration::from_secs(5);
         let (mut holder, _) = timeout(guard, listener.accept()).await.unwrap().unwrap();
         let mut ready = [0; 5];
-        timeout(guard, holder.read_exact(&mut ready)).await.unwrap().unwrap();
+        timeout(guard, holder.read_exact(&mut ready))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(&ready, b"ready");
 
         let result = timeout(guard, &mut request).await;
         let returned_before_release = result.is_ok();
         let release = holder.write_all(b"x").await;
         let mut late = Vec::new();
-        timeout(guard, holder.read_to_end(&mut late)).await.unwrap().unwrap();
+        timeout(guard, holder.read_to_end(&mut late))
+            .await
+            .unwrap()
+            .unwrap();
         // Lets the background process exit (it waits for this side to close).
         drop(holder);
         let result = match result {
             Ok(result) => result,
             Err(_) => request.await,
-        }.unwrap().unwrap();
+        }
+        .unwrap()
+        .unwrap();
 
         assert_eq!(result["timedOut"], true);
         assert!(returned_before_release);
         assert_eq!(result["code"], 23);
         assert!(result["stdout"].as_str().unwrap().contains("parent stdout"));
         assert!(result["stderr"].as_str().unwrap().contains("parent stderr"));
-        assert!(!result["stdout"].as_str().unwrap().contains("background stdout"));
-        assert!(!result["stderr"].as_str().unwrap().contains("background stderr"));
+        assert!(!result["stdout"]
+            .as_str()
+            .unwrap()
+            .contains("background stdout"));
+        assert!(!result["stderr"]
+            .as_str()
+            .unwrap()
+            .contains("background stderr"));
         release.unwrap();
         assert_eq!(late, b"alive");
     }

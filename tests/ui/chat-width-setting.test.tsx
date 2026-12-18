@@ -25,8 +25,11 @@ const col = () => document.querySelector<HTMLElement>(".chat .col")!;
 const bottomGap = () => box().scrollHeight - box().scrollTop - box().clientHeight;
 /** 栏里放字的那一块（去掉左右内边距） */
 function textBox(el: HTMLElement) {
-  const r = el.getBoundingClientRect(), cs = getComputedStyle(el), z = r.width / el.offsetWidth || 1;
-  const left = r.left + parseFloat(cs.paddingLeft) * z, right = r.right - parseFloat(cs.paddingRight) * z;
+  const r = el.getBoundingClientRect(),
+    cs = getComputedStyle(el),
+    z = r.width / el.offsetWidth || 1;
+  const left = r.left + parseFloat(cs.paddingLeft) * z,
+    right = r.right - parseFloat(cs.paddingRight) * z;
   return { left, right, width: right - left, center: (left + right) / 2 };
 }
 
@@ -39,7 +42,8 @@ async function open(turns = 3) {
   useC2.getState().closeSplit();
   await show(<App />, false);
   // 这里只需要侧栏卸载后的宽度，不让退场动画参与测量。
-  const root = document.documentElement, motion = root.dataset.motion;
+  const root = document.documentElement,
+    motion = root.dataset.motion;
   root.dataset.motion = "reduced";
   try {
     await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
@@ -48,11 +52,16 @@ async function open(turns = 3) {
     if (motion === undefined) delete root.dataset.motion;
     else root.dataset.motion = motion;
   }
-  await history("w", seal(Array.from({ length: turns }, (_, i) => [
-    user(`第 ${i + 1} 问`),
-    text(i === turns - 1 ? LONG : `第 ${i + 1} 答`),
-    stats(),
-  ]).flat()));
+  await history(
+    "w",
+    seal(
+      Array.from({ length: turns }, (_, i) => [
+        user(`第 ${i + 1} 问`),
+        text(i === turns - 1 ? LONG : `第 ${i + 1} 答`),
+        stats(),
+      ]).flat(),
+    ),
+  );
   await expect.element(page.getByText("段落40", { exact: false })).toBeVisible();
 }
 
@@ -111,7 +120,11 @@ test("读到长回答中间时切档：屏幕最上面那一段还在最上面",
 /** 分屏单独挂在一个跟着档位变的 .app 里，占满窗口宽 */
 function SplitAlone() {
   const w = useUiPrefs((s) => s.chatWidth);
-  return <div className="app" data-chat-width={w}><SplitPane /></div>;
+  return (
+    <div className="app" data-chat-width={w}>
+      <SplitPane />
+    </div>
+  );
 }
 
 test("右侧分屏读到长回答中间时切档：屏幕最上面那一段还在最上面", async () => {
@@ -132,7 +145,9 @@ test("右侧分屏读到长回答中间时切档：屏幕最上面那一段还�
   for (const w of ["narrow", "wide"] as const) {
     const was = topOf();
     original.setChatWidth(w);
-    await expect.poll(() => getComputedStyle(document.querySelector(".split-col")!).maxWidth, { message: w }).toBe(w === "narrow" ? "640px" : "1120px");
+    await expect
+      .poll(() => getComputedStyle(document.querySelector(".split-col")!).maxWidth, { message: w })
+      .toBe(w === "narrow" ? "640px" : "1120px");
     await expect.poll(() => Math.abs(topOf() - was), { message: w }).toBeLessThan(2);
   }
 });
@@ -142,16 +157,24 @@ test("旧引擎（不认 field-sizing）：草稿写了几行，切到窄档输�
   off.textContent = ".composer textarea { field-sizing: fixed !important; }";
   document.head.append(off);
   const supports = CSS.supports.bind(CSS);
-  vi.spyOn(CSS, "supports").mockImplementation(((a: string, b?: string) => (a === "field-sizing" ? false : b === undefined ? supports(a) : supports(a, b))) as typeof CSS.supports);
-  onTestFinished(() => { off.remove(); vi.restoreAllMocks(); });
+  vi.spyOn(CSS, "supports").mockImplementation(((a: string, b?: string) =>
+    a === "field-sizing" ? false : b === undefined ? supports(a) : supports(a, b)) as typeof CSS.supports);
+  onTestFinished(() => {
+    off.remove();
+    vi.restoreAllMocks();
+  });
   original.setShowTurnNav(false);
   original.setChatWidth("wide");
   await open(1);
   const ta = document.querySelector<HTMLTextAreaElement>(".dock textarea")!;
   await userEvent.fill(ta, "这是一段没发出去的草稿，换宽度以后会多折几行。".repeat(8));
   const size = () => ({
-    width: ta.clientWidth, height: ta.getBoundingClientRect().height, overflow: ta.scrollHeight - ta.clientHeight,
-    column: col().clientWidth, fonts: document.fonts.status, draft: ta.value.length,
+    width: ta.clientWidth,
+    height: ta.getBoundingClientRect().height,
+    overflow: ta.scrollHeight - ta.clientHeight,
+    column: col().clientWidth,
+    fonts: document.fonts.status,
+    draft: ta.value.length,
   });
   await expect.poll(() => size().overflow).toBeLessThanOrEqual(1);
   const wide = size();
@@ -161,7 +184,9 @@ test("旧引擎（不认 field-sizing）：草稿写了几行，切到窄档输�
     await expect.poll(() => ta.getBoundingClientRect().height).toBeGreaterThan(wide.height);
     expect(ta.scrollHeight - ta.clientHeight).toBeLessThanOrEqual(1);
   } catch (e) {
-    throw Object.assign(e as Error, { message: `${(e as Error).message}\n${JSON.stringify({ wide, narrow: size() })}` });
+    throw Object.assign(e as Error, {
+      message: `${(e as Error).message}\n${JSON.stringify({ wide, narrow: size() })}`,
+    });
   }
   await userEvent.fill(ta, "");
 });

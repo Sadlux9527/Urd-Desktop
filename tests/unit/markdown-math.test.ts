@@ -25,10 +25,13 @@ test.each(["$$x^2$$", "$$\nx^2\n$$", String.raw`\[x^2\]`])("独占一行的公�
   expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["上文", "下文"]);
 });
 
-test.each(["$$\nx^2\n$$", "$$x^2$$", String.raw`\[x^2\]`])("只有制表符的一行不算空行，下一行的公式仍是块级公式：%s", (formula) => {
-  const root = render(`上文\n\t\n${formula}`);
-  expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
-});
+test.each(["$$\nx^2\n$$", "$$x^2$$", String.raw`\[x^2\]`])(
+  "只有制表符的一行不算空行，下一行的公式仍是块级公式：%s",
+  (formula) => {
+    const root = render(`上文\n\t\n${formula}`);
+    expect(root.querySelector(".md-math-blk annotation")?.textContent).toBe("x^2");
+  },
+);
 
 // 公式只截真走得到它的那一段。前面的段落自己停在空行、标题这些地方时，后文有没有公式都一样排
 test.each([

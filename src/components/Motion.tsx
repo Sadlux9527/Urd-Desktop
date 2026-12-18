@@ -11,14 +11,28 @@ export function Sweep({ text, className = "", on = true }: { text: string; class
   return (
     <span className={(className ? className + " " : "") + "sweep"}>
       {text}
-      {on && <span className="sweep-band" aria-hidden="true"><span className="sweep-glyphs" data-text={text} /></span>}
+      {on && (
+        <span className="sweep-band" aria-hidden="true">
+          <span className="sweep-glyphs" data-text={text} />
+        </span>
+      )}
     </span>
   );
 }
 
 // 换词：旧词向上带模糊淡出，新词隔一小段从下面升上来，外框宽度跟着滑到新词的宽度。
 // dir=-1 时整套反过来走（旧词往下、新词从上面落下），推理强度往弱调时用；shift 是换档版：新旧同时交叉、只走 4px（DSH effort name-swap）
-export function SwapText({ text, sweep = false, dir = 1, shift = false }: { text: string; sweep?: boolean; dir?: 1 | -1; shift?: boolean }) {
+export function SwapText({
+  text,
+  sweep = false,
+  dir = 1,
+  shift = false,
+}: {
+  text: string;
+  sweep?: boolean;
+  dir?: 1 | -1;
+  shift?: boolean;
+}) {
   const [cur, setCur] = useState(text);
   const [old, setOld] = useState<{ text: string; n: number } | null>(null);
   const [width, setWidth] = useState<number>();
@@ -51,7 +65,11 @@ export function SwapText({ text, sweep = false, dir = 1, shift = false }: { text
 
   return (
     <span className={"swap" + (shift ? " shift" : "")} style={{ width, "--swap-dir": dir } as CSSProperties}>
-      {old && <span className="swap-old" key={"o" + old.n} aria-hidden="true">{old.text}</span>}
+      {old && (
+        <span className="swap-old" key={"o" + old.n} aria-hidden="true">
+          {old.text}
+        </span>
+      )}
       <span className={"swap-cur" + (n.current ? " is-new" : "")} key={"c" + n.current} ref={curRef}>
         {sweep ? <Sweep text={cur} /> : cur}
       </span>
@@ -76,8 +94,14 @@ export function RollCount({ value, title }: { value: string; title?: string }) {
   }, [value]);
   return (
     <span className="step-count" title={title}>
-      {prev && <span className="roll-out" key={"o" + prev.n} aria-hidden="true">{prev.v}</span>}
-      <span className={n.current ? "roll-in" : undefined} key={"c" + n.current}>{cur}</span>
+      {prev && (
+        <span className="roll-out" key={"o" + prev.n} aria-hidden="true">
+          {prev.v}
+        </span>
+      )}
+      <span className={n.current ? "roll-in" : undefined} key={"c" + n.current}>
+        {cur}
+      </span>
     </span>
   );
 }

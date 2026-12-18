@@ -3,23 +3,36 @@ import { afterEach, expect, test } from "vitest";
 import { useC2 } from "../../src/store";
 
 const state = useC2.getState;
-afterEach(() => { state().closeSplit(); useC2.setState({ awaitingSessions: {}, handoff: null }); });
+afterEach(() => {
+  state().closeSplit();
+  useC2.setState({ awaitingSessions: {}, handoff: null });
+});
 
 for (const action of ["archive", "remove"] as const) {
   test(`${action} closes the split conversation and clears its waiting indicator`, async () => {
     await list(conv("main"), conv("split", "分屏", { running: true }));
-    state().open("main"); state().openSplit("split");
+    state().open("main");
+    state().openSplit("split");
     useC2.setState({ awaitingSessions: { split: true, main: true }, handoff: "split" });
     if (action === "archive") state().archive("split", true);
     else state().remove("split");
-    expect(state()).toMatchObject({ current: "main", splitSession: null, handoff: null, awaitingSessions: { main: true } });
+    expect(state()).toMatchObject({
+      current: "main",
+      splitSession: null,
+      handoff: null,
+      awaitingSessions: { main: true },
+    });
     expect(state().awaitingSessions.split).toBeUndefined();
   });
 }
 
 test("a refreshed session list closes removed panes and clears stale waiting indicators", async () => {
   await push("c2ly-usage", { me: "member", cloud: false });
-  await list(conv("split", "分屏", { waiting: "question" }), conv("done", "已结束", { running: true, waiting: "approve" }), conv("live", "进行中", { running: true }));
+  await list(
+    conv("split", "分屏", { waiting: "question" }),
+    conv("done", "已结束", { running: true, waiting: "approve" }),
+    conv("live", "进行中", { running: true }),
+  );
   state().openSplit("split");
   useC2.setState({ handoff: "split" });
   await chat({ t: "event", session: "live", kind: "question", text: JSON.stringify({ id: "q", questions: [] }) });

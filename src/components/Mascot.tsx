@@ -20,11 +20,20 @@ const SHEETS: Record<string, { row: number; frames: number }> = {
   compacting: { row: 9, frames: 20 },
   sleeping: { row: 10, frames: 32 },
 };
-const FRAME_MS = 80, W = 104, H = 72; // 一格放大 2 倍后的尺寸
+const FRAME_MS = 80,
+  W = 104,
+  H = 72; // 一格放大 2 倍后的尺寸
 const COLS = Math.max(...Object.values(SHEETS).map((s) => s.frames));
 const LABEL: Record<MascotMood, string> = {
-  idle: "空闲", thinking: "思考中", typing: "在写回答 / 调用工具", conducting: "在指挥子任务", notification: "等你操作",
-  error: "出错了", happy: "完成", sleeping: "睡着了", compacting: "在压缩上下文",
+  idle: "空闲",
+  thinking: "思考中",
+  typing: "在写回答 / 调用工具",
+  conducting: "在指挥子任务",
+  notification: "等你操作",
+  error: "出错了",
+  happy: "完成",
+  sleeping: "睡着了",
+  compacting: "在压缩上下文",
 };
 
 const FLASH_MOODS = new Set<MascotMood>(["happy", "notification", "error", "compacting"]);
@@ -38,11 +47,13 @@ export function useAttentionPrefs(): AttentionPrefs {
 export function Mascot() {
   const prefs = useAttentionPrefs();
   const [now, setNow] = useState(Date.now());
-  const { mood, usage, stats } = useC2(useShallow((s) => ({
-    mood: mascotMood(s, now),
-    usage: s.usage,
-    stats: s.stats,
-  })));
+  const { mood, usage, stats } = useC2(
+    useShallow((s) => ({
+      mood: mascotMood(s, now),
+      usage: s.usage,
+      stats: s.stats,
+    })),
+  );
   const [variant, setVariant] = useState("idle");
   const [hover, setHover] = useState(false);
   const [autoShow, setAutoShow] = useState(false);
@@ -51,7 +62,10 @@ export function Mascot() {
   const spriteRef = useRef<HTMLDivElement>(null);
   const prevMood = useRef<MascotMood>(mood);
 
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
 
   // 状态切到完成/提醒/出错/压缩时，头顶气泡自动弹出 3.2 秒
   useEffect(() => {
@@ -95,14 +109,28 @@ export function Mascot() {
         else if (round.current % 4 === 3) setVariant(Math.random() < 0.5 ? "idle-look" : "idle-wave");
       }
     };
-    const start = () => { if (!t && !document.hidden && !motionReduced()) t = window.setInterval(step, FRAME_MS); };
-    const stop = () => { if (t) { clearInterval(t); t = 0; } };
-    const sync = () => { if (document.hidden || motionReduced()) stop(); else start(); };
+    const start = () => {
+      if (!t && !document.hidden && !motionReduced()) t = window.setInterval(step, FRAME_MS);
+    };
+    const stop = () => {
+      if (t) {
+        clearInterval(t);
+        t = 0;
+      }
+    };
+    const sync = () => {
+      if (document.hidden || motionReduced()) stop();
+      else start();
+    };
     start();
     document.addEventListener("visibilitychange", sync);
     const mo = new MutationObserver(sync); // 设置里的「动效」一变，停住或接着走
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
-    return () => { stop(); document.removeEventListener("visibilitychange", sync); mo.disconnect(); };
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", sync);
+      mo.disconnect();
+    };
   }, [sheet, mood, variant, prefs.mascotPos]);
 
   if (prefs.mascotPos === "hidden") return null;
@@ -134,7 +162,9 @@ export function Mascot() {
       aria-label={LABEL[mood]}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      onClick={() => { if (mood === "idle") setVariant("idle-wave"); }}
+      onClick={() => {
+        if (mood === "idle") setVariant("idle-wave");
+      }}
     >
       {hasBubble && (
         <div className="mascot-bubble" data-open={showBubble ? "1" : undefined} aria-hidden={!showBubble}>

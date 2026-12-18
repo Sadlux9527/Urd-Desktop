@@ -13,7 +13,7 @@ function refOf(el: HTMLElement): LocalRef | null {
 }
 
 const targetOf = (t: EventTarget | null) =>
-  (t instanceof Element ? t.closest<HTMLElement>(".local-link, .local-img") : null);
+  t instanceof Element ? t.closest<HTMLElement>(".local-link, .local-img") : null;
 
 export function useLocalLinks() {
   const [menu, setMenu] = useState<{ ref: LocalRef; x: number; y: number; open: boolean } | null>(null);
@@ -24,7 +24,11 @@ export function useLocalLinks() {
     const el = targetOf(e.target);
     if (!el) return false;
     const img = (e.target as Element).closest<HTMLImageElement>("img.local-img-el");
-    if (img) { e.preventDefault(); setView({ src: img.src, alt: img.alt, path: el.dataset.path || "" }); return true; }
+    if (img) {
+      e.preventDefault();
+      setView({ src: img.src, alt: img.alt, path: el.dataset.path || "" });
+      return true;
+    }
     if (!el.classList.contains("local-link")) return false;
     e.preventDefault();
     const ref = refOf(el);
@@ -55,10 +59,39 @@ export function useLocalLinks() {
       <Popover open={!!menu?.open} onClose={close} at={menu ? { x: menu.x, y: menu.y } : undefined} label="本机文件">
         {menu && (
           <div role="menu" onKeyDown={menuKeys}>
-            <PopItem onClick={() => { close(); void openLocal(menu.ref); }}>打开</PopItem>
-            <PopItem onClick={() => { close(); void openDefault(menu.ref.path); }}>用默认应用打开</PopItem>
-            <PopItem onClick={() => { close(); void revealLocal(menu.ref.path); }}>在 {FILE_MANAGER} 中显示</PopItem>
-            <PopItem onClick={() => { close(); copyLocalPath(menu.ref.path); }} desc={absPath(menu.ref.path)}>复制路径</PopItem>
+            <PopItem
+              onClick={() => {
+                close();
+                void openLocal(menu.ref);
+              }}
+            >
+              打开
+            </PopItem>
+            <PopItem
+              onClick={() => {
+                close();
+                void openDefault(menu.ref.path);
+              }}
+            >
+              用默认应用打开
+            </PopItem>
+            <PopItem
+              onClick={() => {
+                close();
+                void revealLocal(menu.ref.path);
+              }}
+            >
+              在 {FILE_MANAGER} 中显示
+            </PopItem>
+            <PopItem
+              onClick={() => {
+                close();
+                copyLocalPath(menu.ref.path);
+              }}
+              desc={absPath(menu.ref.path)}
+            >
+              复制路径
+            </PopItem>
           </div>
         )}
       </Popover>
@@ -69,7 +102,13 @@ export function useLocalLinks() {
 }
 
 /** 大图：模态 <dialog>，点背景、Esc、关闭按钮都能关。WebKit 还不支持 closedby，点背景用脚本补。 */
-function ImageViewer({ view, onClose }: { view: { src: string; alt: string; path: string } | null; onClose: () => void }) {
+function ImageViewer({
+  view,
+  onClose,
+}: {
+  view: { src: string; alt: string; path: string } | null;
+  onClose: () => void;
+}) {
   const dlg = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = dlg.current;
@@ -85,17 +124,29 @@ function ImageViewer({ view, onClose }: { view: { src: string; alt: string; path
   };
   const name = view ? baseName(view.path) : "";
   return (
-    <dialog ref={dlg} className="local-viewer" closedby="any" aria-label={name ? `图片：${name}` : "图片"}
-      onClose={onClose} onClick={onBackdrop}>
+    <dialog
+      ref={dlg}
+      className="local-viewer"
+      closedby="any"
+      aria-label={name ? `图片：${name}` : "图片"}
+      onClose={onClose}
+      onClick={onBackdrop}
+    >
       {view && (
         <>
           <div className="local-viewer-bar">
-            <span className="local-viewer-name" title={absPath(view.path)}>{name}</span>
+            <span className="local-viewer-name" title={absPath(view.path)}>
+              {name}
+            </span>
             <button type="button" className="p-btn" onClick={() => void openDefault(view.path)}>
               用默认应用打开
             </button>
-            <button type="button" className="p-btn" onClick={() => void revealLocal(view.path)}>在 {FILE_MANAGER} 中显示</button>
-            <button type="button" className="p-btn" onClick={() => dlg.current?.close()} autoFocus>关闭</button>
+            <button type="button" className="p-btn" onClick={() => void revealLocal(view.path)}>
+              在 {FILE_MANAGER} 中显示
+            </button>
+            <button type="button" className="p-btn" onClick={() => dlg.current?.close()} autoFocus>
+              关闭
+            </button>
           </div>
           <img src={view.src} alt={view.alt} />
         </>

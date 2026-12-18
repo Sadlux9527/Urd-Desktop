@@ -14,14 +14,28 @@ const ARM_MS = 2500;
 function spring(u: number, damping: number, omega: number) {
   if (damping >= 1) return 1 - (1 + omega * u) * Math.exp(-omega * u);
   const d = omega * Math.sqrt(1 - damping * damping);
-  return 1 - Math.exp(-damping * omega * u) * (Math.cos(d * u) + (damping * omega / d) * Math.sin(d * u));
+  return 1 - Math.exp(-damping * omega * u) * (Math.cos(d * u) + ((damping * omega) / d) * Math.sin(d * u));
 }
 const riseResidual = spring(1, RISE_DAMPING, RISE_OMEGA) - 1;
 const rise = (u: number) => spring(u, RISE_DAMPING, RISE_OMEGA) - riseResidual * u * u * u;
 const morphEnd = spring(1, 1, ACROSS_OMEGA);
 const morph = (u: number) => (u >= MORPH_END ? 1 : spring(u / MORPH_END, 1, ACROSS_OMEGA) / morphEnd);
 
-interface Look { left: number; bottom: number; width: number; height: number; radius: number; padT: number; padR: number; padB: number; padL: number; font: number; line: number; bg: string; border: string }
+interface Look {
+  left: number;
+  bottom: number;
+  width: number;
+  height: number;
+  radius: number;
+  padT: number;
+  padR: number;
+  padB: number;
+  padL: number;
+  font: number;
+  line: number;
+  bg: string;
+  border: string;
+}
 
 let armed: { look: Look; text: string; at: number } | null = null;
 
@@ -40,18 +54,27 @@ export function armFlight(box: HTMLElement | null, text: string) {
     text,
     at: performance.now(),
     look: {
-      left: r.left, bottom: r.bottom, width: r.width, height: r.height,
+      left: r.left,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
       radius: px(cs.borderTopLeftRadius),
-      padT: t.top - r.top + px(ts.paddingTop), padL: t.left - r.left + px(ts.paddingLeft),
-      padR: r.right - t.right + px(ts.paddingRight), padB: Math.max(0, r.bottom - t.bottom + px(ts.paddingBottom)),
-      font, line: px(ts.lineHeight) || font * 1.5,
-      bg: cs.backgroundColor, border: cs.borderTopColor,
+      padT: t.top - r.top + px(ts.paddingTop),
+      padL: t.left - r.left + px(ts.paddingLeft),
+      padR: r.right - t.right + px(ts.paddingRight),
+      padB: Math.max(0, r.bottom - t.bottom + px(ts.paddingBottom)),
+      font,
+      line: px(ts.lineHeight) || font * 1.5,
+      bg: cs.backgroundColor,
+      border: cs.borderTopColor,
     },
   };
 }
 
 /** 没发出去（出错、取消）：收回。 */
-export function disarmFlight() { armed = null; }
+export function disarmFlight() {
+  armed = null;
+}
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -67,8 +90,14 @@ export function fly(bubble: HTMLElement, text: string) {
   const bs = getComputedStyle(bubble);
   const px = (v: string) => parseFloat(v) || 0;
   const to = {
-    radius: px(bs.borderTopLeftRadius), padT: px(bs.paddingTop), padR: px(bs.paddingRight), padB: px(bs.paddingBottom), padL: px(bs.paddingLeft),
-    font: px(bs.fontSize) || 15, line: px(bs.lineHeight) || 24, bg: bs.backgroundColor,
+    radius: px(bs.borderTopLeftRadius),
+    padT: px(bs.paddingTop),
+    padR: px(bs.paddingRight),
+    padB: px(bs.paddingBottom),
+    padL: px(bs.paddingLeft),
+    font: px(bs.fontSize) || 15,
+    line: px(bs.lineHeight) || 24,
+    bg: bs.backgroundColor,
   };
   // flown 留着：落地后不要再播那个放大入场
   bubble.classList.add("flying", "flown");
@@ -78,9 +107,15 @@ export function fly(bubble: HTMLElement, text: string) {
   ghost.textContent = bubble.textContent;
   ghost.style.color = bs.color;
   Object.assign(ghost.style, {
-    left: from.left + "px", top: from.bottom - from.height + "px", width: from.width + "px", height: from.height + "px",
-    borderRadius: from.radius + "px", padding: `${from.padT}px ${from.padR}px ${from.padB}px ${from.padL}px`,
-    fontSize: from.font + "px", lineHeight: from.line + "px", backgroundColor: from.bg,
+    left: from.left + "px",
+    top: from.bottom - from.height + "px",
+    width: from.width + "px",
+    height: from.height + "px",
+    borderRadius: from.radius + "px",
+    padding: `${from.padT}px ${from.padR}px ${from.padB}px ${from.padL}px`,
+    fontSize: from.font + "px",
+    lineHeight: from.line + "px",
+    backgroundColor: from.bg,
   });
   document.body.appendChild(ghost);
   const duration = motionMs("--dsh-claude-duration-flight", 400);
@@ -93,20 +128,29 @@ export function fly(bubble: HTMLElement, text: string) {
     bubble.classList.remove("flying");
     ghost.remove();
   };
-  const onVisibility = () => { if (document.hidden) finish(); };
+  const onVisibility = () => {
+    if (document.hidden) finish();
+  };
   document.addEventListener("visibilitychange", onVisibility);
   // 沿用飞行时的帧循环淡出。填充结束帧的动画会在 WebKit 里留住已移除的替身和气泡。
   const fade = (now: number) => {
     const opacity = 1 - (now - start) / landing;
-    if (!(opacity > 0) || !bubble.isConnected) { finish(); return; }
+    if (!(opacity > 0) || !bubble.isConnected) {
+      finish();
+      return;
+    }
     ghost.style.opacity = String(opacity);
     raf = requestAnimationFrame(fade);
   };
   const frame = (now: number) => {
-    if (!bubble.isConnected) { finish(); return; }
+    if (!bubble.isConnected) {
+      finish();
+      return;
+    }
     if (!start) start = now;
     const u = Math.min(1, (now - start) / duration);
-    const m = morph(u), y = rise(u);
+    const m = morph(u),
+      y = rise(u);
     const d = bubble.getBoundingClientRect();
     const height = lerp(from.height, d.height, m);
     const bottom = lerp(from.bottom, d.bottom, y);

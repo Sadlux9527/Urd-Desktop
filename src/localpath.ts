@@ -9,12 +9,18 @@ import { esc } from "./highlight";
 import { FILE_MANAGER, IS_WIN, baseName, extOf, isAbs, relTo, trimSlash } from "./paths";
 import type { C2State } from "./store/types";
 
-export interface LocalRef { path: string; line?: number; col?: number }
+export interface LocalRef {
+  path: string;
+  line?: number;
+  col?: number;
+}
 
 const attr = (s: string) => esc(s).replace(/"/g, "&quot;");
 
 // 绝对路径只认这些开头（行内代码、裸路径里）；/api/xx 这种接口地址不算
-const ABS_ROOTS = IS_WIN ? /^(~[\\/]|[A-Za-z]:[\\/])/ : /^(~\/|\/(Users|tmp|private|Applications|Volumes|Library|System|opt|usr|etc|var)\/)/;
+const ABS_ROOTS = IS_WIN
+  ? /^(~[\\/]|[A-Za-z]:[\\/])/
+  : /^(~\/|\/(Users|tmp|private|Applications|Volumes|Library|System|opt|usr|etc|var)\/)/;
 // Markdown 链接里 / 开头的：macOS 上，或项目在云端容器里（Windows 客户端开的云端对话）才认这些开头
 const POSIX_ROOTS = /^\/(Users|tmp|private|Applications|Volumes|Library|System|opt|usr|etc|var)\//;
 // 裸路径更保守：只认 /Users/、~/、/tmp/（Windows 上认盘符和 ~）
@@ -24,12 +30,14 @@ const BARE_BODY = IS_WIN
   ? /^(?:[A-Za-z]:[\\/]|~[\\/])[^\s"'`<>|*?()[\]{}，。；：！？、）（【】「」『』《》“”‘’]+/
   : /^(?:\/Users\/|~\/|\/tmp\/)[^\s"'`<>()[\]{}，。；：！？、）（【】「」『』《》“”‘’]+/;
 // 行内代码里的相对路径：带常见扩展名
-const FILE_EXTS = new Set((
-  "ts tsx js jsx mjs cjs json jsonc md mdx txt css scss less html htm vue svelte py rb go rs java kt swift m mm h hpp c cc cpp cs php sh zsh bash " +
-  "yml yaml toml ini conf cfg env xml plist sql graphql proto lock gradle mk cmake dockerfile " +
-  "png jpg jpeg gif webp svg avif heic bmp ico tif tiff pdf doc docx xls xlsx ppt pptx key pages numbers csv tsv rtf epub " +
-  "mp3 mp4 mov wav m4a zip gz tar dmg pkg app command bat cmd ps1 exe msi"
-).split(" "));
+const FILE_EXTS = new Set(
+  (
+    "ts tsx js jsx mjs cjs json jsonc md mdx txt css scss less html htm vue svelte py rb go rs java kt swift m mm h hpp c cc cpp cs php sh zsh bash " +
+    "yml yaml toml ini conf cfg env xml plist sql graphql proto lock gradle mk cmake dockerfile " +
+    "png jpg jpeg gif webp svg avif heic bmp ico tif tiff pdf doc docx xls xlsx ppt pptx key pages numbers csv tsv rtf epub " +
+    "mp3 mp4 mov wav m4a zip gz tar dmg pkg app command bat cmd ps1 exe msi"
+  ).split(" "),
+);
 // 没有斜杠的单个文件名，排除容易和代码撞的扩展名（console.log、obj.map…）
 const AMBIGUOUS_BARE = new Set(["m", "h", "c", "app", "key", "env", "lock", "command", "pages", "numbers", "cmd"]);
 
@@ -53,22 +61,38 @@ const trimTail = (s: string) => s.replace(/[.,;:!?]+$/, "");
 export function parseLinkTarget(href: string): LocalRef | null {
   let s = (href || "").trim();
   if (/^file:\/\//i.test(s)) {
-    try { const u = new URL(s); if (u.host && u.host !== "localhost") return null; s = decodeURIComponent(u.pathname) + (u.hash || ""); }
-    catch { return null; }
+    try {
+      const u = new URL(s);
+      if (u.host && u.host !== "localhost") return null;
+      s = decodeURIComponent(u.pathname) + (u.hash || "");
+    } catch {
+      return null;
+    }
     if (isDrive(s.slice(1))) s = s.slice(1); // file:///C:/x 的 pathname 是 /C:/x
   } else if (s.startsWith("/") || s.startsWith("~/") || isDrive(s) || (IS_WIN && s.startsWith("~\\"))) {
     if (s.startsWith("//")) return null; // //host/x 是协议相对网址
-    try { s = decodeURIComponent(s); } catch { /* 原样用 */ }
+    try {
+      s = decodeURIComponent(s);
+    } catch {
+      /* 原样用 */
+    }
     // / 开头的只认常见的开头（/Users/、/tmp/…）和项目文件夹里的（云端容器里是 /home/claude/…）；
     // [API](/api/v1)、[手册](/docs/guide.pdf) 这种网页的根相对链接照旧是网页链接。
     // Windows 上的本机项目里 / 开头的不是本机路径；项目文件夹是 / 开头的（云端）才按上面认
-    const root = projectRoot(), posix = root.startsWith("/");
-    if (s.startsWith("/") && !((posix || !IS_WIN) && POSIX_ROOTS.test(s)) && !(posix && s.startsWith(root + "/"))) return null;
+    const root = projectRoot(),
+      posix = root.startsWith("/");
+    if (s.startsWith("/") && !((posix || !IS_WIN) && POSIX_ROOTS.test(s)) && !(posix && s.startsWith(root + "/")))
+      return null;
   } else {
     // 项目里的相对路径（[说明.md](docs/说明.md)，照官方 0.1.58 的 fileLink）：要带认识的扩展名。
     // 链接是明写的，不像行内代码那样只认 ASCII；网址、mailto:（有协议）、#锚点、带查询串的不算
-    try { s = decodeURIComponent(s); } catch { /* 原样用 */ }
-    const r = splitLine(s), p = r.path.replace(/^\.[\\/]/, "");
+    try {
+      s = decodeURIComponent(s);
+    } catch {
+      /* 原样用 */
+    }
+    const r = splitLine(s),
+      p = r.path.replace(/^\.[\\/]/, "");
     if (!p || /^[a-z][\w+.-]*:/i.test(p) || /[\s#?]/.test(p) || /^\.\.[\\/]/.test(p) || /[\\/]$/.test(p)) return null;
     const ext = extOf(p);
     return ext && FILE_EXTS.has(ext) ? { ...r, path: p } : null;
@@ -100,13 +124,20 @@ export function parseImageSrc(src: string): string | null {
   const r = parseLinkTarget(s);
   if (r) return r.path;
   if (/^[a-z][\w+.-]*:/i.test(s)) return null;
-  try { return decodeURIComponent(s.replace(/^\.\//, "")); } catch { return s; }
+  try {
+    return decodeURIComponent(s.replace(/^\.\//, ""));
+  } catch {
+    return s;
+  }
 }
 
 export function linkHtml(ref: LocalRef, inner: string): string {
   const full = ref.path + (ref.line ? `:${ref.line}${ref.col ? `:${ref.col}` : ""}` : "");
-  return `<a class="local-link" role="link" tabindex="0" data-path="${attr(ref.path)}"` +
-    (ref.line ? ` data-line="${ref.line}"` : "") + ` title="${attr(full)}">${inner}</a>`;
+  return (
+    `<a class="local-link" role="link" tabindex="0" data-path="${attr(ref.path)}"` +
+    (ref.line ? ` data-line="${ref.line}"` : "") +
+    ` title="${attr(full)}">${inner}</a>`
+  );
 }
 
 export function imageHtml(path: string, alt: string): string {
@@ -177,9 +208,15 @@ export async function openLocal(ref: LocalRef): Promise<void> {
   const rel = inProject(ref.path);
   if (rel && viewKind(ref.path) !== "none" && !/[\\/]$/.test(ref.path)) {
     // 相对路径不确认存在：openPanelFile 会用 find_file 在项目里找
-    if (!isFull(ref.path)) { await chat?.().openPanelFile(rel, ref.line ?? null); return; }
+    if (!isFull(ref.path)) {
+      await chat?.().openPanelFile(rel, ref.line ?? null);
+      return;
+    }
     const st = (await native.available()) ? await native.stat(ref.path).catch(() => null) : null;
-    if (!st || st.type === "file") { await chat?.().openPanelFile(rel, ref.line ?? null); return; }
+    if (!st || st.type === "file") {
+      await chat?.().openPanelFile(rel, ref.line ?? null);
+      return;
+    }
   }
   await openDefault(ref.path);
 }
@@ -201,19 +238,30 @@ export async function openDefault(p: string): Promise<void> {
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("不存在")) { copy(path); note(`文件不存在：${path}（路径已复制）`, "warn"); }
-    else note(`打开失败：${msg}`, "err");
+    if (msg.includes("不存在")) {
+      copy(path);
+      note(`文件不存在：${path}（路径已复制）`, "warn");
+    } else note(`打开失败：${msg}`, "err");
   }
 }
 
 export async function revealLocal(p: string): Promise<void> {
   const path = absPath(p);
-  if (!(await native.has("ws.reveal"))) { copy(path); note(`在 ${FILE_MANAGER} 中显示需要原生通道（给 C2 重新打补丁）。路径已复制：${path}`, "warn"); return; }
-  try { await native.call("ws.reveal", { path }); }
-  catch (e) { note(`在 ${FILE_MANAGER} 中显示失败：${e instanceof Error ? e.message : String(e)}`, "err"); }
+  if (!(await native.has("ws.reveal"))) {
+    copy(path);
+    note(`在 ${FILE_MANAGER} 中显示需要原生通道（给 C2 重新打补丁）。路径已复制：${path}`, "warn");
+    return;
+  }
+  try {
+    await native.call("ws.reveal", { path });
+  } catch (e) {
+    note(`在 ${FILE_MANAGER} 中显示失败：${e instanceof Error ? e.message : String(e)}`, "err");
+  }
 }
 
-export function copyLocalPath(p: string) { copy(absPath(p)); }
+export function copyLocalPath(p: string) {
+  copy(absPath(p));
+}
 
 // ---------------------------------------------------------------------------
 // 本机图片
@@ -232,12 +280,17 @@ const MAX_URLS = 48;
 function remember(key: string, st: ImgState) {
   const old = imgCache.get(key);
   if (old?.kind === "img" && (st.kind !== "img" || st.url !== old.url)) URL.revokeObjectURL(old.url);
-  imgCache.delete(key); imgCache.set(key, st);
+  imgCache.delete(key);
+  imgCache.set(key, st);
   let n = 0;
   for (const [k, v] of imgCache) if (v.kind === "img") n++;
   for (const [k, v] of imgCache) {
     if (n <= MAX_URLS) break;
-    if (v.kind === "img") { URL.revokeObjectURL(v.url); imgCache.delete(k); n--; }
+    if (v.kind === "img") {
+      URL.revokeObjectURL(v.url);
+      imgCache.delete(k);
+      n--;
+    }
   }
 }
 
@@ -246,13 +299,16 @@ async function loadImage(key: string): Promise<ImgState> {
   const old = imgCache.get(key);
   if (!(await native.has("fs.read"))) return { kind: "card", reason: "native", checkedAt: now };
   const st = await native.stat(key).catch(() => null);
-  if (!st || !st.exists || st.type !== "file") return { kind: "card", reason: st && st.exists ? "type" : "missing", checkedAt: now };
+  if (!st || !st.exists || st.type !== "file")
+    return { kind: "card", reason: st && st.exists ? "type" : "missing", checkedAt: now };
   if (old?.kind === "img" && old.mtimeMs === st.mtimeMs && old.size === st.size) return { ...old, checkedAt: now };
   if ((st.size ?? 0) > READ_CAP) return { kind: "card", reason: "big", size: st.size, checkedAt: now };
   const ext = extOf(key);
   if (!IMAGE_EXTS.has(ext)) return { kind: "card", reason: "type", size: st.size, checkedAt: now };
   const bytes = await native.readFile(key, READ_CAP);
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: IMAGE_MIME[ext] || "application/octet-stream" }));
+  const url = URL.createObjectURL(
+    new Blob([bytes as BlobPart], { type: IMAGE_MIME[ext] || "application/octet-stream" }),
+  );
   return { kind: "img", url, mtimeMs: st.mtimeMs ?? 0, size: st.size ?? bytes.length, checkedAt: now };
 }
 
@@ -261,15 +317,30 @@ function ensure(key: string): Promise<ImgState> {
   if (!p) {
     p = loadImage(key)
       .catch((): ImgState => ({ kind: "card", reason: "error", checkedAt: Date.now() }))
-      .then((st) => { remember(key, st); pending.delete(key); return st; });
+      .then((st) => {
+        remember(key, st);
+        pending.delete(key);
+        return st;
+      });
     pending.set(key, p);
   }
   return p;
 }
 
-const fmtSize = (n?: number) => n === undefined ? "" : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+const fmtSize = (n?: number) =>
+  n === undefined
+    ? ""
+    : n >= 1 << 20
+      ? `${(n / (1 << 20)).toFixed(1)} MB`
+      : n >= 1024
+        ? `${Math.round(n / 1024)} KB`
+        : `${n} B`;
 const CARD_TEXT: Record<Extract<ImgState, { kind: "card" }>["reason"], string> = {
-  missing: "文件不存在", big: "图片超过 8 MB，不在回复里显示", type: "不是能显示的图片", native: "显示本机图片需要给 C2 重新打补丁", error: "读取失败",
+  missing: "文件不存在",
+  big: "图片超过 8 MB，不在回复里显示",
+  type: "不是能显示的图片",
+  native: "显示本机图片需要给 C2 重新打补丁",
+  error: "读取失败",
 };
 
 function paint(el: HTMLElement, st: ImgState) {
@@ -282,23 +353,38 @@ function paint(el: HTMLElement, st: ImgState) {
   el.replaceChildren();
   if (st.kind === "img") {
     const img = document.createElement("img");
-    img.src = st.url; img.alt = alt || baseName(path); img.title = absPath(path);
-    img.className = "local-img-el"; img.decoding = "async";
-    img.addEventListener("error", () => paint(el, { kind: "card", reason: "type", size: st.size, checkedAt: Date.now() }), { once: true });
+    img.src = st.url;
+    img.alt = alt || baseName(path);
+    img.title = absPath(path);
+    img.className = "local-img-el";
+    img.decoding = "async";
+    img.addEventListener(
+      "error",
+      () => paint(el, { kind: "card", reason: "type", size: st.size, checkedAt: Date.now() }),
+      { once: true },
+    );
     el.append(img);
     return;
   }
   // 文件卡片：文件名、大小或原因、打开按钮（本身也是 local-link，点击走同一套分派）
   const card = document.createElement("span");
   card.className = "local-card";
-  const name = document.createElement("span"); name.className = "local-card-name"; name.textContent = baseName(path);
-  const meta = document.createElement("span"); meta.className = "local-card-meta";
+  const name = document.createElement("span");
+  name.className = "local-card-name";
+  name.textContent = baseName(path);
+  const meta = document.createElement("span");
+  meta.className = "local-card-meta";
   meta.textContent = [CARD_TEXT[st.reason], fmtSize(st.size)].filter(Boolean).join(" · ");
-  const pathEl = document.createElement("span"); pathEl.className = "local-card-path"; pathEl.textContent = path;
+  const pathEl = document.createElement("span");
+  pathEl.className = "local-card-path";
+  pathEl.textContent = path;
   card.append(name, meta, pathEl);
   if (st.reason === "big" || st.reason === "type") {
     const open = document.createElement("a");
-    open.className = "local-link local-card-open"; open.dataset.path = path; open.tabIndex = 0; open.setAttribute("role", "link");
+    open.className = "local-link local-card-open";
+    open.dataset.path = path;
+    open.tabIndex = 0;
+    open.setAttribute("role", "link");
     open.textContent = "打开";
     card.append(open);
   }
@@ -315,6 +401,8 @@ export function hydrateLocalImages(root: HTMLElement | null) {
     const hit = imgCache.get(key);
     if (hit) paint(el, hit);
     if (hit && Date.now() - hit.checkedAt < RECHECK_MS) continue;
-    ensure(key).then((st) => { if (el.isConnected) paint(el, st); });
+    ensure(key).then((st) => {
+      if (el.isConnected) paint(el, st);
+    });
   }
 }

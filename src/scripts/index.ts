@@ -21,15 +21,19 @@ async function put(dataDir: string, rel: string): Promise<void> {
 export async function ensureScripts(want: (rel: string) => boolean): Promise<string> {
   const h = await native.hello();
   if (!h) throw new Error("原生通道不可用");
-  await Promise.all(Object.keys(SCRIPTS).filter(want).map((rel) => {
-    let p = done.get(rel);
-    if (!p) {
-      p = put(h.dataDir, rel);
-      done.set(rel, p);
-      p.catch(() => done.delete(rel));
-    }
-    return p;
-  }));
+  await Promise.all(
+    Object.keys(SCRIPTS)
+      .filter(want)
+      .map((rel) => {
+        let p = done.get(rel);
+        if (!p) {
+          p = put(h.dataDir, rel);
+          done.set(rel, p);
+          p.catch(() => done.delete(rel));
+        }
+        return p;
+      }),
+  );
   return h.dataDir;
 }
 

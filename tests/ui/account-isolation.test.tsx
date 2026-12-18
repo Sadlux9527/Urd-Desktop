@@ -30,7 +30,9 @@ test("首页计划模式不跟到另一个账号", async () => {
   await push("c2ly-status", "online");
   await input.fill("这是乙账号的第一条");
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  await expect.poll(() => got("chat_send").map((m) => ({ text: m.text, plan: !!m.plan }))).toEqual([{ text: "这是乙账号的第一条", plan: false }]);
+  await expect
+    .poll(() => got("chat_send").map((m) => ({ text: m.text, plan: !!m.plan })))
+    .toEqual([{ text: "这是乙账号的第一条", plan: false }]);
 });
 
 test("在同一账号切回对话时保留计划模式", async () => {
@@ -53,7 +55,10 @@ test("switching accounts closes cloud panes and cancels requests from the previo
   state().openSplit("shared");
   useC2.setState({ awaitingSessions: { shared: true }, unreadSessions: { shared: true } });
   const term = openCloudTerm("shared", false);
-  const files = cloudList("old-project").then(() => "listed", () => "cancelled");
+  const files = cloudList("old-project").then(
+    () => "listed",
+    () => "cancelled",
+  );
   await vi.waitFor(() => expect(got("file_list")).toHaveLength(1));
   const request = got("file_list")[0];
   try {
@@ -77,8 +82,13 @@ test("cancelling a blocked upload immediately lets the next file start", async (
     await vi.waitFor(() => expect(got("file_put").map((m) => m.id)).toEqual([first]));
   } catch (e) {
     // 12-18 发版机上等了 1 秒没发出第一块：带出卡在排队（waiting）、读文件算校验（sending、还没发）还是别的
-    const ups = useUploads.getState().list.map((u) => `${u.name}:${u.state}${u.error ? `(${u.error})` : ""}`).join(" ");
-    throw Object.assign(e as Error, { message: `${(e as Error).message}\n上传：${ups || "无"}；连接：${state().conn} ${state().status}` });
+    const ups = useUploads
+      .getState()
+      .list.map((u) => `${u.name}:${u.state}${u.error ? `(${u.error})` : ""}`)
+      .join(" ");
+    throw Object.assign(e as Error, {
+      message: `${(e as Error).message}\n上传：${ups || "无"}；连接：${state().conn} ${state().status}`,
+    });
   }
   dropUpload(first!);
   try {
@@ -94,7 +104,12 @@ test("cancelling a blocked upload immediately lets the next file start", async (
 test("the same conversation id in the new account does not paint the old account's history", async () => {
   await list(conv("equal-id"));
   state().open("equal-id");
-  await chat({ t: "history", session: "equal-id", more: false, events: [{ id: 1, kind: "user", at: 1, text: "旧账号消息" }] });
+  await chat({
+    t: "history",
+    session: "equal-id",
+    more: false,
+    events: [{ id: 1, kind: "user", at: 1, text: "旧账号消息" }],
+  });
   expect(state().items.some((item) => item.k === "user")).toBe(true);
   await state().switchAccount("c2");
   await list(conv("equal-id"));

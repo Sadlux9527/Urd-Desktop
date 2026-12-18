@@ -18,7 +18,11 @@ export const ownsCore = isCoreMode && isEmbedded;
 /** 设置或当前账号变了，store.ts 据此重新载入 */
 export const PREFS_EVENT = "c2desk-core-prefs";
 
-export interface KeyForm { kind: "first" | "add"; code: string; why: string }
+export interface KeyForm {
+  kind: "first" | "add";
+  code: string;
+  why: string;
+}
 interface Conn {
   /** 正在做的事，空的表示可以操作 */
   busy: string;
@@ -37,8 +41,19 @@ interface Conn {
   /** 打开设置里的连接那一页，界面处理完清掉 */
   openConn: boolean;
 }
-export const useConn = create<Conn>(() => ({ busy: "", why: "", running: false, official: false, privacy: false, key: null, phone: null, loginCode: null, openConn: false }));
-const set = useConn.setState, get = useConn.getState;
+export const useConn = create<Conn>(() => ({
+  busy: "",
+  why: "",
+  running: false,
+  official: false,
+  privacy: false,
+  key: null,
+  phone: null,
+  loginCode: null,
+  openConn: false,
+}));
+const set = useConn.setState,
+  get = useConn.getState;
 
 type Obj = Record<string, any>;
 const prefs = (): Obj => readCorePrefs() || {};
@@ -63,8 +78,8 @@ const changeConns = (fn: (current: ConnRec[]) => ConnRec[], extra?: (current: Ob
     return { connections: next, ...(extra?.(current, next) || {}) };
   });
 /** 改一条连接；值是 undefined 的键删掉 */
-const patchConn = (id: string, patch: Partial<ConnRec>) => changeConns((current) =>
-  current.map((c) => (c.id === id ? JSON.parse(JSON.stringify({ ...c, ...patch })) : c)));
+const patchConn = (id: string, patch: Partial<ConnRec>) =>
+  changeConns((current) => current.map((c) => (c.id === id ? JSON.parse(JSON.stringify({ ...c, ...patch })) : c)));
 
 let key: { conn: string; code: string } | null = null;
 let proxyFails = 0;
@@ -76,9 +91,14 @@ let chain: Promise<unknown> = Promise.resolve();
 function job<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
   const run = chain.then(async () => {
     set({ busy: label });
-    try { return await fn(); }
-    catch (e) { set({ why: msg(e) }); return undefined; }
-    finally { set({ busy: "" }); }
+    try {
+      return await fn();
+    } catch (e) {
+      set({ why: msg(e) });
+      return undefined;
+    } finally {
+      set({ busy: "" });
+    }
   });
   chain = run;
   return run;
@@ -90,7 +110,9 @@ async function pushLocal(background = false) {
   await invoke("set_keep_running", { on: !!p.keepRunning });
   await invoke("set_hooks", { on: !!p.hooks });
   await invoke("set_desktop", { on: hasDesktop() && p.desktop !== false });
-  await loadOwnMcp().catch((e) => { void tell({ title: "MCP 设置未载入", body: msg(e) }); });
+  await loadOwnMcp().catch((e) => {
+    void tell({ title: "MCP 设置未载入", body: msg(e) });
+  });
   const list = coreMcp();
   await prepareMcp(list).catch((e) => console.warn("[core] MCP 脚本", e));
   await invoke("set_mcp", { servers: mcpForKernel(list), background }).catch((e) => console.warn("[core] set_mcp", e));
@@ -98,26 +120,55 @@ async function pushLocal(background = false) {
 
 async function halt() {
   // 连接任务退出时出了错，stop 会报错，但连接确实已经停了
-  try { await invoke("stop"); } finally { proxyFails = 0; set({ running: false }); }
+  try {
+    await invoke("stop");
+  } finally {
+    proxyFails = 0;
+    set({ running: false });
+  }
 }
 
 async function launch() {
-  const p = prefs(), c = activeConn();
-  if (!c) { askKey("first"); return; }
+  const p = prefs(),
+    c = activeConn();
+  if (!c) {
+    askKey("first");
+    return;
+  }
   const code = key?.conn === c.id ? key.code : null;
-  if (!code && (c.needInvite || !c.joined)) { askKey("first", c.needInvite && c.joined ? LOST_WHY : ""); return; }
+  if (!code && (c.needInvite || !c.joined)) {
+    askKey("first", c.needInvite && c.joined ? LOST_WHY : "");
+    return;
+  }
   if (get().running) await halt();
-  await invoke("core_prepare", { connection: {
-    url: c.url, pin: c.pin || "", root: c.root || "", profile: c.profile || "", alt: altOf(c) || null, proxy: p.proxy || null,
-    wait: Number(p.wait) || 15, folders: p.folders || [], consent: p.consent || "skip", net: p.net !== false,
-    denyAsk: !!p.denyAsk, writesInFolder: !!p.writesInFolder, invite: code,
-  } });
+  await invoke("core_prepare", {
+    connection: {
+      url: c.url,
+      pin: c.pin || "",
+      root: c.root || "",
+      profile: c.profile || "",
+      alt: altOf(c) || null,
+      proxy: p.proxy || null,
+      wait: Number(p.wait) || 15,
+      folders: p.folders || [],
+      consent: p.consent || "skip",
+      net: p.net !== false,
+      denyAsk: !!p.denyAsk,
+      writesInFolder: !!p.writesInFolder,
+      invite: code,
+    },
+  });
   if (code && isCardKey(code)) await invoke("set_member_name", { name: (c.joinName || "").slice(0, 40) });
   // 从现在起试新地址；旧地址留到新地址成功一次
   if (c.prevUrl && c.newFails === undefined) await patchConn(c.id, { newFails: 0 });
   proxyFails = 0;
   set({ why: "", official: false, running: true });
-  try { await invoke("start"); } catch (e) { set({ running: false }); throw e; }
+  try {
+    await invoke("start");
+  } catch (e) {
+    set({ running: false });
+    throw e;
+  }
   if (!p.connected) await save({ connected: true });
 }
 
@@ -125,14 +176,23 @@ const pairing = () => set({ busy: "请在 C2 Cloud 的窗口里点「允许」�
 
 /** 官方开着就先问；同意后（first：先导入设置）等它真的退出。返回 false 表示不接管。 */
 async function takeOver(sure: boolean, first = !conns().length): Promise<boolean> {
-  if (!(await officialInfo()).running) { set({ official: false }); return true; }
+  if (!(await officialInfo()).running) {
+    set({ official: false });
+    return true;
+  }
   set({ official: true });
-  if (!sure && !(await ask({
-    title: "退出官方 C2 Cloud，由 Urd 接管？",
-    body: (first ? "会先把官方里的账号、权限、文件夹、MCP、定时任务等设置导入过来，再让它退出。\n" : "")
-      + "官方和 Urd 共用这台电脑的登录，接管后由 Urd 连接，官方里正在运行的命令会中断。",
-    ok: first ? "导入并接管" : "接管", cancel: "先不接管",
-  }))) return false;
+  if (
+    !sure &&
+    !(await ask({
+      title: "退出官方 C2 Cloud，由 Urd 接管？",
+      body:
+        (first ? "会先把官方里的账号、权限、文件夹、MCP、定时任务等设置导入过来，再让它退出。\n" : "") +
+        "官方和 Urd 共用这台电脑的登录，接管后由 Urd 连接，官方里正在运行的命令会中断。",
+      ok: first ? "导入并接管" : "接管",
+      cancel: "先不接管",
+    }))
+  )
+    return false;
   if (first) {
     set({ busy: "正在导入官方的设置…" });
     await importFromOfficial(5000, pairing);
@@ -146,32 +206,45 @@ async function takeOver(sure: boolean, first = !conns().length): Promise<boolean
   return true;
 }
 
-const importedNote = () => void tell({
-  title: "官方里的设置已导入",
-  body: "以后的改动存在 Urd 里，不会写回官方 C2 Cloud。\n\n要卸载官方程序的话，Windows 的卸载界面里千万别勾「删除应用数据」：登录身份和存在本机的对话是两边共用的，删了就没了。",
-  ok: "知道了",
-});
+const importedNote = () =>
+  void tell({
+    title: "官方里的设置已导入",
+    body: "以后的改动存在 Urd 里，不会写回官方 C2 Cloud。\n\n要卸载官方程序的话，Windows 的卸载界面里千万别勾「删除应用数据」：登录身份和存在本机的对话是两边共用的，删了就没了。",
+    ok: "知道了",
+  });
 
 /** 用户点的连接。sure：按钮上已经写明会接管，不再问一遍 */
-export const connect = (sure = false) => job("正在连接…", async () => {
-  if (!conns().length && !(await officialInfo()).running) { await firstTime(); return; }
-  if (await takeOver(sure)) await launch();
-});
+export const connect = (sure = false) =>
+  job("正在连接…", async () => {
+    if (!conns().length && !(await officialInfo()).running) {
+      await firstTime();
+      return;
+    }
+    if (await takeOver(sure)) await launch();
+  });
 
-export const disconnect = () => job("正在断开…", async () => {
-  await halt();
-  key = null;
-  set({ why: "" });
-  await save({ connected: false });
-});
+export const disconnect = () =>
+  job("正在断开…", async () => {
+    await halt();
+    key = null;
+    set({ why: "" });
+    await save({ connected: false });
+  });
 
 // ---- 激活码 ----
-export function askKey(kind: KeyForm["kind"], why = "", code = "") { set({ key: { kind, why, code } }); }
+export function askKey(kind: KeyForm["kind"], why = "", code = "") {
+  set({ key: { kind, why, code } });
+}
 export const closeKey = () => set({ key: null });
 
 /** 交激活码。返回 { field, text } 是没通过检查，照着提示改；null 是已经在连了。 */
-export function submitKey(kind: KeyForm["kind"], text: string, name: string): { field: "code" | "name"; text: string } | null {
-  const v = parseKey(text), who = name.trim();
+export function submitKey(
+  kind: KeyForm["kind"],
+  text: string,
+  name: string,
+): { field: "code" | "name"; text: string } | null {
+  const v = parseKey(text),
+    who = name.trim();
   if (!v) return { field: "code", text: "这不像激活码或加入码，请核对邮件里的那一串。" };
   if (v.card && !who) return { field: "name", text: "用 16 位激活码入住，要填上你的名字。" };
   const server = { url: v.u, pin: v.p, alt: v.a || undefined, ...(v.card ? { joinName: who } : {}) };
@@ -180,23 +253,42 @@ export function submitKey(kind: KeyForm["kind"], text: string, name: string): { 
     const cur = activeConn();
     if (!(await takeOver(false, false))) return;
     if (kind === "add" && cur) {
-      const at = Date.now(), id = `c${at}`;
+      const at = Date.now(),
+        id = `c${at}`;
       if (get().running) await halt();
       key = { conn: id, code: v.c };
-      await changeConns((current) => current.concat({ id, name: who || `账号 ${current.length + 1}`, ...server, root: cur.root || "", profile: `p${at}`, from: cur.id }), () => ({ active: id }));
+      await changeConns(
+        (current) =>
+          current.concat({
+            id,
+            name: who || `账号 ${current.length + 1}`,
+            ...server,
+            root: cur.root || "",
+            profile: `p${at}`,
+            from: cur.id,
+          }),
+        () => ({ active: id }),
+      );
     } else if (cur) {
       // 新码用新身份登记：账号换过电脑的话，这台的旧身份已被停用，带什么码都登记不回来。
       // 旧的留在 prevProfile，新身份被拒就换回去（对照官方 b389cc6 apps/desktop/ui/app.js:3340）
       key = { conn: cur.id, code: v.c };
       await patchConn(cur.id, {
-        ...server, prevUrl: undefined, prevPin: undefined, newFails: undefined,
-        profile: `p${Date.now()}`, prevProfile: cur.prevProfile ?? cur.profile ?? "",
+        ...server,
+        prevUrl: undefined,
+        prevPin: undefined,
+        newFails: undefined,
+        profile: `p${Date.now()}`,
+        prevProfile: cur.prevProfile ?? cur.profile ?? "",
       });
     } else {
       // 装过官方、又没导入它的账号：另起一个身份，不碰官方在用的那个
       const profile = (await officialInfo()).found ? `p${Date.now()}` : "";
       key = { conn: "c1", code: v.c };
-      await changeConns(() => [{ id: "c1", name: who || "C2 Cloud", ...server, root: "", profile }], () => ({ active: "c1" }));
+      await changeConns(
+        () => [{ id: "c1", name: who || "C2 Cloud", ...server, root: "", profile }],
+        () => ({ active: "c1" }),
+      );
     }
     await launch();
   });
@@ -204,44 +296,60 @@ export function submitKey(kind: KeyForm["kind"], text: string, name: string): { 
 }
 
 // ---- 账号 ----
-export const switchTo = (id: string) => job("正在切换账号…", async () => {
-  if (id === prefs().active || !conns().some((c) => c.id === id)) return;
-  if (!(await takeOver(false))) return;
-  if (get().running) await halt();
-  key = null;
-  await save({ active: id });
-  await launch();
-});
+export const switchTo = (id: string) =>
+  job("正在切换账号…", async () => {
+    if (id === prefs().active || !conns().some((c) => c.id === id)) return;
+    if (!(await takeOver(false))) return;
+    if (get().running) await halt();
+    key = null;
+    await save({ active: id });
+    await launch();
+  });
 
 /** 只从这台电脑的列表里去掉，服务器上的账号和本机存的对话都不动 */
-export const removeAccount = (id: string) => job("正在删除账号…", async () => {
-  const active = id === prefs().active, was = get().running;
-  if (conns().filter((c) => c.id !== id).length === 0) return;
-  if (active && was) await halt();
-  await changeConns((current) => {
-    return current.filter((c) => c.id !== id);
-  }, (current, rest) => current.active === id ? { active: rest[0]?.id || "" } : {});
-  if (active && was) await launch();
-});
+export const removeAccount = (id: string) =>
+  job("正在删除账号…", async () => {
+    const active = id === prefs().active,
+      was = get().running;
+    if (conns().filter((c) => c.id !== id).length === 0) return;
+    if (active && was) await halt();
+    await changeConns(
+      (current) => {
+        return current.filter((c) => c.id !== id);
+      },
+      (current, rest) => (current.active === id ? { active: rest[0]?.id || "" } : {}),
+    );
+    if (active && was) await launch();
+  });
 
 // ---- 连接设置 ----
 /** 改代理或等待时间。正连着就用新的重连 */
-export const saveLink = (o: { proxy?: string; wait?: number; autoConnect?: boolean }) => job("正在保存…", async () => {
-  const patch: Obj = { ...o };
-  if (o.proxy !== undefined) patch.proxy = (await invoke<string>("core_proxy", { proxy: o.proxy.trim() })) || null;
-  await save(patch);
-  if (o.autoConnect === undefined && get().running) { await halt(); await launch(); }
-});
+export const saveLink = (o: { proxy?: string; wait?: number; autoConnect?: boolean }) =>
+  job("正在保存…", async () => {
+    const patch: Obj = { ...o };
+    if (o.proxy !== undefined) patch.proxy = (await invoke<string>("core_proxy", { proxy: o.proxy.trim() })) || null;
+    await save(patch);
+    if (o.autoConnect === undefined && get().running) {
+      await halt();
+      await launch();
+    }
+  });
 
 /** 手机上打开：服务器回 mobile_pair 事件，里面是二维码 */
 export const pairPhone = () => control({ t: "mobile_pair" });
 
 /** 旧登录码可能漏了：服务器发一个新的（login_code 事件），旧的立刻作废，这台电脑保持登录（官方 0.1.51） */
 export async function newLoginCode() {
-  if (!(await ask({ title: "换一个新的登录码？", body: "旧码马上作废，谁拿着都登不了。这台电脑保持登录。", ok: "换新码" }))) return;
+  if (
+    !(await ask({
+      title: "换一个新的登录码？",
+      body: "旧码马上作废，谁拿着都登不了。这台电脑保持登录。",
+      ok: "换新码",
+    }))
+  )
+    return;
   await control({ t: "login_code_new" });
 }
-
 
 // ---- 核心来的消息 ----
 async function act(step: ReturnType<typeof onStatus>, c: ConnRec) {
@@ -252,10 +360,13 @@ async function act(step: ReturnType<typeof onStatus>, c: ConnRec) {
     if (step.forget) key = null;
     let expected = c.id;
     if (step.act === "drop") {
-      await changeConns((list) => list.filter((x) => x.id !== c.id), (_current, rest) => {
-        expected = c.from && rest.some((x) => x.id === c.from) ? c.from : rest[0]?.id || "";
-        return { active: expected };
-      });
+      await changeConns(
+        (list) => list.filter((x) => x.id !== c.id),
+        (_current, rest) => {
+          expected = c.from && rest.some((x) => x.id === c.from) ? c.from : rest[0]?.id || "";
+          return { active: expected };
+        },
+      );
       await launch();
     } else {
       if (step.patch) await patchConn(c.id, step.patch);
@@ -270,19 +381,22 @@ async function act(step: ReturnType<typeof onStatus>, c: ConnRec) {
   if (step.why && (step.act !== "again" || get().running)) set({ why: step.why });
   if (step.open === "key") askKey("first", step.why || "");
   if (step.open === "conn") set({ openConn: true });
-  if (step.tell) void tell({ title: step.act === "drop" ? "没能添加账号" : "已停止连接", body: step.tell, ok: "知道了" });
+  if (step.tell)
+    void tell({ title: step.act === "drop" ? "没能添加账号" : "已停止连接", body: step.tell, ok: "知道了" });
   if (step.back) {
     const ok = await ask({
       title: "换到另一台电脑上用了",
       body: "这个账号现在在你的另一台电脑上用着。这台已断开连接，仍保持登录。想回到这台用，点下面的按钮，那台也一样保持登录。",
-      ok: "在这台电脑继续", cancel: "先不用",
+      ok: "在这台电脑继续",
+      cancel: "先不用",
     });
     if (ok && !get().running && prefs().active === landing) await connect();
   }
 }
 
 async function status(raw: string) {
-  const c = activeConn(), state = raw.split("|")[0];
+  const c = activeConn(),
+    state = raw.split("|")[0];
   if (state === "stopped") {
     const why = raw.slice("stopped|".length);
     set({ running: false, ...(why ? { why } : {}) });
@@ -292,7 +406,10 @@ async function status(raw: string) {
   if (state === "online") set({ running: true, official: false });
   const step = onStatus(raw, c, proxyFails, key?.conn === c.id && !!key.code);
   proxyFails = step.proxyFails;
-  if (step.act) { await act(step, c); return; }
+  if (step.act) {
+    await act(step, c);
+    return;
+  }
   if (step.why !== undefined) set({ why: step.why });
   if (step.forget) key = null;
   if (step.patch && Object.keys(step.patch).length) await patchConn(c.id, step.patch);
@@ -308,7 +425,8 @@ async function status(raw: string) {
 function listen() {
   transport.on("c2ly-status", (p) => void status(String(p || "")));
   transport.on("c2ly-endpoint", (v: any) => {
-    const c = activeConn(), patch = c && onEndpoint(v || {}, c);
+    const c = activeConn(),
+      patch = c && onEndpoint(v || {}, c);
     if (c && patch) void patchConn(c.id, patch);
   });
   transport.on("c2ly-member", (v: any) => {
@@ -323,17 +441,36 @@ function listen() {
   transport.on("c2ly-chat", (v: any) => {
     if (v?.t !== "event") return;
     if (v.kind === "login_code") {
-      let p: any = {}; try { p = JSON.parse(v.text); } catch { return; }
+      let p: any = {};
+      try {
+        p = JSON.parse(v.text);
+      } catch {
+        return;
+      }
       if (p.code) set({ loginCode: String(p.code) });
       return;
     }
     if (v.kind !== "mobile_pair") return;
-    let p: any = {}; try { p = JSON.parse(v.text); } catch { return; }
-    const until = p.expires_at ? new Date(p.expires_at * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
+    let p: any = {};
+    try {
+      p = JSON.parse(v.text);
+    } catch {
+      return;
+    }
+    const until = p.expires_at
+      ? new Date(p.expires_at * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+      : "";
     set({ phone: { svg: String(p.svg || ""), url: String(p.url || ""), until } });
   });
   // 官方自己退出后，把「官方占着」去掉
-  setInterval(() => { if (get().official && !get().busy) officialInfo().then((k) => { if (!k.running) set({ official: false }); }).catch(() => {}); }, 5000);
+  setInterval(() => {
+    if (get().official && !get().busy)
+      officialInfo()
+        .then((k) => {
+          if (!k.running) set({ official: false });
+        })
+        .catch(() => {});
+  }, 5000);
 }
 
 // ---- 启动 ----
@@ -346,16 +483,21 @@ export async function agreePrivacy() {
 
 /** 还没有任何账号，官方也没在跑 */
 async function firstTime() {
-  const code = await invoke<string | null>("installer_code").catch(() => null) || "";
+  const code = (await invoke<string | null>("installer_code").catch(() => null)) || "";
   const k = await officialInfo();
   if (k.found && !code) {
     const what = await choose({
       title: "这台电脑上用过官方 C2 Cloud",
       body: "可以打开它，把账号和设置导入过来，不用重新激活；导入后它会退出，由 Urd 连接。",
-      ok: "打开官方并导入", extra: "输入激活码", cancel: "以后再说",
+      ok: "打开官方并导入",
+      extra: "输入激活码",
+      cancel: "以后再说",
     });
     if (what === "cancel") return;
-    if (what === "ok") { await bringIn(); return; }
+    if (what === "ok") {
+      await bringIn();
+      return;
+    }
   }
   askKey("first", "", code);
 }
@@ -378,10 +520,19 @@ export const importNow = () => job("正在导入官方的设置…", bringIn);
 /** 主窗口启动时调一次。agreed：同意隐私条款之后才能做的联网的事（查更新）。 */
 export async function initCore(agreed: () => void) {
   listen(); // 刷新窗口时，快照里的状态在 ready 之后马上就来
-  await new Promise<void>((resolve) => { const off = transport.onConn((s) => { if (s === "ready") { resolve(); setTimeout(() => off()); } }); });
+  await new Promise<void>((resolve) => {
+    const off = transport.onConn((s) => {
+      if (s === "ready") {
+        resolve();
+        setTimeout(() => off());
+      }
+    });
+  });
   if (prefs().privacy !== PRIVACY_VERSION) {
     set({ privacy: true });
-    await new Promise<void>((resolve) => { agree = resolve; });
+    await new Promise<void>((resolve) => {
+      agree = resolve;
+    });
   }
   agreed();
   const running = await invoke<boolean>("is_running");
@@ -391,16 +542,26 @@ export async function initCore(agreed: () => void) {
   const left = conns().filter((c) => c.from !== undefined && !c.joined);
   if (left.length) {
     const cur = activeConn();
-    await changeConns((current) => current.filter((c) => !left.some((x) => x.id === c.id)), (current, rest) => ({
-      active: rest.some((c) => c.id === current.active) ? current.active : rest.find((c) => c.id === cur?.from)?.id || rest[0]?.id || "",
-    }));
+    await changeConns(
+      (current) => current.filter((c) => !left.some((x) => x.id === c.id)),
+      (current, rest) => ({
+        active: rest.some((c) => c.id === current.active)
+          ? current.active
+          : rest.find((c) => c.id === cur?.from)?.id || rest[0]?.id || "",
+      }),
+    );
   }
   // 上次重新激活没走完：码已经没了，新身份登记不上，换回原来的身份
-  for (const c of conns().filter((x) => x.prevProfile !== undefined)) await patchConn(c.id, { profile: c.prevProfile, prevProfile: undefined });
+  for (const c of conns().filter((x) => x.prevProfile !== undefined))
+    await patchConn(c.id, { profile: c.prevProfile, prevProfile: undefined });
   // 登录 shell 的 PATH 可能尚未就绪，不让 MCP 卡住连接和发送。
   await pushLocal(true);
-  const p = prefs(), c = activeConn();
-  if (!conns().length) { await connect(); return; }
+  const p = prefs(),
+    c = activeConn();
+  if (!conns().length) {
+    await connect();
+    return;
+  }
   if (!c?.joined || (p.connected && p.autoConnect !== false)) await connect();
   else if (c.needInvite) set({ why: LOST_WHY });
 }

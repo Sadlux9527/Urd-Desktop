@@ -28,7 +28,10 @@ const SUPPORTED_TYPES = {
 
 // ---- Semver Range 校验（支持 >=, >, <=, <, =, ^, ~, x, 空格与, || 或） ----
 function parseVer(s) {
-  const m = String(s || "").trim().replace(/^v/i, "").match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  const m = String(s || "")
+    .trim()
+    .replace(/^v/i, "")
+    .match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
   if (!m) return null;
   return [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
 }
@@ -79,7 +82,10 @@ function satisfiesRange(curStr, rangeStr) {
   if (!rangeStr || !String(rangeStr).trim()) return true;
   const cur = parseVer(curStr);
   if (!cur) return false;
-  const orParts = String(rangeStr).split("||").map((s) => s.trim()).filter(Boolean);
+  const orParts = String(rangeStr)
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (!orParts.length) return true;
   return orParts.some((part) => {
     const andTokens = part.split(/\s+/).filter(Boolean);
@@ -124,7 +130,10 @@ function validateManifest(dir) {
   const curNode = process.versions.node;
   const nodeOk = satisfiesRange(curNode, nodeReq);
   const platforms = Array.isArray(compat.platforms) ? compat.platforms.map((p) => String(p).toLowerCase()) : [];
-  const platformOk = !platforms.length || platforms.includes(process.platform) || (process.platform === "darwin" && platforms.includes("macos"));
+  const platformOk =
+    !platforms.length ||
+    platforms.includes(process.platform) ||
+    (process.platform === "darwin" && platforms.includes("macos"));
 
   const entryRel = String(server?.entry_point || "").trim();
   let entryExists = false;
@@ -241,7 +250,10 @@ function buildSpawnSpec(versionDir, values) {
   const versionReal = fs.realpathSync(versionDir);
   const mc = m.mcpConfig || {};
   const rawCmd = String(mc.command || "node").trim();
-  const baseCmd = path.basename(rawCmd).toLowerCase().replace(/\.exe$/, "");
+  const baseCmd = path
+    .basename(rawCmd)
+    .toLowerCase()
+    .replace(/\.exe$/, "");
   if (baseCmd !== "node") {
     throw new Error(`首版仅支持 node 启动命令，当前为：${rawCmd}`);
   }
@@ -264,11 +276,15 @@ function buildSpawnSpec(versionDir, values) {
 
 // ---- 解包 .mcpb（ZIP） ----
 // 系统自带的 tar（macOS、Windows 10 起都是 bsdtar）认 ZIP，遇到 .. 会报错，绝对路径会去掉开头的 /。
-const TAR = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "/usr/bin/tar";
+const TAR =
+  process.platform === "win32"
+    ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")
+    : "/usr/bin/tar";
 const MAX_BYTES = 200 * 1024 * 1024;
 
 function measure(dir) {
-  let files = 0, bytes = 0;
+  let files = 0,
+    bytes = 0;
   for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!e.isFile()) continue;
     files++;
@@ -284,19 +300,26 @@ function cmdUnpack(mcpbPath, stagingDir) {
     console.log(JSON.stringify({ ok: false, error }));
   };
   // LC_ALL：从图形界面启动时没有 locale，中文文件名会转不出来
-  const r = spawnSync(TAR, ["-xf", mcpbPath, "-C", stagingDir], { env: { ...process.env, LC_ALL: "en_US.UTF-8" }, encoding: "utf8", timeout: 60_000 });
-  if (r.error || r.status !== 0) return fail(`解包失败：${r.error?.message || r.stderr.trim().slice(0, 300) || `tar 退出码 ${r.status}`}`);
+  const r = spawnSync(TAR, ["-xf", mcpbPath, "-C", stagingDir], {
+    env: { ...process.env, LC_ALL: "en_US.UTF-8" },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  if (r.error || r.status !== 0)
+    return fail(`解包失败：${r.error?.message || r.stderr.trim().slice(0, 300) || `tar 退出码 ${r.status}`}`);
   const u = measure(stagingDir);
   if (u.bytes > MAX_BYTES) return fail("解压总大小超过 200 MB 上限");
   const checked = validateManifest(stagingDir);
-  console.log(JSON.stringify({
-    ok: checked.ok,
-    error: checked.error || (checked.issues?.length ? checked.issues.join("；") : undefined),
-    issues: checked.issues || [],
-    notes: checked.notes || [],
-    unpacked: { files: u.files, bytes: u.bytes },
-    manifest: checked.manifest || null,
-  }));
+  console.log(
+    JSON.stringify({
+      ok: checked.ok,
+      error: checked.error || (checked.issues?.length ? checked.issues.join("；") : undefined),
+      issues: checked.issues || [],
+      notes: checked.notes || [],
+      unpacked: { files: u.files, bytes: u.bytes },
+      manifest: checked.manifest || null,
+    }),
+  );
 }
 
 // ---- MCP stdio JSON-RPC 客户端（用于 probe / call） ----
@@ -321,7 +344,11 @@ async function withMcpClient(spec, timeoutMs, fn) {
     const s = line.trim();
     if (!s) return;
     let msg;
-    try { msg = JSON.parse(s); } catch { return; }
+    try {
+      msg = JSON.parse(s);
+    } catch {
+      return;
+    }
     if (msg.id !== undefined && pending.has(msg.id)) {
       const p = pending.get(msg.id);
       pending.delete(msg.id);
@@ -338,23 +365,31 @@ async function withMcpClient(spec, timeoutMs, fn) {
       pending.delete(id);
     }
   };
-  child.on("error", (err) => { closed = true; failAll(err); });
+  child.on("error", (err) => {
+    closed = true;
+    failAll(err);
+  });
   child.on("exit", (code, sig) => {
     closed = true;
     const detail = stderr.trim() ? `：${stderr.trim().slice(0, 300)}` : "";
     failAll(new Error(`扩展进程提前退出（code=${code}, sig=${sig}）${detail}`));
   });
 
-  const sendReq = (method, params) => new Promise((resolve, reject) => {
-    if (closed) return reject(new Error("扩展进程已退出"));
-    const id = nextId++;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`MCP 请求 ${method} 超时（${timeoutMs}ms）${stderr.trim() ? `：${stderr.trim().slice(0, 200)}` : ""}`));
-    }, timeoutMs);
-    pending.set(id, { resolve, reject, timer });
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  });
+  const sendReq = (method, params) =>
+    new Promise((resolve, reject) => {
+      if (closed) return reject(new Error("扩展进程已退出"));
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(
+          new Error(
+            `MCP 请求 ${method} 超时（${timeoutMs}ms）${stderr.trim() ? `：${stderr.trim().slice(0, 200)}` : ""}`,
+          ),
+        );
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
 
   const sendNotif = (method, params) => {
     if (!closed) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
@@ -371,16 +406,34 @@ async function withMcpClient(spec, timeoutMs, fn) {
   } finally {
     rl.close();
     if (!closed) {
-      try { child.stdin.end(); } catch { /* */ }
-      try { child.kill("SIGTERM"); } catch { /* */ }
+      try {
+        child.stdin.end();
+      } catch {
+        /* */
+      }
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* */
+      }
       await new Promise((r) => setTimeout(r, 150));
-      if (!closed) { try { child.kill("SIGKILL"); } catch { /* */ } }
+      if (!closed) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* */
+        }
+      }
     }
   }
 }
 
 function readJsonSafe(p) {
-  try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return {}; }
+  try {
+    return JSON.parse(fs.readFileSync(p, "utf8"));
+  } catch {
+    return {};
+  }
 }
 
 async function cmdProbe(versionDir, cfgPath) {
@@ -508,7 +561,11 @@ function cmdCommit(stagingDir, destVersionDir) {
     if (fs.existsSync(destResolved)) {
       if (recordedVersions.includes(verName) || meta?.activeVersion === verName) {
         // 同版本重装（自用：改了扩展代码不想改版本号）：旧目录先挪进 .staging，新目录就位后再删；挪不进去就恢复
-        replaced = path.join(extRootReal, ".staging", `replaced-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+        replaced = path.join(
+          extRootReal,
+          ".staging",
+          `replaced-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        );
         fs.renameSync(destResolved, replaced);
       } else {
         // 上次中断残留的未登记目录，直接清掉重试
@@ -553,7 +610,13 @@ function cmdRun(extId) {
     env: spec.env,
     stdio: "inherit",
   });
-  const forward = (sig) => { try { child.kill(sig); } catch { /* */ } };
+  const forward = (sig) => {
+    try {
+      child.kill(sig);
+    } catch {
+      /* */
+    }
+  };
   process.on("SIGTERM", () => forward("SIGTERM"));
   process.on("SIGINT", () => forward("SIGINT"));
   child.on("exit", (code, sig) => {

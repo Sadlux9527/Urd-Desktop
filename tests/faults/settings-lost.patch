@@ -3,9 +3,10 @@ bug：界面里改的设置重启后丢失（309e1ed；那次的写法后来随 
 变红：改一个开关：马上生效，也写进了存设置的文件，重启后还在
 
 diff --git a/src/store/settings.ts b/src/store/settings.ts
+index 7b980d6..be2e235 100644
 --- a/src/store/settings.ts
 +++ b/src/store/settings.ts
-@@ -31,3 +31,2 @@
+@@ -50,3 +50,2 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
      set((s) => ({ prefs: { ...s.prefs, [key]: value } }));
 -    await persistToC2(get, { [key]: value });
    };

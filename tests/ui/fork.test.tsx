@@ -23,24 +23,42 @@ const thumb = page.getByRole("button", { name: "去掉这张图" });
 const turn = (n: number, end = true) => [user(`问${n}`), text(`答${n}`), stats(), ...(end ? [mark(`m${n}`)] : [])];
 const chatAnchor = useUiPrefs.getState().chatAnchor;
 // 原生通道的握手只做一次、会被记住：整个文件都用同一个假磁盘，/work 是个文件夹
-beforeEach(() => useDisk({
-  "fs.stat": ({ path }) => ["/work", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
-  "fs.large": () => ({ files: [] }),
-  "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
-  "proc.run": ({ args }: { args: string[] }) => ({ code: 0, stdout: args[0] === "write-tree" ? "current" : "", stderr: "", truncated: false }),
-}));
+beforeEach(() =>
+  useDisk({
+    "fs.stat": ({ path }) =>
+      ["/work", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
+    "fs.large": () => ({ files: [] }),
+    "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
+    "proc.run": ({ args }: { args: string[] }) => ({
+      code: 0,
+      stdout: args[0] === "write-tree" ? "current" : "",
+      stderr: "",
+      truncated: false,
+    }),
+  }),
+);
 afterEach(async () => {
   useUiPrefs.getState().setChatAnchor(chatAnchor);
   state().cancelRewind();
   // 发出去的分叉都建好，不留在发件箱里给下一条测试的 created 认领
-  for (const m of got("chat_rewind")) await chat({ t: "event", session: `${m.session}-${m.id}`, kind: "created", text: "" });
+  for (const m of got("chat_rewind"))
+    await chat({ t: "event", session: `${m.session}-${m.id}`, kind: "created", text: "" });
 });
 
 async function open(id: string, events = seal([...turn(1), ...turn(2), ...turn(3)]), more: object = {}) {
   useUiPrefs.getState().setChatAnchor(false);
   await list(conv(id, `标题${id}`, more), conv(`${id}-other`, "别的对话"));
   state().open(id);
-  await show(<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}><Chat /><div className="dock"><Composer /></div></div>);
+  await show(
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <Chat />
+      <div className="dock">
+        <Composer />
+      </div>
+    </div>,
+  );
   await history(id, events);
   await expect.element(page.getByText("答1", { exact: true })).toBeVisible();
 }
@@ -131,7 +149,9 @@ test("「重来」勾了同时恢复，再点分叉发出去：不弹恢复文�
     await vi.waitFor(() => expect(got("chat_rewind")).toHaveLength(1));
     expect(got("chat_rewind")[0]).toMatchObject({ at: "m2", text: "分叉不退文件" });
     expect(page.getByRole("dialog").query()).toBeNull();
-  } finally { disk.clear(); }
+  } finally {
+    disk.clear();
+  }
 });
 
 test("点分叉后切到别的对话：提示条没了", async () => {
@@ -146,18 +166,27 @@ test("点分叉后切到别的对话：提示条没了", async () => {
 /** 拦住一个原生调用，直到 release() */
 function gate() {
   let release!: () => void;
-  const open = new Promise<void>((r) => { release = r; });
+  const open = new Promise<void>((r) => {
+    release = r;
+  });
   return { open, release };
 }
 
 test("拍快照时改选了另一条回答分叉：这条不发，字还在", async () => {
-  const g = gate(), held = { hit: false };
+  const g = gate(),
+    held = { hit: false };
   useDisk({
-    "fs.stat": ({ path }) => ["/work", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+    "fs.stat": ({ path }) =>
+      ["/work", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
     "fs.large": () => ({ files: [] }),
     "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
     "proc.run": async ({ args }: { args: string[] }) => {
-      if (args[0] === "add") { held.hit = true; await g.open; }
+      if (args[0] === "add") {
+        held.hit = true;
+        await g.open;
+      }
       return { code: 0, stdout: args[0] === "write-tree" ? "current" : "", stderr: "", truncated: false };
     },
   });
@@ -174,17 +203,26 @@ test("拍快照时改选了另一条回答分叉：这条不发，字还在", as
     expect(got("chat_send")).toHaveLength(0);
     await expect.element(box).toHaveValue("本来要从第二轮分");
     await expect.element(forkBar).toBeVisible();
-  } finally { g.release(); disk.clear(); }
+  } finally {
+    g.release();
+    disk.clear();
+  }
 });
 
 test("展开项目命令时取消了分叉：这条不发，字还在", async () => {
   const g = gate();
   useDisk({
-    "fs.stat": ({ path }) => ["/cmds", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+    "fs.stat": ({ path }) =>
+      ["/cmds", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
   });
   put("/cmds/.claude/commands/go.md", "接着说：$ARGUMENTS");
   const read = fake.on.read_text!;
-  fake.on.read_text = async (a: any) => { await g.open; return read(a); };
+  fake.on.read_text = async (a: any) => {
+    await g.open;
+    return read(a);
+  };
   try {
     await open("f13", undefined, { folder: "/cmds", on_computer: true });
     await forks.nth(1).click();
@@ -198,18 +236,28 @@ test("展开项目命令时取消了分叉：这条不发，字还在", async ()
     expect(got("chat_rewind")).toHaveLength(0);
     expect(got("chat_send")).toHaveLength(0);
     await expect.element(box).toHaveValue("/go 第二轮");
-  } finally { g.release(); disk.clear(); }
+  } finally {
+    g.release();
+    disk.clear();
+  }
 });
 
 test("展开项目命令时切到了别的对话：哪边都不发，回到原对话能看到说明", async () => {
   const g = gate();
   useDisk({
-    "fs.stat": ({ path }) => ["/cmds2", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+    "fs.stat": ({ path }) =>
+      ["/cmds2", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
   });
   put("/cmds2/.claude/commands/go.md", "接着说：$ARGUMENTS");
   const read = fake.on.read_text!;
   let asked = false;
-  fake.on.read_text = async (a: any) => { asked = true; await g.open; return read(a); };
+  fake.on.read_text = async (a: any) => {
+    asked = true;
+    await g.open;
+    return read(a);
+  };
   try {
     await open("f19", undefined, { folder: "/cmds2", on_computer: true });
     await userEvent.fill(box, "/go 原对话");
@@ -226,7 +274,11 @@ test("展开项目命令时切到了别的对话：哪边都不发，回到原�
     await history("f19", seal([...turn(1), ...turn(2), ...turn(3)]));
     await expect.element(page.getByText("发送准备期间切换了对话，已取消本次发送以免发错对话")).toBeVisible();
     expect(got("chat_send")).toHaveLength(0);
-  } finally { g.release(); fake.on.read_text = read; disk.clear(); }
+  } finally {
+    g.release();
+    fake.on.read_text = read;
+    disk.clear();
+  }
 });
 
 test("第一个分叉还没建好时又点了一个分叉：新对话建好后，在新对话里打的字发到新对话", async () => {
@@ -288,7 +340,10 @@ test("ChatGPT、Gemini 的对话没有「分叉」", async () => {
 
 test("缓存那一页没有 mark、服务器那一页有：按钮出得来", async () => {
   const withMarks = seal([...turn(1), ...turn(2)]);
-  await open("f10", withMarks.filter((e) => e.kind !== "mark"));
+  await open(
+    "f10",
+    withMarks.filter((e) => e.kind !== "mark"),
+  );
   expect(forks.all()).toHaveLength(0);
   await history("f10", withMarks);
   await expect.poll(() => forks.all().length).toBe(2);
@@ -308,10 +363,27 @@ test("分叉出来的新对话：刚发的那句下面说明是从哪分出来�
 
 const snapMeta = (session: string) => {
   const pid = projectSnapId("/work");
-  put(`/data/snapshots/${pid}.meta.json`, JSON.stringify({ snapshots: [{
-    id: "s2", tree: "before", turnMark: "m1", atMs: (1_700_000_000 + 3) * 1000, projectId: pid, folder: "/work", session, kind: "turn", commit: "c",
-    skippedLarge: [], skippedIgnoredCount: 0, skippedIgnoredSample: [],
-  }] }));
+  put(
+    `/data/snapshots/${pid}.meta.json`,
+    JSON.stringify({
+      snapshots: [
+        {
+          id: "s2",
+          tree: "before",
+          turnMark: "m1",
+          atMs: (1_700_000_000 + 3) * 1000,
+          projectId: pid,
+          folder: "/work",
+          session,
+          kind: "turn",
+          commit: "c",
+          skippedLarge: [],
+          skippedIgnoredCount: 0,
+          skippedIgnoredSample: [],
+        },
+      ],
+    }),
+  );
 };
 
 test.each([
@@ -320,12 +392,20 @@ test.each([
 ])("「重来」勾了同时恢复、确认框开着时%s再点恢复：不动文件、不发重来，提示目标已变化", async (_name, away) => {
   const ran: string[][] = [];
   useDisk({
-    "fs.stat": ({ path }) => ["/work", "~"].includes(path) ? { path, realpath: path, exists: true, type: "dir" } : { path, exists: disk.has(path), type: "file" },
+    "fs.stat": ({ path }) =>
+      ["/work", "~"].includes(path)
+        ? { path, realpath: path, exists: true, type: "dir" }
+        : { path, exists: disk.has(path), type: "file" },
     "fs.large": () => ({ files: [] }),
     "fs.usage": () => ({ freeBytes: 4 * 1024 ** 3 }),
     "proc.run": ({ args }: { args: string[] }) => {
       ran.push(args);
-      const stdout = args[0] === "write-tree" ? "current" : args.includes("--name-status") && args.at(-2) === "before" ? "M\0a.txt\0" : "";
+      const stdout =
+        args[0] === "write-tree"
+          ? "current"
+          : args.includes("--name-status") && args.at(-2) === "before"
+            ? "M\0a.txt\0"
+            : "";
       return { code: 0, stdout, stderr: "", truncated: false };
     },
   });
@@ -344,12 +424,30 @@ test.each([
     await expect.element(page.getByText("重来目标已变化，未恢复文件")).toBeVisible();
     expect(ran.slice(before)).toEqual([]);
     expect(got("chat_rewind")).toHaveLength(0);
-  } finally { disk.clear(); }
+  } finally {
+    disk.clear();
+  }
 });
 
 test("「重来」勾了同时恢复、走旧活动记录恢复时撤销失败：不重发，字还在输入框", async () => {
-  fake.on.undo_change = () => { throw "文件已被改过"; };
-  useC2.setState({ activities: [{ id: "edit-r2", tool: "fs_write", root: "/work", path: "a.txt", old: "旧", new: "新", ok: true, at: 1_700_000_100_000, conv: "r2" }] });
+  fake.on.undo_change = () => {
+    throw "文件已被改过";
+  };
+  useC2.setState({
+    activities: [
+      {
+        id: "edit-r2",
+        tool: "fs_write",
+        root: "/work",
+        path: "a.txt",
+        old: "旧",
+        new: "新",
+        ok: true,
+        at: 1_700_000_100_000,
+        conv: "r2",
+      },
+    ],
+  });
   try {
     await open("r2", undefined, { folder: "/work", on_computer: true });
     await page.getByRole("button", { name: "从这里重来" }).nth(1).click();
@@ -360,11 +458,25 @@ test("「重来」勾了同时恢复、走旧活动记录恢复时撤销失败�
     await expect.element(page.getByText(/遇到冲突停下/)).toBeVisible();
     expect(got("chat_rewind")).toHaveLength(0);
     await expect.element(box).toHaveValue("问2");
-  } finally { useC2.setState({ activities: [] }); delete fake.on.undo_change; disk.clear(); }
+  } finally {
+    useC2.setState({ activities: [] });
+    delete fake.on.undo_change;
+    disk.clear();
+  }
 });
 
 test("「重来」条开着时又改了文件：条上的改动数跟着变", async () => {
-  const edit = (id: string, path: string, at: number) => ({ id, tool: "fs_write", root: "/work", path, old: "旧", new: "新", ok: true, at, conv: "r2" });
+  const edit = (id: string, path: string, at: number) => ({
+    id,
+    tool: "fs_write",
+    root: "/work",
+    path,
+    old: "旧",
+    new: "新",
+    ok: true,
+    at,
+    conv: "r2",
+  });
   useC2.setState({ activities: [edit("edit-a", "a.txt", 1_700_000_100_000)] });
   try {
     await open("r2", undefined, { folder: "/work", on_computer: true });
@@ -376,5 +488,8 @@ test("「重来」条开着时又改了文件：条上的改动数跟着变", as
     useC2.setState((s) => ({ activities: s.activities.map((x) => ({ ...x, undone: true })) }));
     await expect.element(page.getByRole("checkbox", { name: /同时恢复/ })).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "仅恢复文件" })).not.toBeInTheDocument();
-  } finally { useC2.setState({ activities: [] }); disk.clear(); }
+  } finally {
+    useC2.setState({ activities: [] });
+    disk.clear();
+  }
 });

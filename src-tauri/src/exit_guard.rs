@@ -41,24 +41,41 @@ fn should_consult_page(kind: &str, visible: bool, minimized: bool) -> bool {
 fn request(window: &WebviewWindow, kind: &'static str) -> bool {
     let app = window.app_handle();
     // 退出时由页面判断后台是否有本机任务；需要确认才通过 asking 唤回主窗口。
-    should_consult_page(kind, window.is_visible().unwrap_or(false), window.is_minimized().unwrap_or(false))
-        && app.state::<ExitGuard>().ask()
-        && app.emit_to(EventTarget::webview_window("main"), "urd-exit-requested", kind).is_ok()
+    should_consult_page(
+        kind,
+        window.is_visible().unwrap_or(false),
+        window.is_minimized().unwrap_or(false),
+    ) && app.state::<ExitGuard>().ask()
+        && app
+            .emit_to(
+                EventTarget::webview_window("main"),
+                "urd-exit-requested",
+                kind,
+            )
+            .is_ok()
 }
 
 pub fn request_close(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|window| request(&window, "close"))
+    app.get_webview_window("main")
+        .is_some_and(|window| request(&window, "close"))
 }
 
 pub fn request_quit(app: &AppHandle) -> bool {
-    if app.state::<ExitGuard>().confirmed.swap(false, Ordering::Relaxed) {
+    if app
+        .state::<ExitGuard>()
+        .confirmed
+        .swap(false, Ordering::Relaxed)
+    {
         return false;
     }
-    app.get_webview_window("main").is_some_and(|window| request(&window, "quit"))
+    app.get_webview_window("main")
+        .is_some_and(|window| request(&window, "quit"))
 }
 
 pub fn quit(app: &AppHandle) {
-    app.state::<ExitGuard>().confirmed.store(true, Ordering::Relaxed);
+    app.state::<ExitGuard>()
+        .confirmed
+        .store(true, Ordering::Relaxed);
     app.exit(0);
 }
 
@@ -99,7 +116,11 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     // 默认菜单最后的 quit 直接调用 macOS terminate:，不会经过 ExitRequested。
     let items = menu.items()?;
     if let Some(submenu) = items.first().and_then(|item| item.as_submenu()) {
-        if let Some(quit) = submenu.items()?.last().and_then(|item| item.as_predefined_menuitem()) {
+        if let Some(quit) = submenu
+            .items()?
+            .last()
+            .and_then(|item| item.as_predefined_menuitem())
+        {
             let item = MenuItem::with_id(app, QUIT_MENU, quit.text()?, true, Some("Cmd+Q"))?;
             submenu.remove(quit)?;
             submenu.append(&item)?;

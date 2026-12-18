@@ -21,7 +21,10 @@ export function usePresence(open: boolean, exitVar: string, fallback: number) {
   // 渲染里就要知道：开的那一帧元素挂载时已带 data-anim，@starting-style 才会生效
   if (open !== initial.current) toggled.current = true;
   useEffect(() => {
-    if (open) { setMounted(true); return; }
+    if (open) {
+      setMounted(true);
+      return;
+    }
     // 遮挡时 CSS 已关掉过渡，后台定时器还可能被节流。
     if (motionReduced() || document.documentElement.hasAttribute("data-page-hidden")) {
       setMounted(false);

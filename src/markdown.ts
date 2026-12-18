@@ -5,18 +5,35 @@ import remend from "remend";
 import katex from "katex";
 import { esc, highlight, STREAM_CODE_MIN } from "./highlight";
 import { kindOfLang } from "./artifacts/kind";
-import { barePathExtension, imageHtml, linkHtml, linkRoot, parseCodePath, parseImageSrc, parseLinkTarget } from "./localpath";
+import {
+  barePathExtension,
+  imageHtml,
+  linkHtml,
+  linkRoot,
+  parseCodePath,
+  parseImageSrc,
+  parseLinkTarget,
+} from "./localpath";
 
 // 代码换行：全局开关，记在本机
 const WRAP_KEY = "c2-refresh-codewrap";
 export const codeWrap = {
   get: () => document.documentElement.dataset.codewrap === "1",
   set(on: boolean) {
-    if (on) document.documentElement.dataset.codewrap = "1"; else delete document.documentElement.dataset.codewrap;
-    try { localStorage.setItem(WRAP_KEY, on ? "1" : "0"); } catch { /* 存不下就只管这次 */ }
+    if (on) document.documentElement.dataset.codewrap = "1";
+    else delete document.documentElement.dataset.codewrap;
+    try {
+      localStorage.setItem(WRAP_KEY, on ? "1" : "0");
+    } catch {
+      /* 存不下就只管这次 */
+    }
   },
 };
-try { if (localStorage.getItem(WRAP_KEY) === "1") document.documentElement.dataset.codewrap = "1"; } catch { /* 无痕模式 */ }
+try {
+  if (localStorage.getItem(WRAP_KEY) === "1") document.documentElement.dataset.codewrap = "1";
+} catch {
+  /* 无痕模式 */
+}
 
 /** 数学公式占位符：先过 DOMPurify，再由 KaTeX 渲染为安全 HTML，避免 DOMPurify 剥掉 MathML / 内联样式。 */
 function mathPlaceholder(display: boolean, tex: string) {
@@ -31,10 +48,19 @@ function hydrateMath(html: string): string {
     /<(div|span) data-c2-math="(block|inline)" data-tex="([^"]*)"><\/\1>/g,
     (_, _tag, mode, encoded) => {
       let tex = "";
-      try { tex = decodeURIComponent(encoded); } catch { tex = encoded; }
+      try {
+        tex = decodeURIComponent(encoded);
+      } catch {
+        tex = encoded;
+      }
       const display = mode === "block";
       try {
-        const rendered = katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: false, trust: false });
+        const rendered = katex.renderToString(tex, {
+          displayMode: display,
+          throwOnError: false,
+          strict: false,
+          trust: false,
+        });
         return display ? `<div class="md-math-blk">${rendered}</div>` : `<span class="md-math-in">${rendered}</span>`;
       } catch {
         return `<code>${esc(tex)}</code>`;
@@ -68,8 +94,9 @@ const mathBlockExt = {
     // 用 Marked 自己的 GFM 段落规则量；第一个字被切掉了，补一个占位
     // 段落总能量出至少一行（占位的 x）；候选的换行得在段落里面，后面的公式开头最多 5 个字
     const end = GFM_PARAGRAPH.exec("x" + src)![0].length - 1;
-    const open = /\n(?= {0,3}(?:\$\$|\\\[))/g, head = src.slice(0, end + 5);
-    for (let next; (next = open.exec(head)) && next.index < end; ) {
+    const open = /\n(?= {0,3}(?:\$\$|\\\[))/g,
+      head = src.slice(0, end + 5);
+    for (let next; (next = open.exec(head)) && next.index < end;) {
       // 没合上的 $$ 不截：截开后公式认不出，Marked 会从那一行重新认，$$oops 加下一行 === 就成了标题
       if (matchMathBlock(src, next.index + 1)) return next.index + 1;
     }
@@ -149,10 +176,12 @@ marked.use({
 export const codeLang = (lang: string | undefined) => (lang || "").split(/\s/)[0];
 /** 代码块顶上那一栏里面的内容。html / svg / markdown / jsx / tsx 的代码块可以存成成品，在右侧「成品」标签里打开（点击由 Chat 里的委托处理） */
 export function codeBar(l: string, art: string | null) {
-  return `<span>${esc(l) || "text"}</span>` +
+  return (
+    `<span>${esc(l) || "text"}</span>` +
     (art ? `<button type="button" class="code-art" title="在右侧「成品」里打开，存在本机">预览成品</button>` : "") +
     `<button type="button" class="code-wrap" title="长行自动换行（所有代码块）">换行</button>` +
-    `<button type="button" class="code-copy">复制</button>`;
+    `<button type="button" class="code-copy">复制</button>`
+  );
 }
 
 /** 还在输出的那一段：补全没写完的 **粗体、`代码`、~~删除线~~，免得先露出符号。
@@ -200,7 +229,8 @@ export function md(text: string, streaming = false, opts?: { bare?: boolean }): 
 }
 
 /** 检测草稿是否包含 Markdown 格式或数学公式（供输入框实时预览使用）；不用后行断言，兼容 macOS 12 / Safari < 16.4 */
-const RICH_MD_RE = /(?:^|\n)(?:#{1,6}\s|```|>\s|[-*+]\s|\d+\.\s|\$\$|\\\[)|(?:\*\*[^*\n]+\*\*|`[^`\n]+`|\$[^\s$\n](?:[^$\n]*[^\s$\n])?\$|\\\([^\n]+\\\)|\[[^\]\n]+\]\([^\)\n]+\))/;
+const RICH_MD_RE =
+  /(?:^|\n)(?:#{1,6}\s|```|>\s|[-*+]\s|\d+\.\s|\$\$|\\\[)|(?:\*\*[^*\n]+\*\*|`[^`\n]+`|\$[^\s$\n](?:[^$\n]*[^\s$\n])?\$|\\\([^\n]+\\\)|\[[^\]\n]+\]\([^\)\n]+\))/;
 export function hasRichMarkdown(text: string): boolean {
   return text.length >= 3 && RICH_MD_RE.test(text);
 }
@@ -216,7 +246,8 @@ export function mdStreamParts(text: string): StreamParts | { plainHtml: string }
   if (!text || text.length < 120) return null;
   // 接着上次的切点：切点前的块已经写完，只从最后一块的开头往后解析。主区和分屏可能同时在流，各留各的
   // 切点后面先来空行时不用：前一块末尾的换行归它还是自成一块，要看后面有几个换行
-  const base = text.includes("\r") ? undefined
+  const base = text.includes("\r")
+    ? undefined
     : cuts.find((c) => text.length > c.at && text.startsWith(c.head) && !/^[ \t]*(?:\n|$)/.test(text.slice(c.at)));
   const from = base?.at ?? 0;
   let tokens: ReturnType<typeof marked.lexer>;
@@ -228,11 +259,15 @@ export function mdStreamParts(text: string): StreamParts | { plainHtml: string }
   if (tokens.links && Object.keys(tokens.links).length > 0) return null;
   const fresh = tokens.filter((tok) => tok.type !== "space" && tok.raw);
   const blocks = [...(base?.stable ?? []), ...fresh.map((tok) => tok.raw)];
-  const last = fresh[fresh.length - 1] as Block & { lang?: string; text?: string } | undefined;
-  const code = last?.type === "code" && last.codeBlockStyle !== "indented" ? { lang: codeLang(last.lang), text: last.text ?? "" } : null;
+  const last = fresh[fresh.length - 1] as (Block & { lang?: string; text?: string }) | undefined;
+  const code =
+    last?.type === "code" && last.codeBlockStyle !== "indented"
+      ? { lang: codeLang(last.lang), text: last.text ?? "" }
+      : null;
   // 只有一个代码块时，长到能定下一段再拆：拆开时换了一层 DOM，太早换会让已经淡入过的字再淡入一遍
   if (blocks.length <= 1 && !(code && code.text.length >= STREAM_CODE_MIN)) return null;
-  const stable = blocks.slice(0, -1), tail = blocks[blocks.length - 1];
+  const stable = blocks.slice(0, -1),
+    tail = blocks[blocks.length - 1];
   if (stable.length) rememberCut(text, from, stable, tokens);
   return code ? { stable, tail, code } : { stable, tail };
 }
@@ -255,7 +290,9 @@ const DEF_OPEN = /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])*(?:\]:|$)/m;
  * 以 < 开头却还不是 HTML 块的（标签的 > 和属性都能隔着空行才来）。合上的公式、围栏代码、HTML 块不算
  */
 const mayGrow = (tok: Block) =>
-  tok.type !== "mathBlock" && tok.type !== "html" && !(tok.type === "code" && tok.codeBlockStyle !== "indented") &&
+  tok.type !== "mathBlock" &&
+  tok.type !== "html" &&
+  !(tok.type === "code" && tok.codeBlockStyle !== "indented") &&
   (MATH_OPEN_LINE.test(tok.raw) || DEF_OPEN.test(tok.raw) || /^ {0,3}</.test(tok.raw));
 type Block = { type: string; raw: string; codeBlockStyle?: string };
 /** 后面隔着一个单独的空行块（space）就接不上了的块。段落、围栏代码、分隔线停在行尾，空行自成一块；公式后面空两行以上也是 */
@@ -284,7 +321,8 @@ function rememberCut(text: string, from: number, stable: string[], all: Block[])
   if (!prev || !prev.raw.trim() || (prev.type === "code" && prev.codeBlockStyle === "indented")) return;
   if (!(spaced ? SHUT_BY_SPACE : SHUT_WITH_BLANK).has(prev.type)) return;
   if (blocks.slice(0, i).some(mayGrow)) return;
-  const tail = blocks[i].raw, at = text.lastIndexOf(tail);
+  const tail = blocks[i].raw,
+    at = text.lastIndexOf(tail);
   if (at <= from || text.slice(at + tail.length).trim() || !/\n *\n$/.test(text.slice(0, at))) return;
   // 同一段回答以前的切点都是这次的前缀，换成新的
   for (let j = cuts.length - 1; j >= 0; j--) if (text.startsWith(cuts[j].head)) cuts.splice(j, 1);
@@ -292,11 +330,18 @@ function rememberCut(text: string, from: number, stable: string[], all: Block[])
   cuts.length = Math.min(cuts.length, 4);
 }
 /** 测试用：忘掉所有切点，下一次从头解析 */
-export function forgetStreamCuts() { cuts.length = 0; }
+export function forgetStreamCuts() {
+  cuts.length = 0;
+}
 /** 测试用：现在记着的切点位置 */
-export function streamCutsAt() { return cuts.map((c) => c.at); }
+export function streamCutsAt() {
+  return cuts.map((c) => c.at);
+}
 
 // 网页链接都在系统浏览器里开；本机链接（local-link，没有 href）由点击委托处理
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName === "A" && !node.classList.contains("local-link")) { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
+  if (node.tagName === "A" && !node.classList.contains("local-link")) {
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  }
 });

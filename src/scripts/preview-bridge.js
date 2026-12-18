@@ -8,7 +8,11 @@
   if (window.__c2PreviewBridge || window.parent === window) return;
   var TRUSTED_PARENT = "tauri://localhost";
   try {
-    if (window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0 && window.location.ancestorOrigins[0] !== TRUSTED_PARENT) {
+    if (
+      window.location.ancestorOrigins &&
+      window.location.ancestorOrigins.length > 0 &&
+      window.location.ancestorOrigins[0] !== TRUSTED_PARENT
+    ) {
       return;
     }
   } catch (_) {}
@@ -41,7 +45,18 @@
     if (v instanceof Error) return (v.name || "Error") + ": " + (v.message || "") + (v.stack ? "\n" + v.stack : "");
     if (depth > 2) return Object.prototype.toString.call(v);
     try {
-      if (Array.isArray(v)) return "[" + v.slice(0, 20).map(function (x) { return safeStr(x, depth + 1); }).join(", ") + (v.length > 20 ? ", …" : "") + "]";
+      if (Array.isArray(v))
+        return (
+          "[" +
+          v
+            .slice(0, 20)
+            .map(function (x) {
+              return safeStr(x, depth + 1);
+            })
+            .join(", ") +
+          (v.length > 20 ? ", …" : "") +
+          "]"
+        );
       return JSON.stringify(v);
     } catch (_) {
       return String(v);
@@ -83,9 +98,15 @@
     console[level] = function () {
       try {
         var args = Array.prototype.slice.call(arguments);
-        var text = args.map(function (a) { return safeStr(a, 0); }).join(" ");
-        var errArg = args.find(function (a) { return a instanceof Error && a.stack; });
-        var src = errArg ? parseStackSource(errArg.stack) : parseStackSource((new Error()).stack || "");
+        var text = args
+          .map(function (a) {
+            return safeStr(a, 0);
+          })
+          .join(" ");
+        var errArg = args.find(function (a) {
+          return a instanceof Error && a.stack;
+        });
+        var src = errArg ? parseStackSource(errArg.stack) : parseStackSource(new Error().stack || "");
         emitConsole(level, "console", text, src);
       } catch (_) {}
       return orig.apply(console, arguments);
@@ -93,18 +114,24 @@
   });
 
   // ---- 未捕获异常 + 资源加载失败 ----
-  window.addEventListener("error", function (e) {
-    try {
-      if (e && e.target && e.target !== window && !(e instanceof ErrorEvent)) {
-        var el = e.target;
-        var u = el.currentSrc || el.src || el.href || "";
-        if (u) emitConsole("error", "resource", "资源加载失败：" + (el.tagName || "").toLowerCase() + " " + u, u);
-        return;
-      }
-      var src = e.filename ? e.filename + ":" + (e.lineno || 0) + ":" + (e.colno || 0) : parseStackSource(e.error && e.error.stack);
-      emitConsole("error", "exception", (e.message || safeStr(e.error || "Uncaught error")), src);
-    } catch (_) {}
-  }, true);
+  window.addEventListener(
+    "error",
+    function (e) {
+      try {
+        if (e && e.target && e.target !== window && !(e instanceof ErrorEvent)) {
+          var el = e.target;
+          var u = el.currentSrc || el.src || el.href || "";
+          if (u) emitConsole("error", "resource", "资源加载失败：" + (el.tagName || "").toLowerCase() + " " + u, u);
+          return;
+        }
+        var src = e.filename
+          ? e.filename + ":" + (e.lineno || 0) + ":" + (e.colno || 0)
+          : parseStackSource(e.error && e.error.stack);
+        emitConsole("error", "exception", e.message || safeStr(e.error || "Uncaught error"), src);
+      } catch (_) {}
+    },
+    true,
+  );
 
   window.addEventListener("unhandledrejection", function (e) {
     try {
@@ -122,13 +149,19 @@
       var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
       return origFetch(input, init).then(
         function (res) {
-          if (!res.ok) emitConsole("error", "network", method + " " + url + " -> " + res.status + " " + (res.statusText || ""), url);
+          if (!res.ok)
+            emitConsole(
+              "error",
+              "network",
+              method + " " + url + " -> " + res.status + " " + (res.statusText || ""),
+              url,
+            );
           return res;
         },
         function (err) {
           emitConsole("error", "network", method + " " + url + " -> 请求失败：" + safeStr(err, 0), url);
           throw err;
-        }
+        },
       );
     };
   }
@@ -144,23 +177,37 @@
     XMLHttpRequest.prototype.send = function () {
       var self = this;
       this.addEventListener("load", function () {
-        if (self.status >= 400) emitConsole("error", "network", (self.__c2m || "XHR") + " " + (self.__c2u || "") + " -> " + self.status, self.__c2u || "");
+        if (self.status >= 400)
+          emitConsole(
+            "error",
+            "network",
+            (self.__c2m || "XHR") + " " + (self.__c2u || "") + " -> " + self.status,
+            self.__c2u || "",
+          );
       });
       this.addEventListener("error", function () {
-        emitConsole("error", "network", (self.__c2m || "XHR") + " " + (self.__c2u || "") + " -> 网络错误", self.__c2u || "");
+        emitConsole(
+          "error",
+          "network",
+          (self.__c2m || "XHR") + " " + (self.__c2u || "") + " -> 网络错误",
+          self.__c2u || "",
+        );
       });
       return origSend.apply(this, arguments);
     };
   }
 
   // ---- 地址与标题上报（仅在握手认证后才发） ----
-  var lastUrl = "", lastTitle = "";
+  var lastUrl = "",
+    lastTitle = "";
   var infoHooked = false;
   function reportInfo(force) {
     if (!parentOrigin || !sessionNonce) return;
-    var u = location.href, t = document.title || "";
+    var u = location.href,
+      t = document.title || "";
     if (!force && u === lastUrl && t === lastTitle) return;
-    lastUrl = u; lastTitle = t;
+    lastUrl = u;
+    lastTitle = t;
     post({ c2pv: "info", url: u, title: t });
   }
   function hookInfoWatchers() {
@@ -175,13 +222,21 @@
         return r;
       };
     });
-    window.addEventListener("popstate", function () { reportInfo(false); });
-    window.addEventListener("hashchange", function () { reportInfo(false); });
-    window.addEventListener("pagehide", function () { post({ c2pv: "unload" }); });
+    window.addEventListener("popstate", function () {
+      reportInfo(false);
+    });
+    window.addEventListener("hashchange", function () {
+      reportInfo(false);
+    });
+    window.addEventListener("pagehide", function () {
+      post({ c2pv: "unload" });
+    });
     var watchTitle = function () {
       var titleEl = document.querySelector("title");
       if (titleEl && typeof MutationObserver === "function") {
-        new MutationObserver(function () { reportInfo(false); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+        new MutationObserver(function () {
+          reportInfo(false);
+        }).observe(titleEl, { childList: true, characterData: true, subtree: true });
       }
       reportInfo(true);
     };
@@ -196,15 +251,22 @@
     hl = document.createElement("div");
     hl.id = "__c2_pick_hl";
     hl.style.cssText = [
-      "position:fixed", "pointer-events:none", "z-index:2147483647",
-      "border:2px solid #d97757", "background:rgba(217,119,87,0.12)",
-      "border-radius:3px", "box-sizing:border-box", "display:none",
+      "position:fixed",
+      "pointer-events:none",
+      "z-index:2147483647",
+      "border:2px solid #d97757",
+      "background:rgba(217,119,87,0.12)",
+      "border-radius:3px",
+      "box-sizing:border-box",
+      "display:none",
       "transition:none",
     ].join(";");
     (document.body || document.documentElement).appendChild(hl);
     return hl;
   }
-  function hideHl() { if (hl) hl.style.display = "none"; }
+  function hideHl() {
+    if (hl) hl.style.display = "none";
+  }
   function showHl(rect) {
     var box = ensureHl();
     box.style.left = rect.x + "px";
@@ -235,7 +297,10 @@
     var cur = el;
     for (var i = 0; i < 4 && cur && cur.nodeType === 1 && cur !== document.body; i++) {
       var seg = cur.tagName.toLowerCase();
-      if (cur.id) { parts.unshift("#" + cur.id); break; }
+      if (cur.id) {
+        parts.unshift("#" + cur.id);
+        break;
+      }
       var cls = typeof cur.className === "string" ? cur.className.trim().split(/\s+/).filter(Boolean).slice(0, 2) : [];
       if (cls.length) seg += "." + cls.join(".");
       parts.unshift(seg);
@@ -252,8 +317,22 @@
     var host = el.closest ? el.closest("[data-insp-path]") : null;
     var parsed = host ? parseInspPath(host.getAttribute("data-insp-path")) : null;
     var tag = el.tagName.toLowerCase();
-    var shared = !!(parsed && parsed.inspTag && (/^[A-Z]/.test(parsed.inspTag) || (host === el && parsed.inspTag.toLowerCase() !== tag)));
-    var txt = (el.innerText || el.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    var shared = !!(
+      parsed &&
+      parsed.inspTag &&
+      (/^[A-Z]/.test(parsed.inspTag) || (host === el && parsed.inspTag.toLowerCase() !== tag))
+    );
+    var txt = (
+      el.innerText ||
+      el.textContent ||
+      el.getAttribute("aria-label") ||
+      el.getAttribute("placeholder") ||
+      el.getAttribute("alt") ||
+      ""
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 160);
     return {
       url: location.href,
       title: document.title || "",
@@ -282,7 +361,12 @@
       parentOrigin = e.origin;
       sessionNonce = m.nonce;
       hookInfoWatchers();
-      post({ c2pv: "ready", url: location.href, title: document.title || "", hasInspector: !!document.querySelector("[data-insp-path]") });
+      post({
+        c2pv: "ready",
+        url: location.href,
+        title: document.title || "",
+        hasInspector: !!document.querySelector("[data-insp-path]"),
+      });
       if (earlyConsole.length) {
         var queued = earlyConsole.splice(0, earlyConsole.length);
         for (var q = 0; q < queued.length; q++) post({ c2pv: "console", entry: queued[q] });
@@ -295,7 +379,13 @@
 
     if (m.c2pv === "ping") {
       reportInfo(true);
-      post({ c2pv: "pong", reqId: m.reqId, url: location.href, title: document.title || "", hasInspector: !!document.querySelector("[data-insp-path]") });
+      post({
+        c2pv: "pong",
+        reqId: m.reqId,
+        url: location.href,
+        title: document.title || "",
+        hasInspector: !!document.querySelector("[data-insp-path]"),
+      });
       return;
     }
     if (m.c2pv === "pick-hover") {
@@ -328,17 +418,29 @@
         }
       } catch (_) {}
       var bodyText = "";
-      try { bodyText = (document.body ? document.body.innerText : "") || ""; } catch (_) {}
+      try {
+        bodyText = (document.body ? document.body.innerText : "") || "";
+      } catch (_) {}
       bodyText = bodyText.replace(/\n{3,}/g, "\n\n").trim();
       var truncated = bodyText.length > maxChars;
       if (truncated) bodyText = bodyText.slice(0, maxChars);
-      post({ c2pv: "query-text-res", reqId: m.reqId, url: location.href, title: document.title || "", headings: headings, text: bodyText, truncated: truncated });
+      post({
+        c2pv: "query-text-res",
+        reqId: m.reqId,
+        url: location.href,
+        title: document.title || "",
+        headings: headings,
+        text: bodyText,
+        truncated: truncated,
+      });
       return;
     }
     if (m.c2pv === "query-rect") {
       var sel = String(m.selector || "");
       var target = null;
-      try { if (sel) target = document.querySelector(sel); } catch (_) {}
+      try {
+        if (sel) target = document.querySelector(sel);
+      } catch (_) {}
       if (!target) {
         post({ c2pv: "query-rect-res", reqId: m.reqId, found: false, rect: null });
         return;
@@ -352,20 +454,39 @@
     }
     if (m.c2pv === "act-click") {
       var ce = findEl(m.selector);
-      if (!ce.el) { post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: ce.error }); return; }
+      if (!ce.el) {
+        post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: ce.error });
+        return;
+      }
       scrollIntoViewIfNeeded(ce.el);
       afterFrames(1, function () {
         try {
           var r = ce.el.getBoundingClientRect();
-          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-          var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: cx, clientY: cy, button: 0 };
+          var cx = r.left + r.width / 2,
+            cy = r.top + r.height / 2;
+          var o = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            clientX: cx,
+            clientY: cy,
+            button: 0,
+          };
           if (typeof PointerEvent === "function") {
-            ce.el.dispatchEvent(new PointerEvent("pointerdown", Object.assign({ pointerId: 1, pointerType: "mouse", isPrimary: true, buttons: 1 }, o)));
+            ce.el.dispatchEvent(
+              new PointerEvent(
+                "pointerdown",
+                Object.assign({ pointerId: 1, pointerType: "mouse", isPrimary: true, buttons: 1 }, o),
+              ),
+            );
           }
           ce.el.dispatchEvent(new MouseEvent("mousedown", Object.assign({ buttons: 1 }, o)));
           if (typeof ce.el.focus === "function") ce.el.focus({ preventScroll: true });
           if (typeof PointerEvent === "function") {
-            ce.el.dispatchEvent(new PointerEvent("pointerup", Object.assign({ pointerId: 1, pointerType: "mouse", isPrimary: true }, o)));
+            ce.el.dispatchEvent(
+              new PointerEvent("pointerup", Object.assign({ pointerId: 1, pointerType: "mouse", isPrimary: true }, o)),
+            );
           }
           ce.el.dispatchEvent(new MouseEvent("mouseup", o));
           ce.el.click();
@@ -378,11 +499,17 @@
     }
     if (m.c2pv === "act-fill") {
       var fe = findEl(m.selector);
-      if (!fe.el) { post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: fe.error }); return; }
+      if (!fe.el) {
+        post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: fe.error });
+        return;
+      }
       try {
         scrollIntoViewIfNeeded(fe.el);
         var res = fillEl(fe.el, m.value, !!m.submit);
-        if (res) { post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: res }); return; }
+        if (res) {
+          post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: res });
+          return;
+        }
         post({ c2pv: "act-res", reqId: m.reqId, ok: true, el: describe(fe.el), value: valueOf(fe.el) });
       } catch (err) {
         post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: safeStr(err, 0).slice(0, 2000) });
@@ -393,22 +520,59 @@
       var code = String(m.code || "");
       var fn = null;
       // 先当表达式（可以直接写 document.title），语法不对再当函数体（要用 return 返回值）；两种都能 await
-      try { fn = new Function("return (async () => (" + code + "\n))()"); }
-      catch (_) {
-        try { fn = new Function("return (async () => {" + code + "\n})()"); }
-        catch (err) { post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: safeStr(err, 0).slice(0, 2000) }); return; }
+      try {
+        fn = new Function("return (async () => (" + code + "\n))()");
+      } catch (_) {
+        try {
+          fn = new Function("return (async () => {" + code + "\n})()");
+        } catch (err) {
+          post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: safeStr(err, 0).slice(0, 2000) });
+          return;
+        }
       }
       var t0 = Date.now();
-      Promise.resolve().then(function () { return fn(); }).then(function (v) {
-        var out;
-        try { out = v === undefined ? "undefined" : (typeof v === "string" ? v : (v instanceof Node ? describe(v) : JSON.stringify(v, null, 2))); }
-        catch (_) { out = safeStr(v, 0); }
-        if (typeof out !== "string") out = safeStr(out, 0);
-        var cap = Math.min(Math.max(Number(m.maxChars) || 20000, 200), 100000);
-        post({ c2pv: "act-res", reqId: m.reqId, ok: true, type: v === null ? "null" : typeof v, result: out.slice(0, cap), truncated: out.length > cap, ms: Date.now() - t0, url: location.href });
-      }, function (err) {
-        post({ c2pv: "act-res", reqId: m.reqId, ok: false, error: safeStr(err, 0).slice(0, 4000), ms: Date.now() - t0 });
-      });
+      Promise.resolve()
+        .then(function () {
+          return fn();
+        })
+        .then(
+          function (v) {
+            var out;
+            try {
+              out =
+                v === undefined
+                  ? "undefined"
+                  : typeof v === "string"
+                    ? v
+                    : v instanceof Node
+                      ? describe(v)
+                      : JSON.stringify(v, null, 2);
+            } catch (_) {
+              out = safeStr(v, 0);
+            }
+            if (typeof out !== "string") out = safeStr(out, 0);
+            var cap = Math.min(Math.max(Number(m.maxChars) || 20000, 200), 100000);
+            post({
+              c2pv: "act-res",
+              reqId: m.reqId,
+              ok: true,
+              type: v === null ? "null" : typeof v,
+              result: out.slice(0, cap),
+              truncated: out.length > cap,
+              ms: Date.now() - t0,
+              url: location.href,
+            });
+          },
+          function (err) {
+            post({
+              c2pv: "act-res",
+              reqId: m.reqId,
+              ok: false,
+              error: safeStr(err, 0).slice(0, 4000),
+              ms: Date.now() - t0,
+            });
+          },
+        );
       return;
     }
   });
@@ -420,27 +584,39 @@
   }
   function afterFrames(n, cb) {
     if (n <= 0) return cb();
-    requestAnimationFrame(function () { afterFrames(n - 1, cb); });
+    requestAnimationFrame(function () {
+      afterFrames(n - 1, cb);
+    });
   }
   function scrollIntoViewIfNeeded(el) {
     var r = el.getBoundingClientRect();
     var vw = window.innerWidth || document.documentElement.clientWidth;
     var vh = window.innerHeight || document.documentElement.clientHeight;
     if (r.top >= 0 && r.left >= 0 && r.bottom <= vh && r.right <= vw) return false;
-    try { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); }
-    catch (_) { el.scrollIntoView(); }
+    try {
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    } catch (_) {
+      el.scrollIntoView();
+    }
     return true;
   }
   function findEl(selector) {
     var sel = String(selector || "");
     if (!sel) return { error: "缺少 selector" };
     var el = null;
-    try { el = document.querySelector(sel); } catch (err) { return { error: "选择器不合法：" + sel }; }
+    try {
+      el = document.querySelector(sel);
+    } catch (err) {
+      return { error: "选择器不合法：" + sel };
+    }
     return el ? { el: el } : { error: "页面里找不到：" + sel };
   }
   function describe(el) {
     if (!el || el.nodeType !== 1) return String(el);
-    var t = (el.innerText || el.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    var t = (el.innerText || el.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120);
     return "<" + el.tagName.toLowerCase() + "> " + shortSelector(el) + (t ? " “" + t + "”" : "");
   }
   function valueOf(el) {
@@ -454,23 +630,41 @@
     var tag = el.tagName.toLowerCase();
     if (el.isContentEditable) {
       el.textContent = String(value == null ? "" : value);
-      el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: String(value) }));
+      el.dispatchEvent(
+        new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: String(value) }),
+      );
     } else if (tag === "input" && (el.type === "checkbox" || el.type === "radio")) {
       var want = value === true || value === "true" || value === "on" || value === 1 || value === "1";
       if (el.checked !== want) el.click();
     } else if (tag === "input" || tag === "textarea" || tag === "select") {
-      var proto = tag === "input" ? HTMLInputElement.prototype : tag === "textarea" ? HTMLTextAreaElement.prototype : HTMLSelectElement.prototype;
+      var proto =
+        tag === "input"
+          ? HTMLInputElement.prototype
+          : tag === "textarea"
+            ? HTMLTextAreaElement.prototype
+            : HTMLSelectElement.prototype;
       var desc = Object.getOwnPropertyDescriptor(proto, "value");
       var v = String(value == null ? "" : value);
       if (tag === "select") {
         // 允许按显示文字选
-        var opts = el.options, hit = null;
-        for (var i = 0; i < opts.length; i++) if (opts[i].value === v) { hit = opts[i].value; break; }
-        if (hit === null) for (var j = 0; j < opts.length; j++) if ((opts[j].text || "").trim() === v.trim()) { hit = opts[j].value; break; }
+        var opts = el.options,
+          hit = null;
+        for (var i = 0; i < opts.length; i++)
+          if (opts[i].value === v) {
+            hit = opts[i].value;
+            break;
+          }
+        if (hit === null)
+          for (var j = 0; j < opts.length; j++)
+            if ((opts[j].text || "").trim() === v.trim()) {
+              hit = opts[j].value;
+              break;
+            }
         if (hit === null) return "下拉框里没有这个选项：" + v;
         v = hit;
       }
-      if (desc && desc.set) desc.set.call(el, v); else el.value = v;
+      if (desc && desc.set) desc.set.call(el, v);
+      else el.value = v;
       el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     } else {
@@ -480,7 +674,9 @@
       var form = el.form || (el.closest ? el.closest("form") : null);
       if (form && typeof form.requestSubmit === "function") form.requestSubmit();
       else {
-        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }),
+        );
         el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", bubbles: true }));
       }
     }

@@ -297,7 +297,9 @@ pub(crate) fn download_show(path: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let r = spawn_and_reap(std::process::Command::new("open").arg("-R").arg(&p));
     #[cfg(windows)]
-    let r = spawn_and_reap(std::process::Command::new("explorer").arg(format!("/select,{}", p.display())));
+    let r = spawn_and_reap(
+        std::process::Command::new("explorer").arg(format!("/select,{}", p.display())),
+    );
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = spawn_and_reap(std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)));
     r
@@ -312,8 +314,12 @@ mod download_tests {
     fn spawned_file_manager_process_is_waited_in_background() {
         let (tx, rx) = std::sync::mpsc::channel();
         let result = spawn_and_reap_with(
-            std::process::Command::new("/bin/sh").arg("-c").arg("exit 7"),
-            move |status| { let _ = tx.send(status.code()); },
+            std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg("exit 7"),
+            move |status| {
+                let _ = tx.send(status.code());
+            },
         );
         result.unwrap();
         assert_eq!(rx.recv().unwrap(), Some(7));

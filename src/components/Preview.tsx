@@ -6,26 +6,66 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hostNative, isCoreMode, transport } from "../bridge";
 import { extractLocalUrls, isSafeLocalUrl } from "../devflow";
 import type { ActivityRecord } from "../activity";
-import { cloudPreviewFolder, findCloudPorts, forgetPort, forwardPreview, portAddress, portErrorText, portFromUrl, type ForwardedPort } from "../cloud/ports";
+import {
+  cloudPreviewFolder,
+  findCloudPorts,
+  forgetPort,
+  forwardPreview,
+  portAddress,
+  portErrorText,
+  portFromUrl,
+  type ForwardedPort,
+} from "../cloud/ports";
 import { useConn } from "../core/conn";
 import { baseName } from "../paths";
 import { convCloud, useC2 } from "../store";
 import {
-  activeTab, classifyUrl, closePreview, navigatePreview, openPreview, previewSnapshot, reloadPreview, selectPreview, tabLabel, usePreview,
+  activeTab,
+  classifyUrl,
+  closePreview,
+  navigatePreview,
+  openPreview,
+  previewSnapshot,
+  reloadPreview,
+  selectPreview,
+  tabLabel,
+  usePreview,
   type PvTab,
 } from "../preview";
 import {
-  forgetServer, initDevServers, loadLaunch, startServer, stopServer, useDevServers,
-  type DevServer, type LaunchCfg, type LaunchInfo,
+  forgetServer,
+  initDevServers,
+  loadLaunch,
+  startServer,
+  stopServer,
+  useDevServers,
+  type DevServer,
+  type LaunchCfg,
+  type LaunchInfo,
 } from "../devserver";
 import { selectTerminal } from "../terminal";
 import * as native from "../native";
 import {
-  addPickedCard, getPreviewFrame, onPreviewFrameLoad, pickAt, pickScopeKey, registerPreviewFrame, resetPreviewBridge,
-  sendPickClear, sendPickHover, setPickHoverListener, type HoverInfo,
+  addPickedCard,
+  getPreviewFrame,
+  onPreviewFrameLoad,
+  pickAt,
+  pickScopeKey,
+  registerPreviewFrame,
+  resetPreviewBridge,
+  sendPickClear,
+  sendPickHover,
+  setPickHoverListener,
+  type HoverInfo,
 } from "../pick";
 import {
-  formatFailurePrompt, latestReportForSession, loadChecks, runSelfCheck, setSelfCheckEnabled, useSelfCheck, type CheckDef,
+  formatFailurePrompt,
+  latestReportForSession,
+  loadChecks,
+  runSelfCheck,
+  setSelfCheckEnabled,
+  useSelfCheck,
+  type CheckDef,
 } from "../selfcheck";
 import { CheckIcon, CloseIcon, ExternalIcon, PlusIcon, RefreshIcon } from "./icons";
 import { ask } from "./ui";
@@ -36,7 +76,12 @@ type Notice =
   | { k: "ext"; text: string; url: string }
   | { k: "err"; text: string };
 
-const DOT: Record<DevServer["state"], string> = { running: "live", starting: "starting", failed: "failed", stopped: "exited" };
+const DOT: Record<DevServer["state"], string> = {
+  running: "live",
+  starting: "starting",
+  failed: "failed",
+  stopped: "exited",
+};
 
 function openExternal(url: string) {
   if (hostNative) transport.invoke("open_url", { url }).catch(() => {});
@@ -46,7 +91,9 @@ function openExternal(url: string) {
 // 预览里的本机页面跳外链（点链接、表单、window.open、JS 改 location、302）都交给系统浏览器。
 // computer use 常用 JS 点按钮，所以不再区分是不是用户点的。只防刷屏：同一地址 5 秒内只开一次，
 // 10 秒内最多自动开 3 个，超出的只给提示和按钮。
-const EXT_SAME_MS = 5_000, EXT_WINDOW_MS = 10_000, EXT_MAX = 3;
+const EXT_SAME_MS = 5_000,
+  EXT_WINDOW_MS = 10_000,
+  EXT_MAX = 3;
 const extRecent: { url: string; at: number }[] = [];
 function autoOpenExternal(url: string): "opened" | "dup" | "limited" {
   const now = Date.now();
@@ -79,15 +126,26 @@ function Frame({ t, on }: { t: PvTab; on: boolean }) {
   );
 }
 
-export function PreviewTab({ root, outputs, shown = true, popout = false }: {
-  root: string; outputs: ActivityRecord[]; shown?: boolean; popout?: boolean;
+export function PreviewTab({
+  root,
+  outputs,
+  shown = true,
+  popout = false,
+}: {
+  root: string;
+  outputs: ActivityRecord[];
+  shown?: boolean;
+  popout?: boolean;
 }) {
   const folder = root || "";
   const proj = baseName(folder || "");
   const pv = usePreview();
   const account = useC2((s) => s.prefs.active);
   const cloudFolder = cloudPreviewFolder(account);
-  const tabs = useMemo(() => pv.tabs.filter((t) => t.folder === folder || t.folder === cloudFolder), [pv.tabs, folder, cloudFolder]);
+  const tabs = useMemo(
+    () => pv.tabs.filter((t) => t.folder === folder || t.folder === cloudFolder),
+    [pv.tabs, folder, cloudFolder],
+  );
   const cur = tabs.find((t) => t.id === pv.active[folder]) ?? activeTab(cloudFolder) ?? activeTab(folder);
   const online = useC2((s) => s.status === "online");
   const official = useConn((s) => s.official);
@@ -105,12 +163,14 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   const webRef = useRef(webPorts);
   webRef.current = webPorts;
   const [webScan, setWebScan] = useState(0);
-  const unavailable = official ? "官方 C2 Cloud 正在连接，Urd 尚未连接服务器。" : "尚未连接服务器，连接后可转发云端端口。";
+  const unavailable = official
+    ? "官方 C2 Cloud 正在连接，Urd 尚未连接服务器。"
+    : "尚未连接服务器，连接后可转发云端端口。";
 
   const allServers = useDevServers();
   const servers = allServers.filter((s) => s.folder === folder);
   const sc = useSelfCheck();
-  const current = useC2(s => s.current);
+  const current = useC2((s) => s.current);
   const scOn = !!folder && !!sc.enabled[folder];
   const scBusy = !!folder && !!sc.running[folder];
   const active = sc.active[folder];
@@ -129,7 +189,9 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   const inputRef = useRef<HTMLInputElement>(null);
   const hoverRaf = useRef(0);
 
-  useEffect(() => { if (!popout) void initDevServers(); }, [popout]);
+  useEffect(() => {
+    if (!popout) void initDevServers();
+  }, [popout]);
 
   useEffect(() => {
     if (!shown || !canForward) return;
@@ -149,7 +211,10 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
     };
     void refresh();
     const timer = setInterval(refresh, 2000);
-    return () => { visible = false; clearInterval(timer); };
+    return () => {
+      visible = false;
+      clearInterval(timer);
+    };
   }, [canForward, shown, portRevision, account, online]);
 
   // 打开预览、对话里每跑完一步、一轮结束时查一次；后台启动的服务要过几秒才开始监听，所以隔 5 秒再查一次。不定时轮询
@@ -212,9 +277,7 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
       setNotice({
         k: "ext",
         url: ev.url,
-        text: fromPreview
-          ? `页面连续跳外部地址，${ev.url} 没有自动打开。`
-          : `已拦截跳转到外部地址 ${ev.url}。`,
+        text: fromPreview ? `页面连续跳外部地址，${ev.url} 没有自动打开。` : `已拦截跳转到外部地址 ${ev.url}。`,
       });
     });
   }, [shown]);
@@ -227,13 +290,21 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
       return;
     }
     setPickHoverListener(cur.id, setHoverInfo);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setPicking(false); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setPicking(false);
+      }
+    };
     addEventListener("keydown", onKey);
     return () => {
       setPickHoverListener(cur.id, null);
       sendPickClear(cur.id);
       removeEventListener("keydown", onKey);
-      if (hoverRaf.current) { cancelAnimationFrame(hoverRaf.current); hoverRaf.current = 0; }
+      if (hoverRaf.current) {
+        cancelAnimationFrame(hoverRaf.current);
+        hoverRaf.current = 0;
+      }
     };
   }, [picking, cur?.id, adding, shown]);
 
@@ -241,13 +312,29 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   useEffect(() => {
     if (!shown) return;
     let gone = false;
-    void loadLaunch(folder).then((l) => { if (!gone) setLaunch(l); }).catch(() => {});
-    void loadChecks(folder).then((c) => { if (!gone) setChecks(c); }).catch(() => {});
-    return () => { gone = true; };
+    void loadLaunch(folder)
+      .then((l) => {
+        if (!gone) setLaunch(l);
+      })
+      .catch(() => {});
+    void loadChecks(folder)
+      .then((c) => {
+        if (!gone) setChecks(c);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
   }, [folder, shown]);
 
-  useEffect(() => { if (!adding) setInput(cur?.url || ""); }, [cur?.id, cur?.url, adding]);
-  useEffect(() => { setNotice(null); setAdding(false); setPicking(false); }, [folder]);
+  useEffect(() => {
+    if (!adding) setInput(cur?.url || "");
+  }, [cur?.id, cur?.url, adding]);
+  useEffect(() => {
+    setNotice(null);
+    setAdding(false);
+    setPicking(false);
+  }, [folder]);
 
   const detected = useMemo(() => {
     const out: { url: string; port?: number }[] = [];
@@ -257,24 +344,39 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
         const port = "cloud" in a && a.cloud === true ? portFromUrl(u) : undefined;
         if (!URL.canParse(u)) continue;
         const key = port ?? new URL(u).origin;
-        if (!seen.has(key)) { seen.add(key); out.push({ url: u, port }); }
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({ url: u, port });
+        }
       }
     }
     return out.slice(0, 4);
   }, [outputs, tabs]);
 
   // 查到在跑的端口和命令输出里的地址是同一个：只出一个按钮，地址用输出里的（带路径）
-  const live = (webPorts ?? []).filter((p) => !tabs.some((t) => t.cloudPort === p))
+  const live = (webPorts ?? [])
+    .filter((p) => !tabs.some((t) => t.cloudPort === p))
     .map((port) => ({ port, url: detected.find((d) => d.port === port)?.url ?? `http://localhost:${port}` }));
   const mentioned = detected.filter((d) => d.port == null || !webPorts?.includes(d.port));
-  const chips = (list: { url: string; port?: number }[]) => list.map(({ url, port }) => (
-    <button key={port ?? url} type="button" className="p-btn" disabled={port != null && (!online || forwarding)}
-      onClick={() => port == null ? openPreview(folder, url) : void openPort(port, url)}>{url.replace(/^https?:\/\//, "")}</button>
-  ));
+  const chips = (list: { url: string; port?: number }[]) =>
+    list.map(({ url, port }) => (
+      <button
+        key={port ?? url}
+        type="button"
+        className="p-btn"
+        disabled={port != null && (!online || forwarding)}
+        onClick={() => (port == null ? openPreview(folder, url) : void openPort(port, url))}
+      >
+        {url.replace(/^https?:\/\//, "")}
+      </button>
+    ));
 
   const go = (raw: string) => {
     const c = classifyUrl(raw);
-    if ("bad" in c) { setNotice({ k: "err", text: "这不是能打开的网址。预览只开 http / https 的本机或局域网地址。" }); return; }
+    if ("bad" in c) {
+      setNotice({ k: "err", text: "这不是能打开的网址。预览只开 http / https 的本机或局域网地址。" });
+      return;
+    }
     if ("external" in c) {
       openExternal(c.external);
       setNotice({ k: "info", text: `${c.external} 不是本机地址，已经交给系统浏览器打开。预览只开本机和局域网地址。` });
@@ -306,7 +408,15 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
   };
 
   const stop = async (s: DevServer) => {
-    if (!(await ask({ title: `停止「${s.name}」？`, body: "会往它的终端里发 Ctrl+C。终端标签留着，日志还能看。", ok: "停止", danger: true }))) return;
+    if (
+      !(await ask({
+        title: `停止「${s.name}」？`,
+        body: "会往它的终端里发 Ctrl+C。终端标签留着，日志还能看。",
+        ok: "停止",
+        danger: true,
+      }))
+    )
+      return;
     stopServer(s.id);
   };
 
@@ -316,7 +426,9 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const runningCmds = new Set(servers.filter((s) => s.state === "starting" || s.state === "running").map((s) => s.command));
+  const runningCmds = new Set(
+    servers.filter((s) => s.state === "starting" || s.state === "running").map((s) => s.command),
+  );
   const idle = launch.configs.filter((c) => !runningCmds.has(c.command));
 
   return (
@@ -327,28 +439,73 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
             {tabs.map((t) => {
               const on = !adding && t.id === cur?.id;
               const label = tabLabel(t);
-              const hostPart = (() => { try { return new URL(t.url).host; } catch { return ""; } })();
-              const subMeta = t.cloudPort == null ? [t.title.trim() ? hostPart : "", proj].filter(Boolean).join(" · ") : "";
+              const hostPart = (() => {
+                try {
+                  return new URL(t.url).host;
+                } catch {
+                  return "";
+                }
+              })();
+              const subMeta =
+                t.cloudPort == null ? [t.title.trim() ? hostPart : "", proj].filter(Boolean).join(" · ") : "";
               return (
                 <div key={t.id} className="term-chip" data-on={on || undefined}>
-                  <button type="button" role="tab" aria-selected={on} className="term-chip-main" title={proj && t.cloudPort == null ? `${proj} · ${t.url}` : t.url}
-                    onClick={() => { setAdding(false); selectPreview(folder, t.id); if (t.cloudPort != null) selectPreview(t.folder, t.id); }}
-                    onAuxClick={(e) => { if (e.button === 1) closePreview(t.id); }}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    className="term-chip-main"
+                    title={proj && t.cloudPort == null ? `${proj} · ${t.url}` : t.url}
+                    onClick={() => {
+                      setAdding(false);
+                      selectPreview(folder, t.id);
+                      if (t.cloudPort != null) selectPreview(t.folder, t.id);
+                    }}
+                    onAuxClick={(e) => {
+                      if (e.button === 1) closePreview(t.id);
+                    }}
+                  >
                     <span className="term-chip-label">{label}</span>
                     {subMeta && <span className="pv-chip-proj">{subMeta}</span>}
                   </button>
-                  <button type="button" className="term-chip-x" aria-label={`关闭 ${label}`} title="关闭" onClick={() => closePreview(t.id)}><CloseIcon size={12} /></button>
+                  <button
+                    type="button"
+                    className="term-chip-x"
+                    aria-label={`关闭 ${label}`}
+                    title="关闭"
+                    onClick={() => closePreview(t.id)}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
                 </div>
               );
             })}
             {adding && (
               <div className="term-chip" data-on>
-                <span className="term-chip-main"><span className="term-chip-label">新标签</span></span>
-                <button type="button" className="term-chip-x" aria-label="取消新标签" title="取消" onClick={() => setAdding(false)}><CloseIcon size={12} /></button>
+                <span className="term-chip-main">
+                  <span className="term-chip-label">新标签</span>
+                </span>
+                <button
+                  type="button"
+                  className="term-chip-x"
+                  aria-label="取消新标签"
+                  title="取消"
+                  onClick={() => setAdding(false)}
+                >
+                  <CloseIcon size={12} />
+                </button>
               </div>
             )}
           </div>
-          <button type="button" className="ghost icon term-add" title="新预览标签" aria-label="新预览标签" onClick={newTab}><PlusIcon size={14} /></button>
+          <button
+            type="button"
+            className="ghost icon term-add"
+            title="新预览标签"
+            aria-label="新预览标签"
+            onClick={newTab}
+          >
+            <PlusIcon size={14} />
+          </button>
         </div>
       )}
 
@@ -363,27 +520,99 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
           spellCheck={false}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); go(input); }
-            if (e.key === "Escape" && adding) { e.preventDefault(); setAdding(false); }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              go(input);
+            }
+            if (e.key === "Escape" && adding) {
+              e.preventDefault();
+              setAdding(false);
+            }
           }}
         />
-        {canForward && <button type="button" className="p-btn" disabled={!online} title={online ? undefined : unavailable}
-          aria-expanded={portForm && online} onClick={() => { setPortForm((open) => !open); setWebScan((n) => n + 1); }}>云端端口</button>}
-        <button type="button" className={"p-btn" + (picking ? " primary" : "")} disabled={!cur || adding || popout || pickBusy}
-          onClick={() => setPicking((v) => !v)} title="点选页面元素加到输入框（带源码行号与截图，Esc 退出）" aria-pressed={picking}>
+        {canForward && (
+          <button
+            type="button"
+            className="p-btn"
+            disabled={!online}
+            title={online ? undefined : unavailable}
+            aria-expanded={portForm && online}
+            onClick={() => {
+              setPortForm((open) => !open);
+              setWebScan((n) => n + 1);
+            }}
+          >
+            云端端口
+          </button>
+        )}
+        <button
+          type="button"
+          className={"p-btn" + (picking ? " primary" : "")}
+          disabled={!cur || adding || popout || pickBusy}
+          onClick={() => setPicking((v) => !v)}
+          title="点选页面元素加到输入框（带源码行号与截图，Esc 退出）"
+          aria-pressed={picking}
+        >
           {picking ? "点选中…" : "点选"}
         </button>
-        <button type="button" className="p-btn" disabled={!cur || adding} onClick={() => { if (cur) { resetPreviewBridge(cur.id); reloadPreview(cur.id); } }} title="刷新" aria-label="刷新"><RefreshIcon size={13} /></button>
-        <button type="button" className="p-btn" disabled={!cur || adding} onClick={() => cur && openExternal(cur.url)} title="在系统浏览器打开" aria-label="在系统浏览器打开"><ExternalIcon size={13} /></button>
+        <button
+          type="button"
+          className="p-btn"
+          disabled={!cur || adding}
+          onClick={() => {
+            if (cur) {
+              resetPreviewBridge(cur.id);
+              reloadPreview(cur.id);
+            }
+          }}
+          title="刷新"
+          aria-label="刷新"
+        >
+          <RefreshIcon size={13} />
+        </button>
+        <button
+          type="button"
+          className="p-btn"
+          disabled={!cur || adding}
+          onClick={() => cur && openExternal(cur.url)}
+          title="在系统浏览器打开"
+          aria-label="在系统浏览器打开"
+        >
+          <ExternalIcon size={13} />
+        </button>
       </div>
 
       {canForward && !online && <div className="p-muted">{unavailable}</div>}
-      {live.length > 0 && <div className="p-preview-chips"><span className="p-muted">云端在跑的网页：</span>{chips(live)}</div>}
+      {live.length > 0 && (
+        <div className="p-preview-chips">
+          <span className="p-muted">云端在跑的网页：</span>
+          {chips(live)}
+        </div>
+      )}
       {canForward && portForm && online && (
-        <form className="pv-port-form" onSubmit={(e) => { e.preventDefault(); void openPort(Number(portInput.trim())); }}>
-          <input className="p-preview-url" aria-label="云端端口号" placeholder="例如 3000" inputMode="numeric"
-            value={portInput} onChange={(e) => setPortInput(e.target.value)} autoFocus />
-          <button type="submit" className="p-btn" disabled={forwarding || !/^\d{1,5}$/.test(portInput.trim()) || Number(portInput) > 65535 || Number(portInput) < 1}>
+        <form
+          className="pv-port-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void openPort(Number(portInput.trim()));
+          }}
+        >
+          <input
+            className="p-preview-url"
+            aria-label="云端端口号"
+            placeholder="例如 3000"
+            inputMode="numeric"
+            value={portInput}
+            onChange={(e) => setPortInput(e.target.value)}
+            autoFocus
+          />
+          <button
+            type="submit"
+            className="p-btn"
+            disabled={
+              forwarding || !/^\d{1,5}$/.test(portInput.trim()) || Number(portInput) > 65535 || Number(portInput) < 1
+            }
+          >
             转发并预览
           </button>
         </form>
@@ -394,12 +623,18 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
             {ports.map((row) => (
               <li className="pv-port-row" key={row.local}>
                 <div className="pv-port-info">
-                  <b>云端 {row.remote}</b><code>{portAddress(row.local)}</code><span className="p-muted">{row.connections} 个连接</span>
+                  <b>云端 {row.remote}</b>
+                  <code>{portAddress(row.local)}</code>
+                  <span className="p-muted">{row.connections} 个连接</span>
                 </div>
                 {row.error && <div className="pv-port-error">{portErrorText(row.error)}</div>}
                 <div className="pv-port-actions">
-                  <button type="button" className="p-btn" onClick={() => openExternal(portAddress(row.local))}>在浏览器打开</button>
-                  <button type="button" className="p-btn danger" onClick={() => void stopPort(row)}>停止</button>
+                  <button type="button" className="p-btn" onClick={() => openExternal(portAddress(row.local))}>
+                    在浏览器打开
+                  </button>
+                  <button type="button" className="p-btn danger" onClick={() => void stopPort(row)}>
+                    停止
+                  </button>
                 </div>
               </li>
             ))}
@@ -415,32 +650,71 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
               <i className="term-dot" aria-hidden="true" />
               <span className="pv-srv-name">{s.name}</span>
               <span className="p-muted">
-                {s.state === "running" ? (s.port ? `:${s.port}` : "在跑") : s.state === "starting" ? "启动中…" : s.state === "failed" ? "没起来" : "已停"}
+                {s.state === "running"
+                  ? s.port
+                    ? `:${s.port}`
+                    : "在跑"
+                  : s.state === "starting"
+                    ? "启动中…"
+                    : s.state === "failed"
+                      ? "没起来"
+                      : "已停"}
               </span>
-              {!popout && <button type="button" className="pv-srv-act" onClick={() => showLog(s)}>日志</button>}
-              {!popout && (s.state === "running" || s.state === "starting") && <button type="button" className="pv-srv-act" onClick={() => void stop(s)}>停止</button>}
+              {!popout && (
+                <button type="button" className="pv-srv-act" onClick={() => showLog(s)}>
+                  日志
+                </button>
+              )}
+              {!popout && (s.state === "running" || s.state === "starting") && (
+                <button type="button" className="pv-srv-act" onClick={() => void stop(s)}>
+                  停止
+                </button>
+              )}
               {!popout && (s.state === "stopped" || s.state === "failed") && (
-                <button type="button" className="pv-srv-act" aria-label={`从列表去掉 ${s.name}`} title="从列表去掉" onClick={() => forgetServer(s.id)}><CloseIcon size={13} /></button>
+                <button
+                  type="button"
+                  className="pv-srv-act"
+                  aria-label={`从列表去掉 ${s.name}`}
+                  title="从列表去掉"
+                  onClick={() => forgetServer(s.id)}
+                >
+                  <CloseIcon size={13} />
+                </button>
               )}
             </span>
           ))}
-          {!popout && idle.map((c) => (
-            <button key={c.command} type="button" className="p-btn" disabled={busyStart === c.command} title={c.command} onClick={() => void start(c)}>
-              {busyStart === c.command ? "查端口…" : `启动 ${c.name}`}
-            </button>
-          ))}
+          {!popout &&
+            idle.map((c) => (
+              <button
+                key={c.command}
+                type="button"
+                className="p-btn"
+                disabled={busyStart === c.command}
+                title={c.command}
+                onClick={() => void start(c)}
+              >
+                {busyStart === c.command ? "查端口…" : `启动 ${c.name}`}
+              </button>
+            ))}
           {!popout && folder && checks.length > 0 && (
             <span className="pv-sc-bar" title={`检查项：${checks.map((c) => `${c.name}(${c.command})`).join("、")}`}>
               <label className="pv-sc-toggle">
                 <input type="checkbox" checked={scOn} onChange={(e) => setSelfCheckEnabled(folder, e.target.checked)} />
                 <span>改后自检</span>
               </label>
-              <button type="button" className="pv-srv-act" disabled={scBusy} onClick={() => void runSelfCheck(folder, { defs: checks })}>
+              <button
+                type="button"
+                className="pv-srv-act"
+                disabled={scBusy}
+                onClick={() => void runSelfCheck(folder, { defs: checks })}
+              >
                 {scBusy ? (scMine ? "自检中…" : "其他对话自检中…") : "立即跑"}
               </button>
             </span>
           )}
-          {popout && idle.length > 0 && !servers.length && <span className="p-muted">开发服务器在主窗口的预览里启动</span>}
+          {popout && idle.length > 0 && !servers.length && (
+            <span className="p-muted">开发服务器在主窗口的预览里启动</span>
+          )}
           {launch.error && <span className="p-muted">{launch.error}</span>}
         </div>
       )}
@@ -448,19 +722,43 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
       {!popout && scReport && (
         <div className={"pv-sc-report" + (scReport.ok ? " is-ok" : " is-fail")}>
           <div className="pv-sc-head">
-            <span>{scReport.ok ? <><CheckIcon size={12} /> 自检通过</> : <><CloseIcon size={12} /> 自检失败（{scReport.steps.filter((x) => !x.ok).length}/{scReport.steps.length}）</>}</span>
+            <span>
+              {scReport.ok ? (
+                <>
+                  <CheckIcon size={12} /> 自检通过
+                </>
+              ) : (
+                <>
+                  <CloseIcon size={12} /> 自检失败（{scReport.steps.filter((x) => !x.ok).length}/{scReport.steps.length}
+                  ）
+                </>
+              )}
+            </span>
             <span className="p-muted">{scReport.engineNote}</span>
             <span className="grow" />
-            <button type="button" className="pv-srv-act" onClick={() => setScOpen((v) => !v)}>{scOpen ? "收起" : "详情"}</button>
+            <button type="button" className="pv-srv-act" onClick={() => setScOpen((v) => !v)}>
+              {scOpen ? "收起" : "详情"}
+            </button>
             {!scReport.ok && (
-              <button type="button" className="p-btn" onClick={() => useC2.getState().insertDraft(formatFailurePrompt(scReport))}>填到输入框修</button>
+              <button
+                type="button"
+                className="p-btn"
+                onClick={() => useC2.getState().insertDraft(formatFailurePrompt(scReport))}
+              >
+                填到输入框修
+              </button>
             )}
           </div>
           {scOpen && (
             <div className="pv-sc-steps">
               {scReport.steps.map((st, idx) => (
                 <div key={idx} className="pv-sc-step">
-                  <div>{st.ok ? <CheckIcon size={12} /> : <CloseIcon size={12} />} <b>{st.name}</b> <span className="p-muted"><code>{st.command}</code> · 退出码 {st.code} · {st.ms} ms</span></div>
+                  <div>
+                    {st.ok ? <CheckIcon size={12} /> : <CloseIcon size={12} />} <b>{st.name}</b>{" "}
+                    <span className="p-muted">
+                      <code>{st.command}</code> · 退出码 {st.code} · {st.ms} ms
+                    </span>
+                  </div>
                   {st.output && <pre className="pv-sc-out">{st.output.slice(-2000)}</pre>}
                 </div>
               ))}
@@ -469,30 +767,70 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
         </div>
       )}
 
-      {servers.filter((s) => s.error).map((s) => <div key={s.id} className="p-err">{s.name}：{s.error}</div>)}
+      {servers
+        .filter((s) => s.error)
+        .map((s) => (
+          <div key={s.id} className="p-err">
+            {s.name}：{s.error}
+          </div>
+        ))}
 
       {notice && (
         <div className={notice.k === "err" ? "p-err" : "pv-note"} role="status">
           <span>{notice.text}</span>
           {notice.k === "busy" && (
             <span className="pv-note-acts">
-              <button type="button" className="p-btn" onClick={() => { openPreview(folder, `http://localhost:${notice.port}/`); setNotice(null); }}>在预览里打开它</button>
-              <button type="button" className="p-btn" onClick={() => void start(notice.cfg, true)} title="服务器自己可能会换一个端口">仍然启动</button>
+              <button
+                type="button"
+                className="p-btn"
+                onClick={() => {
+                  openPreview(folder, `http://localhost:${notice.port}/`);
+                  setNotice(null);
+                }}
+              >
+                在预览里打开它
+              </button>
+              <button
+                type="button"
+                className="p-btn"
+                onClick={() => void start(notice.cfg, true)}
+                title="服务器自己可能会换一个端口"
+              >
+                仍然启动
+              </button>
             </span>
           )}
           {notice.k === "ext" && (
             <span className="pv-note-acts">
-              <button type="button" className="p-btn" onClick={() => { openExternal(notice.url); setNotice(null); }}>在浏览器打开</button>
+              <button
+                type="button"
+                className="p-btn"
+                onClick={() => {
+                  openExternal(notice.url);
+                  setNotice(null);
+                }}
+              >
+                在浏览器打开
+              </button>
             </span>
           )}
-          <button type="button" className="pv-srv-act" aria-label="关掉提示" onClick={() => setNotice(null)}><CloseIcon size={13} /></button>
+          <button type="button" className="pv-srv-act" aria-label="关掉提示" onClick={() => setNotice(null)}>
+            <CloseIcon size={13} />
+          </button>
         </div>
       )}
 
-      {mentioned.length > 0 && <div className="p-preview-chips"><span className="p-muted">命令输出里的地址：</span>{chips(mentioned)}</div>}
+      {mentioned.length > 0 && (
+        <div className="p-preview-chips">
+          <span className="p-muted">命令输出里的地址：</span>
+          {chips(mentioned)}
+        </div>
+      )}
 
       <div className="pv-frames">
-        {tabs.map((t) => <Frame key={t.id} t={t} on={!adding && t.id === cur?.id} />)}
+        {tabs.map((t) => (
+          <Frame key={t.id} t={t} on={!adding && t.id === cur?.id} />
+        ))}
         {picking && cur && !adding && !popout && (
           <div
             className="pv-pick-mask"
@@ -503,16 +841,24 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
               const f = getPreviewFrame(cur.id);
               if (!f) return;
               const r = f.getBoundingClientRect();
-              const x = e.clientX - r.left, y = e.clientY - r.top;
+              const x = e.clientX - r.left,
+                y = e.clientY - r.top;
               if (hoverRaf.current) cancelAnimationFrame(hoverRaf.current);
-              hoverRaf.current = requestAnimationFrame(() => { hoverRaf.current = 0; sendPickHover(cur.id, x, y); });
+              hoverRaf.current = requestAnimationFrame(() => {
+                hoverRaf.current = 0;
+                sendPickHover(cur.id, x, y);
+              });
             }}
-            onPointerLeave={() => { sendPickClear(cur.id); setHoverInfo(null); }}
+            onPointerLeave={() => {
+              sendPickClear(cur.id);
+              setHoverInfo(null);
+            }}
             onClick={async (e) => {
               const f = getPreviewFrame(cur.id);
               if (!f || pickBusy) return;
               const r = f.getBoundingClientRect();
-              const x = e.clientX - r.left, y = e.clientY - r.top;
+              const x = e.clientX - r.left,
+                y = e.clientY - r.top;
               const st0 = useC2.getState();
               const scope = pickScopeKey(st0.prefs.active, folder, st0.current);
               setPickBusy(true);
@@ -527,11 +873,12 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
                   const curScope = pickScopeKey(stNow.prefs.active, folder, stNow.current);
                   setNotice({
                     k: "info",
-                    text: curScope !== scope
-                      ? `已选元素 ${picked.src || picked.url}，已保存到原对话草稿（未放入当前切换后的对话）。`
-                      : picked.src
-                        ? `已选元素 ${picked.src}${picked.shared ? "（使用处，组件定义在别处）" : ""}，已加入输入框。`
-                        : "已截取点击位置与页面地址并加入输入框（该页面未接入 Vite 点选插件，无源码行号）。",
+                    text:
+                      curScope !== scope
+                        ? `已选元素 ${picked.src || picked.url}，已保存到原对话草稿（未放入当前切换后的对话）。`
+                        : picked.src
+                          ? `已选元素 ${picked.src}${picked.shared ? "（使用处，组件定义在别处）" : ""}，已加入输入框。`
+                          : "已截取点击位置与页面地址并加入输入框（该页面未接入 Vite 点选插件，无源码行号）。",
                   });
                 }
               } finally {
@@ -554,13 +901,19 @@ export function PreviewTab({ root, outputs, shown = true, popout = false }: {
         )}
         {(!tabs.length || adding) && (
           <div className="p-empty pv-empty">
-            {adding ? "在上面输入地址，回车打开。"
-              : live.length ? "云端有网页在跑，点上面的地址打开。"
-              : webPorts ? "云端还没有网页服务在跑。让 Claude 启动一个，地址会自动出现在这里。"
-              : idle.length && !popout ? "还没有预览。点上面的「启动」跑开发服务器，认出地址后会自动在这里打开；也可以直接输入地址。"
-              : "还没有预览。在上面输入本机或局域网地址，回车打开。"}
+            {adding
+              ? "在上面输入地址，回车打开。"
+              : live.length
+                ? "云端有网页在跑，点上面的地址打开。"
+                : webPorts
+                  ? "云端还没有网页服务在跑。让 Claude 启动一个，地址会自动出现在这里。"
+                  : idle.length && !popout
+                    ? "还没有预览。点上面的「启动」跑开发服务器，认出地址后会自动在这里打开；也可以直接输入地址。"
+                    : "还没有预览。在上面输入本机或局域网地址，回车打开。"}
             {!launch.configs.length && !launch.error && folder && !popout && !webPorts && (
-              <div className="p-muted pv-empty-sub">这个项目没有找到启动配置（.claude/launch.json，或 package.json 里的 dev / start 脚本）。</div>
+              <div className="p-muted pv-empty-sub">
+                这个项目没有找到启动配置（.claude/launch.json，或 package.json 里的 dev / start 脚本）。
+              </div>
             )}
           </div>
         )}

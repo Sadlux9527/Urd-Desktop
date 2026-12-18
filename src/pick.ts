@@ -12,7 +12,12 @@ import { relTo, trimSlash } from "./paths";
 import { rawBlock, type SentAttachment } from "./attach/format";
 import { setPreviewInfo, previewSnapshot } from "./preview";
 
-export interface Rect { x: number; y: number; width: number; height: number }
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface ConsoleEntry {
   level: "error" | "warn";
@@ -124,7 +129,9 @@ function sendHello(tabId: string) {
   if (!link || link.ready || !link.origin) return;
   try {
     link.iframe.contentWindow?.postMessage({ c2pv: "hello", nonce: link.nonce }, link.origin);
-  } catch { /* iframe 可能还没加载完 */ }
+  } catch {
+    /* iframe 可能还没加载完 */
+  }
 }
 
 function scheduleHandshakes(tabId: string) {
@@ -140,7 +147,10 @@ function scheduleHandshakes(tabId: string) {
 function sanitizeRect(r: unknown): Rect | null {
   if (!r || typeof r !== "object") return null;
   const o = r as Record<string, unknown>;
-  const x = Number(o.x), y = Number(o.y), w = Number(o.width), h = Number(o.height);
+  const x = Number(o.x),
+    y = Number(o.y),
+    w = Number(o.width),
+    h = Number(o.height);
   if (![x, y, w, h].every(Number.isFinite)) return null;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
 }
@@ -179,7 +189,11 @@ function ensureListener() {
     let hitId: string | null = null;
     let link: TabLink | null = null;
     for (const [id, l] of links.entries()) {
-      if (l.iframe.contentWindow === e.source) { hitId = id; link = l; break; }
+      if (l.iframe.contentWindow === e.source) {
+        hitId = id;
+        link = l;
+        break;
+      }
     }
     if (!hitId || !link) return;
     // 严格核对 origin 和随机 nonce，防跨源/伪造/旧文档消息
@@ -228,7 +242,10 @@ function ensureListener() {
       if (!list) consoles.set(hitId, (list = []));
       list.push({
         level: e0.level === "warn" ? "warn" : "error",
-        kind: (e0.kind === "exception" || e0.kind === "rejection" || e0.kind === "resource" || e0.kind === "network") ? e0.kind : "console",
+        kind:
+          e0.kind === "exception" || e0.kind === "rejection" || e0.kind === "resource" || e0.kind === "network"
+            ? e0.kind
+            : "console",
         text: String(e0.text || "").slice(0, 2000),
         source: String(e0.source || "").slice(0, 300),
         time: typeof e0.time === "number" && Number.isFinite(e0.time) ? e0.time : Date.now(),
@@ -314,7 +331,12 @@ export function getPreviewFrame(tabId: string): HTMLIFrameElement | null {
   return links.get(tabId)?.iframe ?? null;
 }
 
-function askFrame<T>(tabId: string, msg: Record<string, unknown>, expectedType: string, timeoutMs = 800): Promise<T | null> {
+function askFrame<T>(
+  tabId: string,
+  msg: Record<string, unknown>,
+  expectedType: string,
+  timeoutMs = 800,
+): Promise<T | null> {
   ensureListener();
   const link = links.get(tabId);
   const cw = link?.iframe.contentWindow;
@@ -340,13 +362,21 @@ function askFrame<T>(tabId: string, msg: Record<string, unknown>, expectedType: 
   });
 }
 
-export async function pingPreviewTab(tabId: string, timeoutMs = 500): Promise<{ ok: boolean; hasInspector: boolean; url?: string; title?: string }> {
+export async function pingPreviewTab(
+  tabId: string,
+  timeoutMs = 500,
+): Promise<{ ok: boolean; hasInspector: boolean; url?: string; title?: string }> {
   const link = links.get(tabId);
   if (link && !link.ready) {
     sendHello(tabId);
     await new Promise((r) => setTimeout(r, 80));
   }
-  const r = await askFrame<{ url?: string; title?: string; hasInspector?: boolean }>(tabId, { c2pv: "ping" }, "pong", timeoutMs);
+  const r = await askFrame<{ url?: string; title?: string; hasInspector?: boolean }>(
+    tabId,
+    { c2pv: "ping" },
+    "pong",
+    timeoutMs,
+  );
   if (!r) return { ok: false, hasInspector: false };
   return {
     ok: true,
@@ -356,16 +386,30 @@ export async function pingPreviewTab(tabId: string, timeoutMs = 500): Promise<{ 
   };
 }
 
-export async function queryPreviewText(tabId: string, maxChars = 12000): Promise<{
-  ok: boolean; url: string; title: string; headings: { level: number; text: string }[]; text: string; truncated: boolean;
+export async function queryPreviewText(
+  tabId: string,
+  maxChars = 12000,
+): Promise<{
+  ok: boolean;
+  url: string;
+  title: string;
+  headings: { level: number; text: string }[];
+  text: string;
+  truncated: boolean;
 } | null> {
   const cap = Math.min(Math.max(Number(maxChars) || 12000, 500), 40000);
   const r = await askFrame<{ url?: unknown; title?: unknown; headings?: unknown; text?: unknown; truncated?: unknown }>(
-    tabId, { c2pv: "query-text", maxChars: cap }, "query-text-res", 2000,
+    tabId,
+    { c2pv: "query-text", maxChars: cap },
+    "query-text-res",
+    2000,
   );
   if (!r) return null;
   const headings = Array.isArray(r.headings)
-    ? r.headings.slice(0, 80).map((h: any) => ({ level: Math.min(6, Math.max(1, Number(h?.level) || 1)), text: String(h?.text || "").slice(0, 200) }))
+    ? r.headings.slice(0, 80).map((h: any) => ({
+        level: Math.min(6, Math.max(1, Number(h?.level) || 1)),
+        text: String(h?.text || "").slice(0, 200),
+      }))
     : [];
   const rawText = typeof r.text === "string" ? r.text : "";
   const text = rawText.slice(0, cap);
@@ -380,8 +424,17 @@ export async function queryPreviewText(tabId: string, maxChars = 12000): Promise
 }
 
 /** 查元素位置。scroll=true 时元素不在视口里就先滚过去再量。 */
-export async function queryPreviewElementRect(tabId: string, selector: string, scroll = false): Promise<{ found: boolean; rect: Rect | null; scrolled?: boolean } | null> {
-  const r = await askFrame<{ found?: unknown; rect?: unknown; scrolled?: unknown }>(tabId, { c2pv: "query-rect", selector: selector.slice(0, 400), scroll }, "query-rect-res", 1500);
+export async function queryPreviewElementRect(
+  tabId: string,
+  selector: string,
+  scroll = false,
+): Promise<{ found: boolean; rect: Rect | null; scrolled?: boolean } | null> {
+  const r = await askFrame<{ found?: unknown; rect?: unknown; scrolled?: unknown }>(
+    tabId,
+    { c2pv: "query-rect", selector: selector.slice(0, 400), scroll },
+    "query-rect-res",
+    1500,
+  );
   if (!r) return null;
   return { found: !!r.found, rect: sanitizeRect(r.rect), scrolled: !!r.scrolled };
 }
@@ -389,7 +442,10 @@ export async function queryPreviewElementRect(tabId: string, selector: string, s
 /** 预览页里的动作（点击 / 填写 / 执行 JS）。没有桥接脚本或超时返回 null。 */
 export async function actPreview(
   tabId: string,
-  act: { c2pv: "act-click"; selector: string } | { c2pv: "act-fill"; selector: string; value: unknown; submit?: boolean } | { c2pv: "act-eval"; code: string; maxChars?: number },
+  act:
+    | { c2pv: "act-click"; selector: string }
+    | { c2pv: "act-fill"; selector: string; value: unknown; submit?: boolean }
+    | { c2pv: "act-eval"; code: string; maxChars?: number },
   timeoutMs = 5000,
 ): Promise<Record<string, unknown> | null> {
   const link = links.get(tabId);
@@ -408,12 +464,22 @@ function isOccludedByHost(iframe: HTMLIFrameElement, rect: Rect): boolean {
   if (typeof document.elementsFromPoint === "function") {
     const dx = Math.min(4, Math.max(1, Math.floor(rect.width / 4)));
     const dy = Math.min(4, Math.max(1, Math.floor(rect.height / 4)));
-    const x0 = rect.x + dx, x1 = rect.x + rect.width - dx, xm = rect.x + rect.width / 2;
-    const y0 = rect.y + dy, y1 = rect.y + rect.height - dy, ym = rect.y + rect.height / 2;
+    const x0 = rect.x + dx,
+      x1 = rect.x + rect.width - dx,
+      xm = rect.x + rect.width / 2;
+    const y0 = rect.y + dy,
+      y1 = rect.y + rect.height - dy,
+      ym = rect.y + rect.height / 2;
     const pts: [number, number][] = [
-      [x0, y0], [xm, y0], [x1, y0],
-      [x0, ym], [xm, ym], [x1, ym],
-      [x0, y1], [xm, y1], [x1, y1],
+      [x0, y0],
+      [xm, y0],
+      [x1, y0],
+      [x0, ym],
+      [xm, ym],
+      [x1, ym],
+      [x0, y1],
+      [xm, y1],
+      [x1, y1],
     ];
     for (const [px, py] of pts) {
       const stack = document.elementsFromPoint(px, py);
@@ -435,7 +501,12 @@ export async function snapshotPreviewTab(
   const fr = el.getBoundingClientRect();
   if (fr.width < 2 || fr.height < 2) return { error: "这个预览标签目前没有显示（可能切到了别的标签或收起了侧栏）" };
 
-  let rect: Rect = { x: Math.round(fr.left), y: Math.round(fr.top), width: Math.round(fr.width), height: Math.round(fr.height) };
+  let rect: Rect = {
+    x: Math.round(fr.left),
+    y: Math.round(fr.top),
+    width: Math.round(fr.width),
+    height: Math.round(fr.height),
+  };
   if (opts.innerRect) {
     const ir = opts.innerRect;
     if (ir.width <= 0 || ir.height <= 0) return { error: "目标元素尺寸为 0，无法截取" };
@@ -445,7 +516,9 @@ export async function snapshotPreviewTab(
     const rawX2 = Math.min(fr.right, fr.left + ir.x + ir.width);
     const rawY2 = Math.min(fr.bottom, fr.top + ir.y + ir.height);
     if (rawX2 - rawX1 < 2 || rawY2 - rawY1 < 2) {
-      return { error: "滚动之后目标元素仍不在预览可视区域内（可能被页面自己的滚动容器裁掉），可以不带 selector 截整页" };
+      return {
+        error: "滚动之后目标元素仍不在预览可视区域内（可能被页面自己的滚动容器裁掉），可以不带 selector 截整页",
+      };
     }
     const pad = opts.pad ?? 12;
     const x1 = Math.max(fr.left, fr.left + ir.x - pad);
@@ -457,10 +530,13 @@ export async function snapshotPreviewTab(
   }
 
   // 视口越界检查（防宿主窗口缩小后 iframe 一部分在视口外）
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const vw = window.innerWidth,
+    vh = window.innerHeight;
   if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > vw + 1 || rect.y + rect.height > vh + 1) {
-    const cx1 = Math.max(0, rect.x), cy1 = Math.max(0, rect.y);
-    const cx2 = Math.min(vw, rect.x + rect.width), cy2 = Math.min(vh, rect.y + rect.height);
+    const cx1 = Math.max(0, rect.x),
+      cy1 = Math.max(0, rect.y);
+    const cx2 = Math.min(vw, rect.x + rect.width),
+      cy2 = Math.min(vh, rect.y + rect.height);
     if (cx2 - cx1 < 4 || cy2 - cy1 < 4) return { error: "预览区域超出窗口可视范围，无法截图" };
     rect = { x: Math.round(cx1), y: Math.round(cy1), width: Math.round(cx2 - cx1), height: Math.round(cy2 - cy1) };
   }
@@ -474,8 +550,10 @@ export async function snapshotPreviewTab(
     const frAfter = el.getBoundingClientRect();
     if (
       !el.isConnected ||
-      Math.abs(frAfter.left - fr.left) > 2 || Math.abs(frAfter.top - fr.top) > 2 ||
-      Math.abs(frAfter.width - fr.width) > 2 || Math.abs(frAfter.height - fr.height) > 2
+      Math.abs(frAfter.left - fr.left) > 2 ||
+      Math.abs(frAfter.top - fr.top) > 2 ||
+      Math.abs(frAfter.width - fr.width) > 2 ||
+      Math.abs(frAfter.height - fr.height) > 2
     ) {
       return { error: "截屏期间预览布局发生变化，已丢弃本次截图，请重试" };
     }
@@ -492,24 +570,40 @@ export async function snapshotPreviewTab(
 
 export function setPickHoverListener(tabId: string, fn: ((info: HoverInfo | null) => void) | null) {
   ensureListener();
-  if (fn) hoverSubs.set(tabId, fn); else hoverSubs.delete(tabId);
+  if (fn) hoverSubs.set(tabId, fn);
+  else hoverSubs.delete(tabId);
 }
 
 export function sendPickHover(tabId: string, x: number, y: number) {
   const link = links.get(tabId);
   if (!link || !link.origin) return;
   if (!link.ready) sendHello(tabId);
-  try { link.iframe.contentWindow?.postMessage({ c2pv: "pick-hover", nonce: link.nonce, x: Math.round(x), y: Math.round(y) }, link.origin); } catch { /* */ }
+  try {
+    link.iframe.contentWindow?.postMessage(
+      { c2pv: "pick-hover", nonce: link.nonce, x: Math.round(x), y: Math.round(y) },
+      link.origin,
+    );
+  } catch {
+    /* */
+  }
 }
 
 export function sendPickClear(tabId: string) {
   const link = links.get(tabId);
   if (!link || !link.origin) return;
-  try { link.iframe.contentWindow?.postMessage({ c2pv: "pick-clear", nonce: link.nonce }, link.origin); } catch { /* */ }
+  try {
+    link.iframe.contentWindow?.postMessage({ c2pv: "pick-clear", nonce: link.nonce }, link.origin);
+  } catch {
+    /* */
+  }
 }
 
 /** 按「账号 + 项目 + 会话」划分草稿作用域，避免点选卡片串会话。 */
-export function pickScopeKey(account: string | null | undefined, folder: string | null | undefined, session: string | null | undefined): string {
+export function pickScopeKey(
+  account: string | null | undefined,
+  folder: string | null | undefined,
+  session: string | null | undefined,
+): string {
   return `${account || ""}|${folder || ""}|${session || "__new__"}`;
 }
 
@@ -521,7 +615,12 @@ export function pickScopeKey(account: string | null | undefined, folder: string 
 export async function pickAt(tabId: string, x: number, y: number, scope = ""): Promise<PickedElement | null> {
   const tab = previewSnapshot().tabs.find((t) => t.id === tabId);
   if (!tab) return null;
-  const res = await askFrame<{ info?: unknown }>(tabId, { c2pv: "pick-at", x: Math.round(x), y: Math.round(y) }, "pick-res", 700);
+  const res = await askFrame<{ info?: unknown }>(
+    tabId,
+    { c2pv: "pick-at", x: Math.round(x), y: Math.round(y) },
+    "pick-res",
+    700,
+  );
   const info = res ? sanitizeHoverInfo(res.info) : null;
   const hasBridge = !!res;
 
@@ -540,9 +639,12 @@ export async function pickAt(tabId: string, x: number, y: number, scope = ""): P
     return relTo(normDir, f) ?? relTo(`/private${normDir}`, f) ?? f;
   };
   const dispFile = relFile(info?.file || "");
-  const dispSrc = dispFile && info?.line
-    ? (info.col ? `${dispFile}:${info.line}:${info.col}` : `${dispFile}:${info.line}`)
-    : (info?.src || "");
+  const dispSrc =
+    dispFile && info?.line
+      ? info.col
+        ? `${dispFile}:${info.line}:${info.col}`
+        : `${dispFile}:${info.line}`
+      : info?.src || "";
 
   return {
     id: `pk${Date.now().toString(36)}${++reqSeq}`,
@@ -579,7 +681,15 @@ function emitCards() {
 
 export const pickedCardsSnapshot = (scope = "") => byScope[scope] ?? EMPTY;
 export function usePickedCards(scope: string): PickedElement[] {
-  return useSyncExternalStore((f) => { cardSubs.add(f); return () => { cardSubs.delete(f); }; }, () => byScope[scope] ?? EMPTY);
+  return useSyncExternalStore(
+    (f) => {
+      cardSubs.add(f);
+      return () => {
+        cardSubs.delete(f);
+      };
+    },
+    () => byScope[scope] ?? EMPTY,
+  );
 }
 export function addPickedCard(p: PickedElement, scope = p.scope) {
   const list = byScope[scope] ?? EMPTY;
@@ -604,7 +714,8 @@ export function removePickedCard(id: string, scope?: string) {
     const list = byScope[k];
     if (!list?.some((c) => c.id === id)) continue;
     const next = list.filter((c) => c.id !== id);
-    if (next.length) byScope[k] = next; else delete byScope[k];
+    if (next.length) byScope[k] = next;
+    else delete byScope[k];
     changed = true;
   }
   if (changed) emitCards();

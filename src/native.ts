@@ -25,26 +25,63 @@ export type NativeEvent =
   | { type: "pty.exit"; id: number; code: number }
   | { type: "win.message"; from: number; msg: unknown }
   | { type: "win.closed"; id: number }
-  | { type: "win.chrome"; fullscreen: boolean; lights: { left: number; right: number; top: number; bottom: number } | null }
+  | {
+      type: "win.chrome";
+      fullscreen: boolean;
+      lights: { left: number; right: number; top: number; bottom: number } | null;
+    }
   | { type: "preview.blockedNav"; url: string; user: boolean; frame?: string; nav?: number };
 
 export interface FsStat {
-  exists: boolean; path: string; type?: "file" | "dir" | "other"; isLink?: boolean; broken?: boolean;
-  size?: number; mtimeMs?: number; mode?: number; realpath?: string; isPackage?: boolean;
+  exists: boolean;
+  path: string;
+  type?: "file" | "dir" | "other";
+  isLink?: boolean;
+  broken?: boolean;
+  size?: number;
+  mtimeMs?: number;
+  mode?: number;
+  realpath?: string;
+  isPackage?: boolean;
 }
-export interface FsReadResult { b64: string; offset: number; length: number; size: number; eof: boolean; mtimeMs: number }
-export interface ProcResult { code: number; signal: number; stdout: string; stderr: string; truncated: boolean; timedOut: boolean; ms: number }
+export interface FsReadResult {
+  b64: string;
+  offset: number;
+  length: number;
+  size: number;
+  eof: boolean;
+  mtimeMs: number;
+}
+export interface ProcResult {
+  code: number;
+  signal: number;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  timedOut: boolean;
+  ms: number;
+}
 export interface PdfInfo {
-  pageCount: number; truncated: boolean; title: string; encrypted: boolean;
+  pageCount: number;
+  truncated: boolean;
+  title: string;
+  encrypted: boolean;
   pages: { page: number; chars: number; w: number; h: number; rotation: number; text?: string }[];
 }
 export interface OcrResult {
-  text: string; avgConfidence: number; width: number; height: number; page: number; ms: number;
+  text: string;
+  avgConfidence: number;
+  width: number;
+  height: number;
+  page: number;
+  ms: number;
   blank?: boolean; // 整页空白（只有 PDF 的页会判断）
   lines: { text: string; conf: number; box: [number, number, number, number] }[]; // box：归一化，左上原点 [x, y, w, h]
 }
 
-interface ReplyHandler { postMessage(body: unknown): Promise<unknown> }
+interface ReplyHandler {
+  postMessage(body: unknown): Promise<unknown>;
+}
 
 const shellHandler: ReplyHandler = {
   postMessage(body) {
@@ -71,7 +108,11 @@ function installEmitter() {
     emit(ev) {
       for (const key of [ev.type, "*"]) {
         for (const f of listeners.get(key) ?? []) {
-          try { f(ev); } catch (e) { console.error("[native] listener", e); }
+          try {
+            f(ev);
+          } catch (e) {
+            console.error("[native] listener", e);
+          }
         }
       }
     },
@@ -90,16 +131,26 @@ export function on<T extends NativeEvent["type"] | "*">(
   let set = listeners.get(type);
   if (!set) listeners.set(type, (set = new Set()));
   set.add(fn as Listener);
-  return () => { set!.delete(fn as Listener); };
+  return () => {
+    set!.delete(fn as Listener);
+  };
 }
 
 export class NativeError extends Error {
   op: string;
-  constructor(op: string, message: string) { super(message); this.name = "NativeError"; this.op = op; }
+  constructor(op: string, message: string) {
+    super(message);
+    this.name = "NativeError";
+    this.op = op;
+  }
 }
 
 /** 调一个原生操作。超时（默认 60 秒）或原生报错都抛 NativeError。 */
-export async function call<R = unknown>(op: string, args: Record<string, unknown> = {}, timeoutMs = 60_000): Promise<R> {
+export async function call<R = unknown>(
+  op: string,
+  args: Record<string, unknown> = {},
+  timeoutMs = 60_000,
+): Promise<R> {
   const h = handler();
   if (!h) throw new NativeError(op, "原生通道不可用");
   installEmitter();
@@ -109,9 +160,10 @@ export async function call<R = unknown>(op: string, args: Record<string, unknown
   });
   try {
     // 壳里的 doc.* 在前端用 pdfjs 做（见 nativeDoc.ts），OCR 再转给原生 ocr.image
-    const p = h === shellHandler && DOC_OPS.has(op)
-      ? import("./nativeDoc").then((m) => m.run(op, args, timeoutMs))
-      : h.postMessage({ ...args, op });
+    const p =
+      h === shellHandler && DOC_OPS.has(op)
+        ? import("./nativeDoc").then((m) => m.run(op, args, timeoutMs))
+        : h.postMessage({ ...args, op });
     return (await Promise.race([p, timeout])) as R;
   } catch (e) {
     if (e instanceof NativeError) throw e;
@@ -130,7 +182,11 @@ export function hello(): Promise<NativeHello | null> {
   if (!helloP) {
     helloP = handler()
       ? call<NativeHello>("hello", {}, 5000)
-          .then((h) => isTauri() && h ? { ...h, ops: [...h.ops, "doc.pdf", "doc.render", ...(h.ops.includes("ocr.image") ? ["doc.ocr"] : [])] } : h)
+          .then((h) =>
+            isTauri() && h
+              ? { ...h, ops: [...h.ops, "doc.pdf", "doc.render", ...(h.ops.includes("ocr.image") ? ["doc.ocr"] : [])] }
+              : h,
+          )
           .catch(() => null)
       : Promise.resolve(null);
   }
@@ -140,13 +196,23 @@ export function hello(): Promise<NativeHello | null> {
 /** 启动时握手一次，把结果写进 c2ui.log（[js] [native] …），排查补丁是否生效时看这一行。 */
 export async function announce(): Promise<void> {
   const h = await hello();
-  const w = window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage(b: unknown): void } | undefined> } };
+  const w = window as unknown as {
+    webkit?: { messageHandlers?: Record<string, { postMessage(b: unknown): void } | undefined> };
+  };
   const msg = h ? `[native] 原生通道 ${h.version}，${h.ops.length} 个操作，win=${h.win}` : "[native] 原生通道不可用";
-  try { w.webkit?.messageHandlers?.c2uiLog?.postMessage(msg); } catch { /* 不在 C2 里 */ }
+  try {
+    w.webkit?.messageHandlers?.c2uiLog?.postMessage(msg);
+  } catch {
+    /* 不在 C2 里 */
+  }
 }
 
-export async function available(): Promise<boolean> { return (await hello()) !== null; }
-export async function has(op: string): Promise<boolean> { return !!(await hello())?.ops.includes(op); }
+export async function available(): Promise<boolean> {
+  return (await hello()) !== null;
+}
+export async function has(op: string): Promise<boolean> {
+  return !!(await hello())?.ops.includes(op);
+}
 
 // ---- 便捷封装 ----
 export const b64ToBytes = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -183,22 +249,21 @@ export async function readText(path: string, maxBytes?: number): Promise<string>
 }
 
 /** 写 C2Refresh 数据目录下的文件（相对路径），其他地方会被拒。 */
-export const writeData = (rel: string, text: string, append = false) => call<{ path: string; length: number }>("fs.write", { path: rel, text, append });
+export const writeData = (rel: string, text: string, append = false) =>
+  call<{ path: string; length: number }>("fs.write", { path: rel, text, append });
 
 /** 跑 git。写的是 macOS 的路径，Windows 上这个文件不存在，原生层会拿「git」按 PATH 和 Git 的默认安装目录去找（proc.rs 的 resolve）。 */
 export const runGit = (
   args: string[],
   opts: { cwd?: string; env?: Record<string, string>; stdin?: string; timeoutMs?: number; maxOutput?: number } = {},
-) =>
-  call<ProcResult>("proc.run", { exe: "/usr/bin/git", args, ...opts }, (opts.timeoutMs ?? 30_000) + 5_000);
+) => call<ProcResult>("proc.run", { exe: "/usr/bin/git", args, ...opts }, (opts.timeoutMs ?? 30_000) + 5_000);
 
 /** 跑任意程序，不经过 shell。exe 可以是绝对路径，也可以只写名字（按 PATH 找，Windows 上会试 .exe / .cmd）。 */
 export const runProc = (
   exe: string,
   args: string[],
   opts: { cwd?: string; env?: Record<string, string>; stdin?: string; timeoutMs?: number; maxOutput?: number } = {},
-) =>
-  call<ProcResult>("proc.run", { exe, args, ...opts }, (opts.timeoutMs ?? 30_000) + 5_000);
+) => call<ProcResult>("proc.run", { exe, args, ...opts }, (opts.timeoutMs ?? 30_000) + 5_000);
 
 let nodeP: Promise<string> | null = null;
 /** 本机 Node 的完整路径，找不到是空。先看常见安装位置，再按 PATH 问一次（nvm、volta、scoop 之类）。 */
@@ -212,20 +277,34 @@ export function findNode(): Promise<string> {
     }
     const r = await runProc("node", ["-p", "process.execPath"], { timeoutMs: 10_000 }).catch(() => null);
     return r?.code === 0 ? slash(r.stdout.trim()) : "";
-  })().then((p) => { if (!p) nodeP = null; return p; }); // 没找到不缓存，装好后再点就行
+  })().then((p) => {
+    if (!p) nodeP = null;
+    return p;
+  }); // 没找到不缓存，装好后再点就行
   return nodeP;
 }
 /** 拼给内核注册 MCP 用的命令：路径里有空格（C:/Program Files/…）才加引号。 */
 export const cmdPath = (p: string) => (/\s/.test(p) ? `"${p}"` : p);
 
-export const pdfInfo = (path: string, opts: { from?: number; to?: number; text?: boolean } = {}) => call<PdfInfo>("doc.pdf", { path, ...opts });
+export const pdfInfo = (path: string, opts: { from?: number; to?: number; text?: boolean } = {}) =>
+  call<PdfInfo>("doc.pdf", { path, ...opts });
 /** label：写在图片上方的一行字；maxSide：最长边，小页面也会放大到 scale 倍为止 */
 export const renderPage = (path: string, page: number, scale = 1.5, opts: { maxSide?: number; label?: string } = {}) =>
-  call<{ page: number; pageCount: number; width: number; height: number; png: string }>("doc.render", { path, page, scale, ...opts }, 60_000);
+  call<{ page: number; pageCount: number; width: number; height: number; png: string }>(
+    "doc.render",
+    { path, page, scale, ...opts },
+    60_000,
+  );
 export const ocr = (path: string, page?: number) => call<OcrResult>("doc.ocr", { path, page }, 120_000);
-export interface SnapshotResult { png: string; width: number; height: number; bytes: number }
-export const snapshot = (opts: { rect?: { x: number; y: number; width: number; height: number }; maxWidth?: number; win?: number } = {}) =>
-  call<SnapshotResult>("win.snapshot", opts, 15_000);
+export interface SnapshotResult {
+  png: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+export const snapshot = (
+  opts: { rect?: { x: number; y: number; width: number; height: number }; maxWidth?: number; win?: number } = {},
+) => call<SnapshotResult>("win.snapshot", opts, 15_000);
 
 export interface PickFilesOptions {
   multiple?: boolean;
@@ -234,9 +313,7 @@ export interface PickFilesOptions {
 }
 
 export type PickFilesResult =
-  | { status: "picked"; paths: string[] }
-  | { status: "cancelled" }
-  | { status: "unavailable" };
+  { status: "picked"; paths: string[] } | { status: "cancelled" } | { status: "unavailable" };
 
 /** 调原生选文件 / 选文件夹对话框。这个窗口没有原生通道时返回 unavailable（由调用方决定要不要退回网页的文件框），取消返回 cancelled。
  *  有通道就直接问，不先看握手：握手没成、或者这个操作不认识，都照 call 原样抛出来。 */

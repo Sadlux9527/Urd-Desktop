@@ -3,9 +3,11 @@ bug：分叉发出时断线，退回把后来打的字盖掉
 变红：分叉发出、新对话还没建好时断了线：后来打的字还在，发出去那句写成提示，提示条还是分叉那句
 
 diff --git a/src/store.ts b/src/store.ts
+index ea153f3..cfed6f5 100644
 --- a/src/store.ts
 +++ b/src/store.ts
-@@ -179,2 +179,2 @@
--        set({ rewind: { ...u.rewind, text: "", seq: ++rewindSeq }, draftInsert: { text: u.typed, images, seq: ++draftSeq, lost: why } });
-+        set({ rewind: { ...u.rewind, text: "", seq: ++rewindSeq }, draftInsert: { text: u.typed, images, seq: ++draftSeq, replace: true } });
-         return;
+@@ -334,3 +334,3 @@ export const useC2 = create<C2State>((set, get, api) => {
+           rewind: { ...u.rewind, text: "", seq: ++rewindSeq },
+-          draftInsert: { text: u.typed, images, seq: ++draftSeq, lost: why },
++          draftInsert: { text: u.typed, images, seq: ++draftSeq, replace: true },
+         });

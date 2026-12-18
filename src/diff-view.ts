@@ -17,17 +17,22 @@ export function reviewRows(ops: DiffOp[]): Row[] {
   const block: ReviewLine[] = [];
   const flush = () => {
     if (!block.length) return;
-    const old = block.filter(r => r.op === "-"), next = block.filter(r => r.op === "+");
-    for (const column of [old, next]) column.forEach((r, i) => { r.splitRow = splitRow + i + 1; });
+    const old = block.filter((r) => r.op === "-"),
+      next = block.filter((r) => r.op === "+");
+    for (const column of [old, next])
+      column.forEach((r, i) => {
+        r.splitRow = splitRow + i + 1;
+      });
     splitRow += Math.max(old.length, next.length);
     if (block.length <= 40) {
       for (let i = 0; i < Math.min(old.length, next.length); i++) {
-        const a = old[i], b = next[i];
+        const a = old[i],
+          b = next[i];
         if (a.text.length > 1000 || b.text.length > 1000) continue;
         const parts = diffWordsWithSpace(a.text, b.text, { maxEditLength: 128 });
         if (!parts) continue;
-        a.parts = parts.filter(p => !p.added).map(p => ({ text: p.value, changed: !!p.removed }));
-        b.parts = parts.filter(p => !p.removed).map(p => ({ text: p.value, changed: !!p.added }));
+        a.parts = parts.filter((p) => !p.added).map((p) => ({ text: p.value, changed: !!p.removed }));
+        b.parts = parts.filter((p) => !p.removed).map((p) => ({ text: p.value, changed: !!p.added }));
       }
     }
     block.length = 0;
@@ -38,8 +43,12 @@ export function reviewRows(ops: DiffOp[]): Row[] {
       rows.push({ ...r, splitRow: ++splitRow });
       continue;
     }
-    const row: ReviewLine = { ...r, side: r.op === "-" ? "old" : r.op === "+" ? "new" : "same",
-      line: r.newLine ?? r.oldLine!, splitRow: r.op === " " ? ++splitRow : 0 };
+    const row: ReviewLine = {
+      ...r,
+      side: r.op === "-" ? "old" : r.op === "+" ? "new" : "same",
+      line: r.newLine ?? r.oldLine!,
+      splitRow: r.op === " " ? ++splitRow : 0,
+    };
     if (r.op !== " ") block.push(row);
     rows.push(row);
   }

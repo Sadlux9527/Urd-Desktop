@@ -18,7 +18,11 @@ export type PopMsg =
 
 /** URL 上的 ?popout=<面板>；只在顶层窗口里算数（主界面在 C2 页面的 iframe 里，永远不是弹出窗口）。 */
 export const popoutTab: string = (() => {
-  try { return window.parent === window ? new URLSearchParams(location.search).get("popout") || "" : ""; } catch { return ""; }
+  try {
+    return window.parent === window ? new URLSearchParams(location.search).get("popout") || "" : "";
+  } catch {
+    return "";
+  }
 })();
 export const isPopout = !!popoutTab;
 
@@ -27,7 +31,9 @@ export function decode(raw: unknown): PopMsg | null {
   try {
     const j = (raw as { j?: unknown })?.j;
     return typeof j === "string" ? (JSON.parse(j) as PopMsg) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 let selfP: Promise<number> | null = null;
@@ -54,10 +60,17 @@ function hook() {
       if (!w) return;
       waits.delete(m.id);
       clearTimeout(w.timer);
-      if (m.ok) w.ok(m.value); else w.fail(new Error(m.error || "主窗口没办成"));
+      if (m.ok) w.ok(m.value);
+      else w.fail(new Error(m.error || "主窗口没办成"));
       return;
     }
-    listeners.forEach((f) => { try { f(m); } catch (e) { console.error("[popout]", e); } });
+    listeners.forEach((f) => {
+      try {
+        f(m);
+      } catch (e) {
+        console.error("[popout]", e);
+      }
+    });
   });
 }
 
@@ -68,11 +81,19 @@ export async function postHost(m: PopMsg): Promise<void> {
 }
 
 /** 请主窗口办一件事，等它回话。 */
-export function askHost<T>(m: { t: "invoke"; cmd: string; args: Record<string, unknown>; timeoutMs: number } | { t: "act"; name: string; args: unknown[] }, timeoutMs = 65_000): Promise<T> {
+export function askHost<T>(
+  m:
+    | { t: "invoke"; cmd: string; args: Record<string, unknown>; timeoutMs: number }
+    | { t: "act"; name: string; args: unknown[] },
+  timeoutMs = 65_000,
+): Promise<T> {
   hook();
   const id = ++seq;
   return new Promise<T>((ok, fail) => {
-    const timer = window.setTimeout(() => { waits.delete(id); fail(new Error("主窗口没有回应")); }, timeoutMs);
+    const timer = window.setTimeout(() => {
+      waits.delete(id);
+      fail(new Error("主窗口没有回应"));
+    }, timeoutMs);
     waits.set(id, { ok: ok as (v: unknown) => void, fail, timer });
     postHost({ ...m, id } as PopMsg).catch((e) => {
       waits.delete(id);
@@ -85,5 +106,7 @@ export function askHost<T>(m: { t: "invoke"; cmd: string; args: Record<string, u
 export function onHost(f: (m: PopMsg) => void): () => void {
   hook();
   listeners.add(f);
-  return () => { listeners.delete(f); };
+  return () => {
+    listeners.delete(f);
+  };
 }

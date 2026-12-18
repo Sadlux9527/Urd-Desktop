@@ -9,16 +9,23 @@ afterEach(() => applyTheme(loadTheme(), false, false));
 const rgba = (s: string) => {
   const m = s.match(/rgba?\(([^)]+)\)/);
   if (!m) throw new Error(`读不懂的颜色：${s}`);
-  const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+  const [r, g, b, a = 1] = m[1]
+    .split(/[ ,/]+/)
+    .filter(Boolean)
+    .map(Number);
   return { r, g, b, a };
 };
 const lum = ({ r, g, b }: { r: number; g: number; b: number }) => {
-  const f = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const f = (c: number) => {
+    c /= 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 };
 /** 半透明的线叠在底色上，看起来的颜色和底色比 */
 const contrastOn = (line: string, bg: string) => {
-  const l = rgba(line), b = rgba(bg);
+  const l = rgba(line),
+    b = rgba(bg);
   const mix = { r: l.r * l.a + b.r * (1 - l.a), g: l.g * l.a + b.g * (1 - l.a), b: l.b * l.a + b.b * (1 - l.a) };
   const [hi, lo] = [lum(mix), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);

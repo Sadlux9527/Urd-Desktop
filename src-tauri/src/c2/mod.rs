@@ -95,7 +95,9 @@ impl Events {
     }
 
     fn answer(&mut self, id: u64, allow: bool) -> bool {
-        self.pending.remove(&id).is_some_and(|(_, tx)| tx.send(allow).is_ok())
+        self.pending
+            .remove(&id)
+            .is_some_and(|(_, tx)| tx.send(allow).is_ok())
     }
 
     fn snapshot(&mut self) -> Value {
@@ -441,7 +443,11 @@ async fn watch_connection(
     // halt 拿着生命周期锁等连接退出，得先让它收到结果。
     let _ = finished.send(failed);
     let mut life = state.lifecycle.lock().await;
-    if !life.running.as_ref().is_some_and(|run| run.generation == generation) {
+    if !life
+        .running
+        .as_ref()
+        .is_some_and(|run| run.generation == generation)
+    {
         return;
     }
     life.running = None;
@@ -481,12 +487,18 @@ pub fn consent_reply(state: State<Core>, id: u64, allow: bool, minutes: Option<u
 fn reply_consent(core: &Core, id: u64, allow: bool, minutes: Option<u64>) -> bool {
     let mut events = core.events.lock().unwrap();
     let desktop = events.pending.get(&id).is_some_and(|(e, _)| {
-        e.payload["tool"].as_str().is_some_and(c2ly_core::desktop::acts)
+        e.payload["tool"]
+            .as_str()
+            .is_some_and(c2ly_core::desktop::acts)
     });
     let delivered = events.answer(id, allow);
     // 开关关着时不记：关开关就是收回，晚到的「10 分钟内都允许」不能让它又生效
     let desktop = desktop && c2ly_core::desktop::enabled();
-    if let (true, true, Some(m)) = (delivered && allow, desktop, minutes.filter(|m| (1..=60).contains(m))) {
+    if let (true, true, Some(m)) = (
+        delivered && allow,
+        desktop,
+        minutes.filter(|m| (1..=60).contains(m)),
+    ) {
         if let Some(c) = core.consent.lock().unwrap().as_ref() {
             c.trust_desktop(std::time::Duration::from_secs(m * 60));
         }
@@ -509,7 +521,11 @@ pub fn set_desktop(state: State<Core>, on: bool) {
 /// Claude 用鼠标键盘做完一步：窗口顶上显示「Claude 正在操控这台电脑」。不是状态，不进 latest。
 pub fn desktop_step(app: &AppHandle, tool: &str, what: &str) {
     let state = app.state::<Core>();
-    let event = state.events.lock().unwrap().event("c2ly-desktop", json!({"tool": tool, "what": what}));
+    let event = state
+        .events
+        .lock()
+        .unwrap()
+        .event("c2ly-desktop", json!({"tool": tool, "what": what}));
     let _ = app.emit("core-event", event);
 }
 #[tauri::command]
@@ -596,14 +612,19 @@ fn main_close(keep: bool, artifacts: bool) -> MainClose {
 }
 
 pub fn set_artifact_only(app: &AppHandle, on: bool) {
-    app.state::<Core>().hidden_for_artifacts.store(on, Ordering::Release);
+    app.state::<Core>()
+        .hidden_for_artifacts
+        .store(on, Ordering::Release);
 }
 
 // 页面异步回复 Close 时也要重新判断，期间可能刚开了成品。
 pub fn hide_instead_of_close(app: &AppHandle) -> tauri::Result<bool> {
     let keep = app.state::<Core>().keep_running.load(Ordering::Relaxed);
     let artifacts = crate::artifact_win::opening()
-        || app.webview_windows().keys().any(|k| k.starts_with("artifact-"));
+        || app
+            .webview_windows()
+            .keys()
+            .any(|k| k.starts_with("artifact-"));
     let action = main_close(keep, artifacts);
     if action == MainClose::Close {
         return Ok(false);
@@ -624,12 +645,18 @@ fn should_exit(label: &str, for_artifacts: bool, keep: bool, other: bool) -> boo
 
 pub fn artifact_closed(app: &AppHandle, closing: &str) {
     let state = app.state::<Core>();
-    let other = crate::artifact_win::opening() || app.webview_windows().iter().any(|(label, w)| {
-        label != closing && label.starts_with("artifact-")
-            && (w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
-    });
-    if should_exit(closing, state.hidden_for_artifacts.load(Ordering::Acquire),
-        state.keep_running.load(Ordering::Relaxed), other) {
+    let other = crate::artifact_win::opening()
+        || app.webview_windows().iter().any(|(label, w)| {
+            label != closing
+                && label.starts_with("artifact-")
+                && (w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
+        });
+    if should_exit(
+        closing,
+        state.hidden_for_artifacts.load(Ordering::Acquire),
+        state.keep_running.load(Ordering::Relaxed),
+        other,
+    ) {
         set_artifact_only(app, false);
         app.exit(0);
     }
@@ -656,7 +683,11 @@ pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
 }
 
 pub(crate) fn close_popouts(app: &AppHandle) {
-    if app.state::<Core>().embedded.load(std::sync::atomic::Ordering::Relaxed) {
+    if app
+        .state::<Core>()
+        .embedded
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
         for (label, child) in app.webview_windows() {
             if label.starts_with("pop-") {
                 let _ = child.close();
@@ -774,7 +805,11 @@ pub fn core_forget_send(state: State<Core>, id: String) {
 pub fn core_update_send_skips(state: State<Core>, skips: BTreeMap<String, u64>) {
     let mut events = state.events.lock().unwrap();
     for (id, skip) in skips {
-        if let Some(entry) = events.outbox.get_mut(&id).filter(|entry| entry["sent"] == true) {
+        if let Some(entry) = events
+            .outbox
+            .get_mut(&id)
+            .filter(|entry| entry["sent"] == true)
+        {
             // Updates can arrive out of order, but a sent entry keeps its cursor.
             entry["skip"] = json!(skip.max(entry["skip"].as_u64().unwrap_or_default()));
         }

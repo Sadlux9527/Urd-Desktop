@@ -34,18 +34,27 @@ async fn read_shell_path() -> Option<String> {
     let mut cmd = Command::new(shell);
     // Login files set up Homebrew/pyenv; nvm is commonly initialized only in interactive rc files.
     // printenv, not "$PATH": fish expands its PATH list with spaces.
-    cmd.args(["-ilc", r#"printf '\000urd-shell-path\000'; /usr/bin/printenv PATH; printf '\000'"#])
-        // oh-my-zsh would otherwise check for updates, and miss the deadline.
-        .env("DISABLE_AUTO_UPDATE", "true")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
+    cmd.args([
+        "-ilc",
+        r#"printf '\000urd-shell-path\000'; /usr/bin/printenv PATH; printf '\000'"#,
+    ])
+    // oh-my-zsh would otherwise check for updates, and miss the deadline.
+    .env("DISABLE_AUTO_UPDATE", "true")
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .kill_on_drop(true);
     // A session of its own: an interactive shell in a background group of our terminal is
     // stopped as soon as it touches the terminal (cargo test, tauri dev). It also leads a
     // process group, so everything the rc files started can be ended with it.
     unsafe {
-        cmd.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        });
     }
     let mut child = cmd.spawn().ok()?;
     let mut stdout = child.stdout.take()?.take(1024 * 1024);
@@ -90,7 +99,10 @@ mod tests {
 
     #[test]
     fn path_is_taken_from_a_complete_frame_only() {
-        assert_eq!(framed_path(b"motd\n\0urd-shell-path\0/a:/b\n\0later"), Some("/a:/b".into()));
+        assert_eq!(
+            framed_path(b"motd\n\0urd-shell-path\0/a:/b\n\0later"),
+            Some("/a:/b".into())
+        );
         assert_eq!(framed_path(b"\0urd-shell-path\0/a:/b"), None);
         assert_eq!(framed_path(b"noise only"), None);
         assert_eq!(framed_path(b"\0urd-shell-path\0\n\0"), None);

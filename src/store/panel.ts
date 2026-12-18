@@ -7,15 +7,38 @@ import { cloudFiles, folderOf } from "./selectors";
 import { type PanelTab, openTabs } from "./panel-tabs";
 import { save, saved } from "./local-cache";
 
-type Slice = Pick<C2State,
-  "panelOpen" | "panelTab" | "panelTabs" | "panelWidth"
-  | "panelTurn" | "showTurn" | "panelFile" | "panelFileLine" | "unseen" | "setPanel"
-  | "togglePanel" | "setPanelTab" | "closePanelTab" | "setPanelWidth"
-  | "openPanelFile" | "closePanelFile" | "undoChange" | "undoAllChanges"
-  | "changesSince" | "restoreSince" | "runPanelShell" | "openInEditor"
-  | "revealInFinder">;
+type Slice = Pick<
+  C2State,
+  | "panelOpen"
+  | "panelTab"
+  | "panelTabs"
+  | "panelWidth"
+  | "panelTurn"
+  | "showTurn"
+  | "panelFile"
+  | "panelFileLine"
+  | "unseen"
+  | "setPanel"
+  | "togglePanel"
+  | "setPanelTab"
+  | "closePanelTab"
+  | "setPanelWidth"
+  | "openPanelFile"
+  | "closePanelFile"
+  | "undoChange"
+  | "undoAllChanges"
+  | "changesSince"
+  | "restoreSince"
+  | "runPanelShell"
+  | "openInEditor"
+  | "revealInFinder"
+>;
 
-export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record: Omit<ActivityRecord, "id">) => void): Slice {
+export function createPanelSlice(
+  set: SetC2,
+  get: GetC2,
+  appendActivity: (record: Omit<ActivityRecord, "id">) => void,
+): Slice {
   const { invoke } = transport;
   return {
     panelOpen: !!saved.panelOpen,
@@ -35,7 +58,9 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
         return { panelOpen: open, unseen };
       });
     },
-    togglePanel() { get().setPanel(!get().panelOpen); },
+    togglePanel() {
+      get().setPanel(!get().panelOpen);
+    },
     setPanelTab(tab) {
       const panelTabs = openTabs({ panelTabs: [...get().panelTabs, tab] });
       save({ panelTab: tab, panelTabs });
@@ -48,7 +73,8 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
     },
     closePanelTab(tab) {
       const { panelTabs: was, panelTab, setPanelTab } = get();
-      const i = was.indexOf(tab), panelTabs = was.filter((t) => t !== tab);
+      const i = was.indexOf(tab),
+        panelTabs = was.filter((t) => t !== tab);
       save({ panelTabs });
       set({ panelTabs });
       if (tab === panelTab && panelTabs.length) setPanelTab(panelTabs[Math.min(i, panelTabs.length - 1)]);
@@ -59,13 +85,17 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
       set({ panelWidth: clamped });
     },
     async openPanelFile(rel, line = null) {
-      let clean = String(rel || "").replace(/:\d+(:\d+)?$/, "").replace(/^\.\//, "");
+      let clean = String(rel || "")
+        .replace(/:\d+(:\d+)?$/, "")
+        .replace(/^\.\//, "");
       const root = folderOf(get());
       if (!clean || !root) return;
       try {
         const hits = await invoke<string[]>("find_file", { root, rel: clean });
         if (Array.isArray(hits) && hits.length === 1) clean = hits[0];
-      } catch { /* */ }
+      } catch {
+        /* */
+      }
       // 文件页停在云端时看不到本机文件，切回本机
       const state = get();
       if (folderOf(state) !== root) return;
@@ -80,7 +110,9 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
       get().setPanel(true);
       get().setPanelTab("changes");
     },
-    closePanelFile() { set({ panelFile: null, panelFileLine: null }); },
+    closePanelFile() {
+      set({ panelFile: null, panelFileLine: null });
+    },
     async undoChange(id, quiet) {
       const s = get();
       const rec = s.activities.find((a) => a.id === id);
@@ -105,10 +137,14 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
       }
     },
     async undoAllChanges(ids, session) {
-      let ok = 0, failed = 0;
+      let ok = 0,
+        failed = 0;
       for (const id of ids) {
         if (await get().undoChange(id, true)) ok++;
-        else { failed++; break; }
+        else {
+          failed++;
+          break;
+        }
       }
       if (failed) {
         const text = `已撤销 ${ok} 处改动，遇到冲突停下。`;
@@ -132,16 +168,26 @@ export function createPanelSlice(set: SetC2, get: GetC2, appendActivity: (record
       const list = get().changesSince(session, atMs);
       if (!list.length) return true;
       const { ok, failed } = await get().undoAllChanges(list.map((a) => a.id));
-      get().localNote(failed ? `已恢复 ${ok} 处文件改动，部分未能恢复。` : `已恢复 ${ok} 处文件改动。`, failed ? "err" : undefined);
+      get().localNote(
+        failed ? `已恢复 ${ok} 处文件改动，部分未能恢复。` : `已恢复 ${ok} 处文件改动。`,
+        failed ? "err" : undefined,
+      );
       return !failed;
     },
     async runPanelShell(command) {
       const root = folderOf(get());
-      if (!root) { get().localNote("先选一个项目文件夹，命令会在那里运行。", "warn"); return; }
+      if (!root) {
+        get().localNote("先选一个项目文件夹，命令会在那里运行。", "warn");
+        return;
+      }
       const cmd = command.trim();
       if (!cmd) return;
       try {
-        const r = await invoke<{ code: number | null; out: string }>("run_shell", { root, command: cmd }, 10 * 60 * 1000);
+        const r = await invoke<{ code: number | null; out: string }>(
+          "run_shell",
+          { root, command: cmd },
+          10 * 60 * 1000,
+        );
         appendActivity({
           tool: "local_shell",
           root,

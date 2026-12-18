@@ -14,7 +14,12 @@ const escHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function safeFileName(title: string) {
-  return title.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().slice(0, 80) || "conversation";
+  return (
+    title
+      .replace(/[\\/:*?"<>|\n\r\t]+/g, " ")
+      .trim()
+      .slice(0, 80) || "conversation"
+  );
 }
 
 function toolOneLine(raw: string): string {
@@ -22,14 +27,21 @@ function toolOneLine(raw: string): string {
     const v = JSON.parse(raw);
     const name = v.name || "tool";
     const inp = v.input || {};
-    const arg = inp.command || inp.file_path || inp.path || inp.pattern || inp.query || inp.url || inp.description || "";
+    const arg =
+      inp.command || inp.file_path || inp.path || inp.pattern || inp.query || inp.url || inp.description || "";
     return arg ? `${name} ${String(arg).replace(/\s+/g, " ").slice(0, 120)}` : name;
   } catch {
     return raw.slice(0, 120);
   }
 }
 
-const jsonOf = (text: string): any => { try { return JSON.parse(text) || {}; } catch { return {}; } };
+const jsonOf = (text: string): any => {
+  try {
+    return JSON.parse(text) || {};
+  } catch {
+    return {};
+  }
+};
 
 export function exportToMarkdown(title: string, conv: Partial<Session>, events: RawEvent[]): string {
   const when = (s: number) => new Date(s * 1000).toLocaleString();
@@ -93,8 +105,13 @@ export function exportToMarkdown(title: string, conv: Partial<Session>, events: 
         // @ 点名的其他助手：只导出它的回答，「正在回答」不写
         const v = jsonOf(r.text);
         const name = String(v.name || v.agent || "其他助手");
-        if (v.state === "done") { head(name, r.at); out.push(String(v.text || ""), ""); }
-        else if (v.state === "failed") { head(name, r.at); out.push(`_（${name} 没能回答：${serverText(v.error) || "原因不明"}）_`, ""); }
+        if (v.state === "done") {
+          head(name, r.at);
+          out.push(String(v.text || ""), "");
+        } else if (v.state === "failed") {
+          head(name, r.at);
+          out.push(`_（${name} 没能回答：${serverText(v.error) || "原因不明"}）_`, "");
+        }
         break;
       }
       case "question": {
@@ -106,7 +123,9 @@ export function exportToMarkdown(title: string, conv: Partial<Session>, events: 
             for (const o of q.options || []) out.push(`- ${o.label}${o.description ? ` — ${o.description}` : ""}`);
             out.push("");
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         break;
       }
       case "plan": {
@@ -114,7 +133,9 @@ export function exportToMarkdown(title: string, conv: Partial<Session>, events: 
           const v = JSON.parse(r.text);
           head("claude", r.at);
           if (v.plan) out.push("### 计划", "", String(v.plan), "");
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         break;
       }
       case "approve": {
@@ -161,20 +182,29 @@ export function exportToHtml(title: string, conv: Partial<Session>, events: RawE
       blocks.push(`<div class="step">📄 ${escHtml([v.name || v.path, v.note].filter(Boolean).join(" · "))}</div>`);
     } else if (r.kind === "question") {
       for (const q of jsonOf(r.text).questions || []) {
-        blocks.push(`<div class="m ai">${escHtml([`提问：${q.question}`, ...(q.options || []).map((o: any) => `- ${o.label}`)].join("\n"))}</div>`);
+        blocks.push(
+          `<div class="m ai">${escHtml([`提问：${q.question}`, ...(q.options || []).map((o: any) => `- ${o.label}`)].join("\n"))}</div>`,
+        );
       }
     } else if (r.kind === "plan") {
       blocks.push(`<div class="m ai">${escHtml(`计划\n${jsonOf(r.text).plan || ""}`)}</div>`);
     } else if (r.kind === "approve") {
       const v = jsonOf(r.text);
-      blocks.push(`<div class="step">想执行：${escHtml(String(v.title || v.command || "一个操作").slice(0, 300))}</div>`);
+      blocks.push(
+        `<div class="step">想执行：${escHtml(String(v.title || v.command || "一个操作").slice(0, 300))}</div>`,
+      );
     } else if (r.kind === "answer") {
       blocks.push(`<div class="m user">${escHtml(said(jsonOf(r.text)))}</div>`);
     } else if (r.kind === "guest") {
       // @ 点名的助手：只导出回答和没答成，「正在回答」不写
-      const v = jsonOf(r.text), name = String(v.name || v.agent || "其他助手");
-      if (v.state === "done") blocks.push(`<div class="m ai"><b>${escHtml(name)}</b><div class="prose">${escHtml(String(v.text || ""))}</div></div>`);
-      else if (v.state === "failed") blocks.push(`<p class="sys err">⚠️ ${escHtml(`${name} 没能回答：${serverText(v.error) || "原因不明"}`)}</p>`);
+      const v = jsonOf(r.text),
+        name = String(v.name || v.agent || "其他助手");
+      if (v.state === "done")
+        blocks.push(
+          `<div class="m ai"><b>${escHtml(name)}</b><div class="prose">${escHtml(String(v.text || ""))}</div></div>`,
+        );
+      else if (v.state === "failed")
+        blocks.push(`<p class="sys err">⚠️ ${escHtml(`${name} 没能回答：${serverText(v.error) || "原因不明"}`)}</p>`);
     } else if (r.kind === "error" || r.kind === "budget") {
       blocks.push(`<p class="sys err">⚠️ ${escHtml(r.text)}</p>`);
     }
@@ -194,13 +224,21 @@ export function fullTranscriptToMarkdown(title: string, conv: Partial<Session>, 
     while (s.includes(f)) f += "`";
     return `${f}${lang}\n${s}\n${f}`;
   };
-  const meta = [conv.folder ? `项目：${conv.folder}` : "", `导出时间：${when(Date.now() / 1000)}`, "完整记录（含思考与工具详情）"].filter(Boolean);
+  const meta = [
+    conv.folder ? `项目：${conv.folder}` : "",
+    `导出时间：${when(Date.now() / 1000)}`,
+    "完整记录（含思考与工具详情）",
+  ].filter(Boolean);
   const out = [`# ${title}`, "", `> ${meta.join(" · ")}`, ""];
   for (const line of jsonl.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     let rec: any;
-    try { rec = JSON.parse(trimmed); } catch { continue; }
+    try {
+      rec = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
     const role = rec.type || rec.message?.role;
     const content = rec.message?.content;
     if (role === "user") {
@@ -210,7 +248,10 @@ export function fullTranscriptToMarkdown(title: string, conv: Partial<Session>, 
           if (b.type === "text" && b.text) out.push("## 你", "", b.text, "");
           else if (b.type === "tool_result") {
             const body = typeof b.content === "string" ? b.content : JSON.stringify(b.content, null, 2);
-            out.push(`<details><summary>工具结果${b.is_error ? "（错误）" : ""}</summary>\n\n${fence(body.slice(0, 6000))}\n\n</details>`, "");
+            out.push(
+              `<details><summary>工具结果${b.is_error ? "（错误）" : ""}</summary>\n\n${fence(body.slice(0, 6000))}\n\n</details>`,
+              "",
+            );
           }
         }
       }
@@ -221,7 +262,10 @@ export function fullTranscriptToMarkdown(title: string, conv: Partial<Session>, 
         } else if (b.type === "text" && b.text) {
           out.push("## Claude", "", b.text, "");
         } else if (b.type === "tool_use") {
-          out.push(`<details><summary>工具调用：${escHtml(b.name || "tool")}</summary>\n\n${fence(JSON.stringify(b.input || {}, null, 2), "json")}\n\n</details>`, "");
+          out.push(
+            `<details><summary>工具调用：${escHtml(b.name || "tool")}</summary>\n\n${fence(JSON.stringify(b.input || {}, null, 2), "json")}\n\n</details>`,
+            "",
+          );
         }
       }
     }
