@@ -214,53 +214,6 @@ pub fn ctl(id: &str, action: &str, exe: Option<String>) -> Result<Value, String>
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keeps_display_icon_path_and_removes_icon_index() {
-        let path = r"C:\Projects, Inc\C2 Cloud.exe";
-        assert_eq!(display_icon_path(&format!(r#"  "{path}",-1  "#)), path);
-        assert_eq!(display_icon_path(&format!("{path},0")), path);
-        assert_eq!(display_icon_path(&format!(r#""{path}""#)), path);
-    }
-
-    #[test]
-    fn only_the_official_program_counts_as_running() {
-        assert!(is_kernel_exe("\"C2 Cloud.exe\",\"12\",\"Console\",\"1\",\"9 K\"\r\n"));
-        assert!(is_kernel_exe("\"c2ly-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
-        assert!(!is_kernel_exe("\"urd-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
-        assert!(!is_kernel_exe("INFO: No tasks are running which match the specified criteria."));
-        #[cfg(target_os = "macos")]
-        assert!(!is_kernel(std::process::id(), DEFAULT_ID)); // pid 活着，但不是官方程序
-    }
-
-    #[test]
-    fn hide_requires_a_verified_live_kernel_pid() {
-        let mut hidden = Vec::new();
-        assert!(!hide_verified(None, |pid| { hidden.push(pid); true }));
-        assert!(hidden.is_empty());
-        assert!(hide_verified(Some(42), |pid| { hidden.push(pid); true }));
-        assert_eq!(hidden, [42]);
-    }
-
-    /// 赖着不退的进程：先客气地请，不理就结束，返回时进程真的没了。
-    #[cfg(unix)]
-    #[test]
-    fn takeover_waits_for_the_process_to_be_gone() {
-        for script in ["sleep 60", "trap '' TERM; while :; do sleep 1; done"] {
-            let mut child = std::process::Command::new("/bin/sh").args(["-c", script]).spawn().unwrap();
-            let pid = child.id();
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            let reap = std::thread::spawn(move || child.wait());
-            end(pid, std::time::Duration::from_millis(1500)).unwrap();
-            assert!(!pid_alive(pid));
-            reap.join().unwrap().unwrap();
-        }
-    }
-}
-
 /// 官方还没有后台模式时，由壳把它的窗口收起来。macOS 等同按 ⌘H（Dock 图标还在）；
 /// Windows 只最小化：窗口真隐藏后，restart 用的 taskkill 找不到窗口，关不掉它。
 #[cfg(target_os = "macos")]
@@ -329,5 +282,52 @@ fn start(id: &str, exe: Option<String>) -> Result<Value, String> {
         let path = exe.filter(|s| !s.is_empty()).ok_or("这个系统上要指定官方程序位置")?;
         std::process::Command::new(&path).spawn().map_err(|e| e.to_string())?;
         Ok(json!({ "launched": true }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_display_icon_path_and_removes_icon_index() {
+        let path = r"C:\Projects, Inc\C2 Cloud.exe";
+        assert_eq!(display_icon_path(&format!(r#"  "{path}",-1  "#)), path);
+        assert_eq!(display_icon_path(&format!("{path},0")), path);
+        assert_eq!(display_icon_path(&format!(r#""{path}""#)), path);
+    }
+
+    #[test]
+    fn only_the_official_program_counts_as_running() {
+        assert!(is_kernel_exe("\"C2 Cloud.exe\",\"12\",\"Console\",\"1\",\"9 K\"\r\n"));
+        assert!(is_kernel_exe("\"c2ly-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
+        assert!(!is_kernel_exe("\"urd-desktop.exe\",\"12\",\"Console\",\"1\",\"9 K\""));
+        assert!(!is_kernel_exe("INFO: No tasks are running which match the specified criteria."));
+        #[cfg(target_os = "macos")]
+        assert!(!is_kernel(std::process::id(), DEFAULT_ID)); // pid 活着，但不是官方程序
+    }
+
+    #[test]
+    fn hide_requires_a_verified_live_kernel_pid() {
+        let mut hidden = Vec::new();
+        assert!(!hide_verified(None, |pid| { hidden.push(pid); true }));
+        assert!(hidden.is_empty());
+        assert!(hide_verified(Some(42), |pid| { hidden.push(pid); true }));
+        assert_eq!(hidden, [42]);
+    }
+
+    /// 赖着不退的进程：先客气地请，不理就结束，返回时进程真的没了。
+    #[cfg(unix)]
+    #[test]
+    fn takeover_waits_for_the_process_to_be_gone() {
+        for script in ["sleep 60", "trap '' TERM; while :; do sleep 1; done"] {
+            let mut child = std::process::Command::new("/bin/sh").args(["-c", script]).spawn().unwrap();
+            let pid = child.id();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let reap = std::thread::spawn(move || child.wait());
+            end(pid, std::time::Duration::from_millis(1500)).unwrap();
+            assert!(!pid_alive(pid));
+            reap.join().unwrap().unwrap();
+        }
     }
 }

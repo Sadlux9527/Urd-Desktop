@@ -235,6 +235,40 @@ pub fn handle(app: &AppHandle, op: &str, a: &Value) -> R {
     }
 }
 
+const RUNNABLE_EXT: [&str; 14] = ["app", "command", "sh", "tool", "pkg", "mpkg", "workflow", "scpt", "exe", "msi", "bat", "cmd", "ps1", "vbs"];
+
+/// 打开前分一下类：程序、脚本、安装包只在文件管理器里选中，不直接运行；其余交给系统默认程序。
+fn classify(a: &Value) -> R {
+    let p = path_arg(a, &home())?;
+    let m = std::fs::metadata(&p).map_err(|_| format!("文件不存在：{}", p.display()))?;
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let kind = if m.is_dir() && !is_package(&p) { "dir" } else { "file" };
+    let runnable = RUNNABLE_EXT.contains(&ext.as_str()) || (cfg!(unix) && m.is_file() && ext.is_empty() && mode(&m) & 0o111 != 0);
+    if runnable {
+        return Ok(json!({ "action": "reveal", "kind": kind, "path": shown(&p), "reason": "程序和脚本不直接运行" }));
+    }
+    Ok(json!({ "action": "open", "kind": kind, "path": shown(&p) }))
+}
+
+pub fn ws(app: &AppHandle, op: &str, a: &Value) -> R {
+    let c = classify(a)?;
+    let p = path_arg(a, &home())?;
+    match op {
+        "ws.classify" => Ok(c),
+        "ws.reveal" => {
+            app.opener().reveal_item_in_dir(&p).map_err(|e| e.to_string())?;
+            Ok(json!({ "ok": true }))
+        }
+        _ => {
+            if c["action"] != "open" {
+                return Err(format!("打不开，只能在文件管理器里显示（{}）", c["reason"].as_str().unwrap_or("")));
+            }
+            app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
+            Ok(json!({ "ok": true }))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,39 +331,5 @@ mod tests {
         let actual = std::fs::read(&path).unwrap();
         assert!(expected.contains(&actual));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    }
-}
-
-const RUNNABLE_EXT: [&str; 14] = ["app", "command", "sh", "tool", "pkg", "mpkg", "workflow", "scpt", "exe", "msi", "bat", "cmd", "ps1", "vbs"];
-
-/// 打开前分一下类：程序、脚本、安装包只在文件管理器里选中，不直接运行；其余交给系统默认程序。
-fn classify(a: &Value) -> R {
-    let p = path_arg(a, &home())?;
-    let m = std::fs::metadata(&p).map_err(|_| format!("文件不存在：{}", p.display()))?;
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let kind = if m.is_dir() && !is_package(&p) { "dir" } else { "file" };
-    let runnable = RUNNABLE_EXT.contains(&ext.as_str()) || (cfg!(unix) && m.is_file() && ext.is_empty() && mode(&m) & 0o111 != 0);
-    if runnable {
-        return Ok(json!({ "action": "reveal", "kind": kind, "path": shown(&p), "reason": "程序和脚本不直接运行" }));
-    }
-    Ok(json!({ "action": "open", "kind": kind, "path": shown(&p) }))
-}
-
-pub fn ws(app: &AppHandle, op: &str, a: &Value) -> R {
-    let c = classify(a)?;
-    let p = path_arg(a, &home())?;
-    match op {
-        "ws.classify" => Ok(c),
-        "ws.reveal" => {
-            app.opener().reveal_item_in_dir(&p).map_err(|e| e.to_string())?;
-            Ok(json!({ "ok": true }))
-        }
-        _ => {
-            if c["action"] != "open" {
-                return Err(format!("打不开，只能在文件管理器里显示（{}）", c["reason"].as_str().unwrap_or("")));
-            }
-            app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
-            Ok(json!({ "ok": true }))
-        }
     }
 }

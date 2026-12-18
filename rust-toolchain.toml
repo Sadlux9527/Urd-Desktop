@@ -2,3 +2,4 @@
 # src-tauri/Cargo.toml 的 rust-version 是能编过的最低版本，和这里不是一回事。
 [toolchain]
 channel = "1.100.1"
+components = ["rustfmt", "clippy"]

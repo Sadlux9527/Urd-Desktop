@@ -225,7 +225,7 @@ mod tests {
         image::RgbaImage::new(256, 256).write_to(&mut png, image::ImageFormat::Png).unwrap();
         let ico = png_to_ico(png.get_ref()).unwrap();
         assert_eq!(&ico[..6], &[0, 0, 1, 0, 4, 0]);
-        for (entry, size) in ico[6..].chunks_exact(16).zip([0, 48, 32, 16]) {
+        for (entry, size) in ico[6..].as_chunks::<16>().0.iter().zip([0, 48, 32, 16]) {
             assert_eq!(&entry[..2], &[size, size]);
         }
     }

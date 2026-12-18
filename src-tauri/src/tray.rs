@@ -54,7 +54,7 @@ fn tooltip_text(name: &str, n: u32) -> String {
 
 #[cfg(any(windows, test))]
 fn draw_dot(pixels: &mut [u8], size: usize, center: usize, radius: usize) {
-    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let dx = (2 * (i % size) + 1).abs_diff(2 * center);
         let dy = (2 * (i / size) + 1).abs_diff(2 * center);
         if dx * dx + dy * dy <= 4 * radius * radius {
@@ -91,7 +91,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let builder = {
         // 模板只用 alpha；去掉深色底板，保留金色 U 和人像。
         let mut mask = normal.rgba().to_vec();
-        for pixel in mask.chunks_exact_mut(4) {
+        for pixel in mask.as_chunks_mut::<4>().0 {
             pixel[3] = pixel[3].min(pixel[0].saturating_sub(55).saturating_mul(2));
             pixel[..3].fill(0);
         }

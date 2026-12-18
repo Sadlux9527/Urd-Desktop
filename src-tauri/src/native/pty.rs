@@ -266,8 +266,10 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
 
+    type Writes = Arc<Mutex<Vec<(std::thread::ThreadId, Vec<u8>)>>>;
+
     struct RecordingWriter {
-        seen: Arc<Mutex<Vec<(std::thread::ThreadId, Vec<u8>)>>>,
+        seen: Writes,
         started: mpsc::Sender<()>,
         release: mpsc::Receiver<()>,
         recorded: mpsc::Sender<()>,
