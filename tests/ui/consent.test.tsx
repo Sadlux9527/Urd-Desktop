@@ -1,4 +1,4 @@
-import { conv, fake, list, push, show } from "./mount";
+import { conv, fake, list, noticeBatches, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import App from "../../src/App";
@@ -204,8 +204,11 @@ test("只自动允许完全相同的命令，不弹卡和提醒；写文件仍�
   };
   await showConsents();
   const command = "echo match";
-  await request(command);
-  await expect.poll(() => notices).toEqual([`exec：${command}`]);
+  await noticeBatches(async (flush) => {
+    await request(command);
+    flush();
+    expect(notices).toEqual([`exec：${command}`]);
+  });
   await expect.element(remember).toBeVisible();
   await remember.click();
   await expect.element(allow).not.toBeInTheDocument();
@@ -220,15 +223,19 @@ test("只自动允许完全相同的命令，不弹卡和提醒；写文件仍�
     expect(notices).toEqual([`exec：${command}`]);
   } finally {
     autoReply.resolve(true);
+    vi.runOnlyPendingTimers();
     vi.useRealTimers();
   }
   await expect.element(autoNote(command)).toBeVisible();
   await expect.element(allow).not.toBeInTheDocument();
 
   respond = () => true;
-  await request(`${command}!`);
+  await noticeBatches(async (flush) => {
+    await request(`${command}!`);
+    flush();
+    expect(notices).toEqual([`exec：${command}`, `exec：${command}!`]);
+  });
   await expect.element(summary(`${command}!`)).toBeVisible();
-  await expect.poll(() => notices).toEqual([`exec：${command}`, `exec：${command}!`]);
   await deny.click();
   await expect.element(deny).not.toBeInTheDocument();
 

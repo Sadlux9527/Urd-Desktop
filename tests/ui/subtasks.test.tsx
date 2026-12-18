@@ -1,5 +1,5 @@
 // 别的对话交来的任务（内核 ask_agent 开的对话）收进侧栏组末的「子任务」行。见 docs/计划/侧栏收起子任务.md
-import { chat, conv, fake, list, show } from "./mount";
+import { chat, conv, fake, list, noticeBatches, show } from "./mount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Sidebar } from "../../src/components/Sidebar";
@@ -101,20 +101,17 @@ test("做完不弹通知，未读只在「子任务」行上数，窄轨不算",
     await chat({ t: "event", session: s, kind: "status", text: "idle" });
   };
   // 同一批里同档通知后到的覆盖先到的。让子任务和 m1 一起结算，误发就会变成「ChatGPT 已完成」。
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
+  await noticeBatches(async (flush) => {
     await finish("m2");
-    vi.runOnlyPendingTimers();
+    flush();
     expect(titles).toEqual(["Claude 已完成"]);
 
     await finish("m1");
     await finish("t1");
     await finish("t2");
-    vi.runOnlyPendingTimers();
+    flush();
     expect(titles).toEqual(["Claude 已完成", "Claude 已完成"]);
-  } finally {
-    vi.useRealTimers();
-  }
+  });
   await expect.element(fold()).toHaveTextContent("子任务（10）2");
   await expect.element(page.getByLabelText("2 个未读")).toBeVisible();
   await expect.element(page.getByTitle("2 个对话有新回复")).toBeInTheDocument();

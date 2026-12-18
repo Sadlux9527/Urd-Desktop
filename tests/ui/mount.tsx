@@ -27,6 +27,24 @@ export const list = (...sessions: object[]) => chat({ t: "sessions", sessions })
 /** 服务器收到的某一种消息 */
 export const got = (t: string) => fake.sent.filter((m) => m.t === t);
 
+/**
+ * 后台通知在 src/attention.ts 里 200ms 合并一次再发。在假的 setTimeout 下跑：每批事件后调 flush() 发出这一批，
+ * 再直接核对假桥收到的。不用 expect.poll 等，发版机卡顿超过 1 秒时最后一次轮询会错过已送达的通知。
+ * 结束前把没发的发掉，否则合并计时器一直挂着，同文件后面的用例排不上新通知。
+ */
+export async function noticeBatches(run: (flush: () => void) => Promise<void>) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await run(() => vi.runOnlyPendingTimers());
+  } finally {
+    try {
+      vi.runOnlyPendingTimers();
+    } finally {
+      vi.useRealTimers(); // 假时钟漏到后面的用例，它们会全卡在等待上
+    }
+  }
+}
+
 let root: Root | null = null;
 /** 画出来，等第一次提交完。外层和 App 一样占满窗口 */
 export async function show(ui: ReactNode, withDialog = true) {

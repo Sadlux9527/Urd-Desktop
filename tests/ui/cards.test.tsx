@@ -1,4 +1,4 @@
-import { chat, conv, fake, got, list, show } from "./mount";
+import { chat, conv, fake, got, list, noticeBatches, show } from "./mount";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useC2 } from "../../src/store";
@@ -65,57 +65,57 @@ test("窗口在后台时来了提问，系统通知标题写明项目名和对�
     conv("q4", "", { folder: "/work/tool", on_computer: true }),
     conv("q5", "共享的", { project_id: "p1", project: "团队项目", folder: "/srv/p1" }),
   );
-  await chat({
-    t: "event",
-    session: "q1",
-    kind: "question",
-    text: JSON.stringify({ id: "ask1", questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
-  });
-  await expect
-    .poll(() => notices)
-    .toEqual([{ title: "urd-app · 方案.md 核对需求", body: "Claude 向你提出了一个问题" }]);
+  await noticeBatches(async (flush) => {
+    await chat({
+      t: "event",
+      session: "q1",
+      kind: "question",
+      text: JSON.stringify({ id: "ask1", questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
+    });
+    flush();
+    expect(notices).toEqual([{ title: "urd-app · 方案.md 核对需求", body: "Claude 向你提出了一个问题" }]);
 
-  useUiPrefs.getState().setFolderAlias("/work/urd-app", "桌面端");
-  await chat({ t: "event", session: "q1", kind: "plan", text: JSON.stringify({ id: "p1", plan: "步骤 1" }) });
-  await expect
-    .poll(() => notices)
-    .toEqual([
+    useUiPrefs.getState().setFolderAlias("/work/urd-app", "桌面端");
+    await chat({ t: "event", session: "q1", kind: "plan", text: JSON.stringify({ id: "p1", plan: "步骤 1" }) });
+    flush();
+    expect(notices).toEqual([
       { title: "urd-app · 方案.md 核对需求", body: "Claude 向你提出了一个问题" },
       { title: "桌面端 · 方案.md 核对需求", body: "Claude 提交了执行计划，等你审批" },
     ]);
 
-  await chat({
-    t: "event",
-    session: "q2",
-    kind: "approve",
-    text: JSON.stringify({ id: "a1", tool: "Bash", summary: "ls" }),
-  });
-  await expect
-    .poll(() => notices)
-    .toEqual([
+    await chat({
+      t: "event",
+      session: "q2",
+      kind: "approve",
+      text: JSON.stringify({ id: "a1", tool: "Bash", summary: "ls" }),
+    });
+    flush();
+    expect(notices).toEqual([
       { title: "urd-app · 方案.md 核对需求", body: "Claude 向你提出了一个问题" },
       { title: "桌面端 · 方案.md 核对需求", body: "Claude 提交了执行计划，等你审批" },
       { title: "临时对话", body: "Claude 想执行一个操作，等你允许" },
     ]);
 
-  // 云端对话的目录在容器里，不当项目名；别名存的路径写法不一样（多个结尾斜杠，Windows 上是两种斜杠）也认；没标题的写（无标题）；共享项目用项目名
-  useUiPrefs.getState().setFolderAlias("/work/tool/", "工具箱");
-  const ask = (session: string, id: string) =>
-    chat({
-      t: "event",
-      session,
-      kind: "question",
-      text: JSON.stringify({ id, questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
-    });
-  for (const [session, title] of [
-    ["q3", "云端跑的"],
-    ["q4", "工具箱 · （无标题）"],
-    ["q5", "团队项目 · 共享的"],
-    ["nobody", "等你回答"],
-  ]) {
-    await ask(session, `ask-${session}`);
-    await expect.poll(() => notices.at(-1)).toEqual({ title, body: "Claude 向你提出了一个问题" });
-  }
+    // 云端对话的目录在容器里，不当项目名；别名存的路径写法不一样（多个结尾斜杠，Windows 上是两种斜杠）也认；没标题的写（无标题）；共享项目用项目名
+    useUiPrefs.getState().setFolderAlias("/work/tool/", "工具箱");
+    const ask = (session: string, id: string) =>
+      chat({
+        t: "event",
+        session,
+        kind: "question",
+        text: JSON.stringify({ id, questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
+      });
+    for (const [session, title] of [
+      ["q3", "云端跑的"],
+      ["q4", "工具箱 · （无标题）"],
+      ["q5", "团队项目 · 共享的"],
+      ["nobody", "等你回答"],
+    ]) {
+      await ask(session, `ask-${session}`);
+      flush();
+      expect(notices.at(-1)).toEqual({ title, body: "Claude 向你提出了一个问题" });
+    }
+  });
 });
 
 test("ChatGPT、Gemini 的对话：系统通知写它们的名字，不写 Claude", async () => {
@@ -125,32 +125,38 @@ test("ChatGPT、Gemini 的对话：系统通知写它们的名字，不写 Claud
     notices.push(body);
   };
   await list(conv("n-cx", "交给 ChatGPT", { agent: "codex" }), conv("n-gm", "交给 Gemini", { agent: "gemini" }));
-  await chat({
-    t: "event",
-    session: "n-cx",
-    kind: "question",
-    text: JSON.stringify({ id: "nq", questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
+  await noticeBatches(async (flush) => {
+    await chat({
+      t: "event",
+      session: "n-cx",
+      kind: "question",
+      text: JSON.stringify({ id: "nq", questions: [{ question: "确认？", options: [{ label: "好" }] }] }),
+    });
+    flush();
+    expect(notices.at(-1)).toBe("ChatGPT 向你提出了一个问题");
+    await chat({
+      t: "event",
+      session: "n-gm",
+      kind: "approve",
+      text: JSON.stringify({ id: "na", tool: "Bash", summary: "ls" }),
+    });
+    flush();
+    expect(notices.at(-1)).toBe("Gemini 想执行一个操作，等你允许");
+    await chat({ t: "event", session: "n-gm", kind: "plan", text: JSON.stringify({ id: "np", plan: "步骤 1" }) });
+    flush();
+    expect(notices.at(-1)).toBe("Gemini 提交了执行计划，等你审批");
+    const titles: string[] = [];
+    fake.on.notify = ({ title }) => {
+      titles.push(title);
+    };
+    await list(
+      conv("n-cx", "交给 ChatGPT", { agent: "codex", running: true }),
+      conv("n-gm", "交给 Gemini", { agent: "gemini" }),
+    );
+    await chat({ t: "event", session: "n-cx", kind: "status", text: "idle" });
+    flush();
+    expect(titles.at(-1)).toBe("ChatGPT 已完成");
   });
-  await expect.poll(() => notices.at(-1)).toBe("ChatGPT 向你提出了一个问题");
-  await chat({
-    t: "event",
-    session: "n-gm",
-    kind: "approve",
-    text: JSON.stringify({ id: "na", tool: "Bash", summary: "ls" }),
-  });
-  await expect.poll(() => notices.at(-1)).toBe("Gemini 想执行一个操作，等你允许");
-  await chat({ t: "event", session: "n-gm", kind: "plan", text: JSON.stringify({ id: "np", plan: "步骤 1" }) });
-  await expect.poll(() => notices.at(-1)).toBe("Gemini 提交了执行计划，等你审批");
-  const titles: string[] = [];
-  fake.on.notify = ({ title }) => {
-    titles.push(title);
-  };
-  await list(
-    conv("n-cx", "交给 ChatGPT", { agent: "codex", running: true }),
-    conv("n-gm", "交给 Gemini", { agent: "gemini" }),
-  );
-  await chat({ t: "event", session: "n-cx", kind: "status", text: "idle" });
-  await expect.poll(() => titles.at(-1)).toBe("ChatGPT 已完成");
 });
 
 test("单选题点选项只选中不直接发，点提交或已选中项按 Enter 才发", async () => {

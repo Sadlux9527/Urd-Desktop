@@ -84,12 +84,10 @@ test("额度过 80%、95% 各发一次系统通知，Claude 和登录的其他�
   await usage(82);
   await usage(85); // 同一档不再提醒
   await usage(96);
-  await expect
-    .poll(() => notices.map((n) => n.body))
-    .toEqual([
-      expect.stringMatching(/^Claude 5 小时 已用 82%，.+ 重置$/),
-      expect.stringMatching(/^Claude 5 小时 已用 96%，.+ 重置$/),
-    ]);
+  expect(notices.map((n) => n.body)).toEqual([
+    expect.stringMatching(/^Claude 5 小时 已用 82%，.+ 重置$/),
+    expect.stringMatching(/^Claude 5 小时 已用 96%，.+ 重置$/),
+  ]);
   expect(notices[0].title).toBe("额度快用完");
 
   await push("c2ly-status", "online");
@@ -107,7 +105,7 @@ test("额度过 80%、95% 各发一次系统通知，Claude 和登录的其他�
       ],
     },
   });
-  await expect.poll(() => notices.at(-1)?.body).toMatch(/^ChatGPT 本周 已用 88%，.+ 重置$/);
+  expect(notices.at(-1)?.body).toMatch(/^ChatGPT 本周 已用 88%，.+ 重置$/);
 
   saveAttentionPrefs({ notifyQuota: false });
   const before = notices.length;

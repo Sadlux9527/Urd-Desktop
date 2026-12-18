@@ -1,4 +1,4 @@
-import { chat, conv, fake, hide, history, list, push, show } from "./mount";
+import { chat, conv, fake, hide, history, list, noticeBatches, push, show } from "./mount";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { emit } from "@tauri-apps/api/event";
@@ -43,11 +43,12 @@ test("合并时后来的完成通知不覆盖提问的标题和目标", async ()
     notices.push(args);
   };
   await list(conv("ask", "待回答"), conv("done", "已完成", { running: true }));
-  await chat({ t: "event", session: "ask", kind: "question", text: "{}" });
-  await chat({ t: "event", session: "done", kind: "status", text: "idle" });
-  await expect
-    .poll(() => notices)
-    .toEqual([expect.objectContaining({ title: "待回答", body: "Claude 向你提出了一个问题", target })]);
+  await noticeBatches(async (flush) => {
+    await chat({ t: "event", session: "ask", kind: "question", text: "{}" });
+    await chat({ t: "event", session: "done", kind: "status", text: "idle" });
+    flush();
+    expect(notices).toEqual([expect.objectContaining({ title: "待回答", body: "Claude 向你提出了一个问题", target })]);
+  });
 });
 
 test("点击通知从设置切到对应对话", async () => {
@@ -91,7 +92,7 @@ test("点击额度通知打开账号与用量", async () => {
     notice = args;
   };
   reportQuota("5 小时额度已用 80%", "c1");
-  await expect.poll(() => notice).toBeDefined();
+  expect(notice).toBeDefined();
   await emit("urd-open-intent", notice);
   await expect.element(page.getByRole("heading", { name: "账号与用量" })).toBeVisible();
 });
