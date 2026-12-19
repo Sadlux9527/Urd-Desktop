@@ -2,6 +2,7 @@
 // 尺寸和动效照 DSH 的 shared/（popover、segment-control、sliding-pill、pointer-hint、modal-host、motion）和
 // settings 里的开关；样式在 styles.css「共用控件」一节，数值都读 tokens.css。
 import { CheckIcon } from "./icons";
+import { composing, inTopLayer, onLayerPush, ownsEscape, useModalLayer } from "../modal-layer";
 import {
   useEffect,
   useId,
@@ -25,6 +26,9 @@ const notifyPopovers = () => {
 export function closeAllPopovers(except?: string) {
   for (const [k, close] of openPopovers) if (k !== except) close();
 }
+// 弹窗入栈时关掉背景的弹层，不然 Esc 先被它吃掉
+onLayerPush(() => closeAllPopovers());
+export { composing, ownsEscape };
 /** 当前是否有任何打开的弹层（供侧栏悬停预览判断是否暂缓收起） */
 export function hasOpenPopovers(): boolean {
   return openPopovers.size > 0;
@@ -37,16 +41,8 @@ export function subscribePopovers(fn: () => void): () => void {
   };
 }
 
-// 捕获阶段的监听跑在前面，这时有焦点的控件还来不及 preventDefault，所以另认一个标记
-export function ownsEscape(e: globalThis.KeyboardEvent): boolean {
-  return e.defaultPrevented || (e.target instanceof Element && !!e.target.closest("[data-owns-escape]"));
-}
-
 export type Side = "above" | "above-left" | "below-left" | "below-right" | "right";
 const MARGIN = 8;
-
-/** 输入法正在选字：这时的 Esc、回车是给输入法的。WebKit 常在选字结束之后才报，只剩 keyCode 229 */
-export const composing = (e: globalThis.KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 /** 当前页面缩放倍率（#root { zoom: var(--page-zoom, 1) }）；用于把视口坐标换算回弹层所在的 CSS 坐标系 */
 export function pageZoom(): number {
@@ -142,7 +138,8 @@ export function Popover({
       close.current();
     };
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || ownsEscape(e)) return;
+      // 弹窗开着时只有放在最上层弹窗里的弹层接 Esc
+      if (e.key !== "Escape" || composing(e) || ownsEscape(e) || !inTopLayer(card.current)) return;
       e.stopPropagation();
       close.current();
       if (!isHover || card.current?.contains(document.activeElement)) anchor?.current?.focus();
@@ -435,6 +432,14 @@ function open(req: Omit<DialogReq, "resolve">) {
     emit();
   });
 }
+function settle(req: DialogReq, v: string | boolean | null) {
+  if (current !== req) return;
+  current = null;
+  emit();
+  req.resolve(v);
+}
+const cancelReq = (req: DialogReq) => settle(req, req.input ? null : false);
+
 export const ask = (o: { title: string; body?: ReactNode; ok?: string; cancel?: string; danger?: boolean }) =>
   open(o) as Promise<boolean>;
 export const tell = (o: { title: string; body?: ReactNode; ok?: string }) =>
@@ -465,12 +470,17 @@ export function DialogHost() {
   const [leaving, setLeaving] = useState(false);
   const [text, setText] = useState("");
   const panel = useRef<HTMLFormElement>(null);
-  const back = useRef<HTMLElement | null>(null);
+  // 表单画出来（shown）才入栈；请求一结束（req 为空）就出栈还焦点，不等离场动画。被新请求顶替时重新进焦
+  useModalLayer(panel, {
+    open: !!req && !!shown,
+    onEscape: () => req && cancelReq(req),
+    initialFocus: "input, [data-autofocus]",
+    focusKey: shown,
+    takeover: true,
+  });
 
-  // 用 layout effect：焦点在打开它的那次点击里就进框。WebKit 的 effect 会晚一拍，期间按 Esc 落在 body 上，框关不掉
   useLayoutEffect(() => {
     if (req) {
-      back.current = document.activeElement as HTMLElement;
       setShown(req);
       setLeaving(false);
       setText(req.input?.value || "");
@@ -478,20 +488,13 @@ export function DialogHost() {
   }, [req]);
   useLayoutEffect(() => {
     if (!shown || leaving) return;
-    const el = panel.current?.querySelector<HTMLElement>("input, [data-autofocus]");
-    el?.focus();
-    if (el instanceof HTMLInputElement) el.select();
+    const el = panel.current?.querySelector("input");
+    if (el === document.activeElement) el?.select();
   }, [shown, leaving]);
 
   if (!shown) return null;
-  const finish = (v: string | boolean | null) => {
-    if (current !== shown) return;
-    current = null;
-    emit();
-    shown.resolve(v);
-    back.current?.focus?.();
-  };
-  const cancel = () => finish(shown.input ? null : false);
+  const finish = (v: string | boolean | null) => settle(shown, v);
+  const cancel = () => cancelReq(shown);
   const submit = () => finish(shown.input ? (text.trim() ? text : null) : true);
   return (
     <div
@@ -514,21 +517,6 @@ export function DialogHost() {
         onSubmit={(e) => {
           e.preventDefault();
           submit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            cancel();
-          }
-          if (e.key === "Tab") {
-            // 焦点留在对话框里
-            const f = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled)")];
-            const i = f.indexOf(document.activeElement as HTMLElement);
-            if (e.shiftKey ? i <= 0 : i === f.length - 1) {
-              e.preventDefault();
-              f[e.shiftKey ? f.length - 1 : 0]?.focus();
-            }
-          }
         }}
       >
         <h2>{shown.title}</h2>

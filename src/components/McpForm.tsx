@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buildRemoteMcpCommand, mcpNameProblem, mcpUrlOk, parseRemoteMcp, sameMcp, type McpServerCfg } from "../mcp";
 import { useC2 } from "../store";
+import { composing } from "../modal-layer";
 
 /** 一行一个 KEY=VALUE；从 .env 或终端里粘过来的 export、引号都认，双引号里的 \n 是换行。 */
 export function parseEnv(text: string): { env: Record<string, string>; bad?: string } {
@@ -132,7 +133,8 @@ export function McpForm({ old, onDone }: { old?: McpServerCfg; onDone: (message?
       onSubmit={submit}
       aria-labelledby="mcp-f-title"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+        if (e.key === "Escape" && !composing(e.nativeEvent)) {
+          e.preventDefault();
           e.stopPropagation();
           onDone();
         }

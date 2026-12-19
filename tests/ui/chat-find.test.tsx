@@ -351,21 +351,16 @@ test("选字的 Enter / Esc 不导航或关闭；普通 Esc 只关闭查找条",
   await expect.element(find).toHaveFocus();
   await find.fill("中文");
   await expect.element(count("1 / 2")).toBeVisible();
-  st().setShortcutsOpen(true);
-  const dialog = page.getByRole("dialog", { name: "键盘快捷键" });
-  await expect.element(dialog).toBeVisible();
-  await expect.element(find).toHaveFocus();
   for (const how of [{ isComposing: true }, { keyCode: 229 }]) {
     for (const key of ["Enter", "Escape"]) {
       find.element().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...how }));
       await expect.element(count("1 / 2")).toBeVisible();
-      await expect.element(dialog).toBeVisible();
+      await expect.element(find).toBeInTheDocument();
       await expect.element(view).toHaveAttribute("aria-expanded", "true");
     }
   }
   await userEvent.keyboard("{Escape}");
   await expect.element(find).not.toBeInTheDocument();
-  await expect.element(dialog).toBeVisible();
   await expect.element(view).toHaveAttribute("aria-expanded", "true");
   await expect.element(page.getByText("再按一次 Esc 停止")).not.toBeInTheDocument();
   expect(got("chat_stop")).toEqual([]);

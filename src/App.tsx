@@ -25,6 +25,7 @@ import { jumpToNextBlocking, toggleInbox } from "./inbox";
 import { isPopout } from "./popout-link";
 import { DialogHost, hasOpenPopovers, subscribePopovers } from "./components/ui";
 import { AgentLoginDialog } from "./components/AgentLogin";
+import { setFallbackFocus, takeoverOnTop } from "./modal-layer";
 import type { FindRequest } from "./chat-find";
 
 // 重型面板、设置页、分屏、搜索与弹窗按需拆包：首屏不解析未打开的功能代码
@@ -153,6 +154,17 @@ export default function App() {
   const sidePresence = usePresence(!hidden, "--side-exit", 180);
   const stageRef = useRef<HTMLDivElement>(null);
   const focusedPane = useRef<Pane>("primary");
+  // 弹窗关掉时原来的焦点已经没了：给刚才在用的那一侧的输入框（弹出窗里没有就不动）
+  useEffect(() => {
+    const primary = ".primary-pane .composer-wrap textarea";
+    setFallbackFocus(
+      () =>
+        (focusedPane.current === "secondary" &&
+          document.querySelector<HTMLElement>(".secondary-pane .input-box textarea")) ||
+        document.querySelector<HTMLElement>(primary),
+    );
+    return () => setFallbackFocus(() => null);
+  }, []);
   const [find, setFind] = useState<PaneFind | null>(null);
   const findFocus = useRef(0);
   const closeFind = useCallback(() => setFind(null), []);
@@ -204,11 +216,12 @@ export default function App() {
       if (!ev.metaKey && inTerminal(ev.target)) return;
       const meta = ev.metaKey || ev.ctrlKey;
       const k = ev.key.toLowerCase();
+      // 确认框一类在最上层：别在它背后打开看不见的界面、换对话（设置、搜索在最上层时照旧，自己的快捷键还要能关掉自己）
+      if (meta && k !== "f" && takeoverOnTop()) return;
       if (!isPopout && meta && !ev.altKey) {
         const toggle = !ev.shiftKey && k === "i";
         const jump = ev.shiftKey && (ev.code === "Period" || k === "." || k === ">");
         if (toggle || jump) {
-          if (document.querySelector("dialog[open], .dlg-host")) return;
           ev.preventDefault();
           if (toggle) toggleInbox();
           else jumpToNextBlocking();

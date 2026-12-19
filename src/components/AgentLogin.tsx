@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useModalLayer } from "../modal-layer";
 import { openLink } from "../bridge";
 import { agentName, closeAgentDialog, submitAgentCode, useAgents } from "../cloud/agents";
 
@@ -14,7 +15,6 @@ function AgentLoginPanel({
 }) {
   const panel = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
   const name = agentName(id);
   const title = `登录 ${name}`;
   const details = sent ? null : login;
@@ -22,16 +22,14 @@ function AgentLoginPanel({
   const left =
     details?.expires_at == null ? null : Math.max(0, Math.floor((details.expires_at - Date.now() / 1000) / 60));
 
-  useLayoutEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const form = panel.current;
-    return () => {
-      if (form?.contains(document.activeElement)) previous?.focus();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    (input.current ?? close.current)?.focus();
-  }, [paste, sent]);
+  // 有输入框先给输入框，没有给关闭按钮；要不要贴码变了重新进焦
+  useModalLayer(panel, {
+    open: true,
+    onEscape: closeAgentDialog,
+    initialFocus: "input, [data-close]",
+    focusKey: `${paste}:${sent}`,
+    takeover: true,
+  });
 
   return (
     <div className="dlg-host">
@@ -43,29 +41,12 @@ function AgentLoginPanel({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        data-owns-escape
         onSubmit={(e) => {
           e.preventDefault();
           const el = input.current;
           if (!el) return;
           submitAgentCode(id, el.value);
           el.value = "";
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            e.preventDefault();
-            closeAgentDialog();
-          }
-          if (e.key === "Tab") {
-            const controls = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], input, button")];
-            const i = controls.indexOf(document.activeElement as HTMLElement);
-            if (e.shiftKey ? i <= 0 : i === controls.length - 1) {
-              e.preventDefault();
-              controls[e.shiftKey ? controls.length - 1 : 0]?.focus();
-            }
-          }
         }}
       >
         <h2>{title}</h2>
@@ -118,7 +99,7 @@ function AgentLoginPanel({
           )}
         </div>
         <div className="dlg-actions">
-          <button ref={close} type="button" className="ghost" onClick={closeAgentDialog}>
+          <button type="button" className="ghost" data-close onClick={closeAgentDialog}>
             关闭
           </button>
           {details && (

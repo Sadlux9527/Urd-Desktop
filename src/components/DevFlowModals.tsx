@@ -1,10 +1,11 @@
 // 能力 D 弹窗：旁路提问 /btw（Cmd+;）与跨会话引用/发消息。
 import { useEffect, useRef, useState } from "react";
+import { useModalLayer } from "../modal-layer";
 import { useShallow } from "zustand/react/shallow";
 import { useC2 } from "../store";
 import { baseName } from "../paths";
 import { CloseIcon } from "./icons";
-import { Segments, composing } from "./ui";
+import { Segments } from "./ui";
 import { displayTitle, listTitle } from "../title";
 
 export function BtwReturnBar() {
@@ -26,19 +27,12 @@ export function BtwModal() {
   const { setBtwOpen, startBtw } = useC2.getState();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const modal = useRef<HTMLDivElement>(null);
+  useModalLayer(modal, { open, onEscape: () => setBtwOpen(false) });
 
   useEffect(() => {
-    if (!open) return;
-    setQ("");
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !composing(e)) {
-        e.preventDefault();
-        setBtwOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, setBtwOpen]);
+    if (open) setQ("");
+  }, [open]);
 
   if (!open) return null;
 
@@ -59,7 +53,7 @@ export function BtwModal() {
         if (e.target === e.currentTarget) setBtwOpen(false);
       }}
     >
-      <div className="df-modal" role="dialog" aria-modal="true" aria-label="旁路提问 /btw">
+      <div ref={modal} className="df-modal" role="dialog" aria-modal="true" aria-label="旁路提问 /btw">
         <div className="set-top">
           <h2>旁路提问（/btw）</h2>
           <button type="button" className="ghost icon" onClick={() => setBtwOpen(false)} aria-label="关闭">
@@ -116,6 +110,8 @@ export function CrossSessionModal() {
   // 第几次打开：发起引用后关掉又打开，晚到的摘要也不要
   const openings = useRef(0);
   const open = !!mode;
+  const modal = useRef<HTMLDivElement>(null);
+  useModalLayer(modal, { open, onEscape: () => setCrossOpen(null) });
 
   const others = sessions.filter((c) => c.id !== current && !c.archived).sort((a, b) => b.updated_at - a.updated_at);
 
@@ -126,14 +122,6 @@ export function CrossSessionModal() {
     setErr("");
     setMsg("");
     setTargetId(others[0]?.id || "");
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !composing(e)) {
-        e.preventDefault();
-        setCrossOpen(null);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [open]); // 依赖故意没列全
 
   if (!mode) return null;
@@ -191,7 +179,7 @@ export function CrossSessionModal() {
         if (e.target === e.currentTarget) setCrossOpen(null);
       }}
     >
-      <div className="df-modal" role="dialog" aria-modal="true" aria-label="跨对话协作">
+      <div ref={modal} className="df-modal" role="dialog" aria-modal="true" aria-label="跨对话协作">
         <div className="set-top">
           <h2>跨对话协作</h2>
           <button type="button" className="ghost icon" onClick={() => setCrossOpen(null)} aria-label="关闭">

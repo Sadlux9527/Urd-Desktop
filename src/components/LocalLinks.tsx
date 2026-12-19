@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { absPath, copyLocalPath, openDefault, openLocal, revealLocal, type LocalRef } from "../localpath";
 import { FILE_MANAGER, baseName } from "../paths";
 import { PopItem, Popover, menuKeys } from "./ui";
+import { useModalLayer } from "../modal-layer";
 
 function refOf(el: HTMLElement): LocalRef | null {
   const path = el.dataset.path;
@@ -110,12 +111,8 @@ function ImageViewer({
   onClose: () => void;
 }) {
   const dlg = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = dlg.current;
-    if (!d) return;
-    if (view && !d.open) d.showModal();
-    if (!view && d.open) d.close();
-  }, [view]);
+  // 开关在钩子里；Esc 走浏览器自己的 cancel（会触发 onClose）
+  useModalLayer(dlg, { open: !!view, takeover: true });
   const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
     if ("closedBy" in HTMLDialogElement.prototype || e.target !== e.currentTarget) return;
     const r = e.currentTarget.getBoundingClientRect();

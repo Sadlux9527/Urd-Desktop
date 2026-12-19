@@ -61,3 +61,17 @@ test("编辑远程配置时还原地址和请求头", async () => {
   await expect.element(page.getByLabelText(/启动命令/)).toHaveValue("https://example.org/mcp");
   await expect.element(page.getByLabelText(/请求头/)).toHaveValue("X-Team: 研发");
 });
+
+test("输入法选字时按 Esc 不关表单，普通 Esc 才关", async () => {
+  let closed = 0;
+  await show(<McpForm onDone={() => closed++} />);
+  const name = page.getByLabelText("名称");
+  await userEvent.click(name);
+  for (const how of [{ isComposing: true }, { keyCode: 229 }])
+    name
+      .element()
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...how }));
+  expect(closed).toBe(0);
+  await userEvent.keyboard("{Escape}");
+  expect(closed).toBe(1);
+});

@@ -69,6 +69,7 @@ import {
 } from "../selfcheck";
 import { CheckIcon, CloseIcon, ExternalIcon, PlusIcon, RefreshIcon } from "./icons";
 import { ask } from "./ui";
+import { composing, hasLayers, ownsEscape } from "../modal-layer";
 
 type Notice =
   | { k: "busy"; cfg: LaunchCfg; text: string; port: number }
@@ -300,10 +301,9 @@ export function PreviewTab({
     }
     setPickHoverListener(cur.id, setHoverInfo);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setPicking(false);
-      }
+      if (e.key !== "Escape" || composing(e) || ownsEscape(e) || hasLayers()) return;
+      e.preventDefault();
+      setPicking(false);
     };
     addEventListener("keydown", onKey);
     return () => {

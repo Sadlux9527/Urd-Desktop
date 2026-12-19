@@ -1,5 +1,6 @@
 // 内置核心的几个对话框：隐私条款、激活码、手机扫码、新登录码。由 core/conn.ts 的状态决定开哪个，同时只有一个。
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useModalLayer } from "../modal-layer";
 import { invoke } from "@tauri-apps/api/core";
 import { agreePrivacy, closeKey, submitKey, useConn, type KeyForm } from "../core/conn";
 import { PRIVACY } from "../core/privacy-text";
@@ -19,24 +20,15 @@ function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
-  useEffect(() => {
-    const d = ref.current!;
-    d.showModal();
-    d.querySelector<HTMLElement>("[data-first]")?.focus();
-    return () => d.close();
-  }, []);
+  // 开关都在钩子的 layout effect 里：先 showModal 再进焦，先 close 再还焦
+  useModalLayer(ref, { open: true, onEscape: onClose, initialFocus: "[data-first]", takeover: true });
   return (
     <dialog
       ref={ref}
       className={"dlg core-dlg" + (wide ? " wide" : "")}
       aria-labelledby={id}
+      // Esc 归层钩子；浏览器自己的关闭请求（没给 onClose 的必须选一个按钮）不让它直接关
       onCancel={(e) => {
-        e.preventDefault();
-        onClose?.();
-      }}
-      // 在 keydown 里就认领 Esc：下层的设置页、项目页看到 defaultPrevented 就不跟着关（它们先 preventDefault 的话 cancel 也不会来）
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.nativeEvent.isComposing || e.keyCode === 229) return; // 输入法组字时的 Esc 只取消组字
         e.preventDefault();
         onClose?.();
       }}

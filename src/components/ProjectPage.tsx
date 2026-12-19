@@ -1,6 +1,6 @@
 // 项目资料页（计划阶段 3）：固定资料、项目约定、已记住的决定、设计规范四栏。样子和设置中心一样（左栏切换、右边内容）。
 // 另有「记到项目」的草稿弹窗：消息上点了以后先在这里改，点「记下」才写进 memory/。
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as native from "../native";
 import { baseName } from "../paths";
 import { folderOf, useC2 } from "../store";
@@ -10,6 +10,7 @@ import { CloseIcon, RefreshIcon } from "./icons";
 import { fmtChars } from "./Attach";
 import { listTitle } from "../title";
 import { PopItem, Popover, Segments, ask, menuKeys } from "./ui";
+import { useModalLayer } from "../modal-layer";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
@@ -34,23 +35,8 @@ export function ProjectPage() {
   const [ok, setOk] = useState<boolean | null>(null);
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    if (!page) return;
-    const onKey = (e: KeyboardEvent) => {
-      // 草稿弹窗开着时先关它；上层对话框已经处理过这次 Esc（preventDefault）也不关
-      if (
-        e.key !== "Escape" ||
-        e.defaultPrevented ||
-        P.useProject.getState().draft ||
-        document.querySelector(".dlg-host:not([data-leaving])")
-      )
-        return;
-      e.preventDefault();
-      P.useProject.getState().closePage();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [page]);
+  const modal = useRef<HTMLDivElement>(null);
+  useModalLayer(modal, { open: !!page, onEscape: () => P.useProject.getState().closePage() });
 
   useEffect(() => {
     if (!page) {
@@ -92,7 +78,13 @@ export function ProjectPage() {
         if (e.target === e.currentTarget) closePage();
       }}
     >
-      <div className="set-modal proj-modal" role="dialog" aria-modal="true" aria-label={`项目资料：${name}`}>
+      <div
+        ref={modal}
+        className="set-modal proj-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`项目资料：${name}`}
+      >
         <aside className="set-nav">
           <div className="set-nav-title" title={proj?.real ?? page.folder}>
             {name}
@@ -797,36 +789,39 @@ export function startDecision(md: string, el: HTMLElement | null, pickedOverride
   return null;
 }
 
-export function DecisionDialog() {
-  const draft = P.useProject((s) => s.draft);
+/** 草稿弹窗的表单状态。换了一条草稿就在渲染时换上它的内容，进焦以后能直接全选 */
+function useDraftFields(draft: P.DecisionDraft | null) {
   const [text, setText] = useState("");
   const [pick, setPick] = useState(-1);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [pname, setPname] = useState("");
-  const form = useRef<HTMLFormElement>(null);
-  const back = useRef<HTMLElement | null>(null);
+  const [shownDraft, setShownDraft] = useState<typeof draft>(null);
+  if (draft !== shownDraft) {
+    setShownDraft(draft);
+    if (draft) {
+      setText(draft.text);
+      setErr("");
+      setSaving(false);
+      setPick(draft.edit?.sample ? 0 : -1);
+      setPname(baseName(draft.folder));
+    }
+  }
+  return { text, setText, pick, setPick, saving, setSaving, err, setErr, pname };
+}
 
-  useEffect(() => {
-    if (!draft) return;
-    back.current = document.activeElement as HTMLElement;
-    setText(draft.text);
-    setErr("");
-    setSaving(false);
-    setPick(draft.edit?.sample ? 0 : -1);
-    setPname(baseName(draft.folder));
-    requestAnimationFrame(() => {
-      const t = form.current?.querySelector("textarea");
-      t?.focus();
-      t?.select();
-    });
+export function DecisionDialog() {
+  const draft = P.useProject((s) => s.draft);
+  const { text, setText, pick, setPick, saving, setSaving, err, setErr, pname } = useDraftFields(draft);
+  const form = useRef<HTMLFormElement>(null);
+  const close = () => P.useProject.getState().setDraft(null);
+  useModalLayer(form, { open: !!draft, onEscape: close, initialFocus: "textarea", takeover: true });
+  useLayoutEffect(() => {
+    const t = form.current?.querySelector("textarea");
+    if (draft && t && t === document.activeElement) t.select();
   }, [draft]);
 
   if (!draft) return null;
-  const close = () => {
-    P.useProject.getState().setDraft(null);
-    back.current?.focus?.();
-  };
   const sample = pick >= 0 ? draft.samples[pick] : undefined;
   const submit = async () => {
     if (!text.trim() || saving) return;
@@ -861,21 +856,6 @@ export function DecisionDialog() {
         onSubmit={(e) => {
           e.preventDefault();
           submit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-          }
-          if (e.key === "Tab") {
-            const f = [...e.currentTarget.querySelectorAll<HTMLElement>("textarea, select, button:not(:disabled)")];
-            const i = f.indexOf(document.activeElement as HTMLElement);
-            if (e.shiftKey ? i <= 0 : i === f.length - 1) {
-              e.preventDefault();
-              f[e.shiftKey ? f.length - 1 : 0]?.focus();
-            }
-          }
         }}
       >
         <h2>{title}</h2>

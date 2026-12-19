@@ -1,6 +1,7 @@
 // Cmd+/ 快捷键总表弹窗（能力 C）。
 import { CloseIcon } from "./icons";
-import { useEffect } from "react";
+import { useRef } from "react";
+import { useModalLayer } from "../modal-layer";
 import { useC2 } from "../store";
 import { IS_WIN, keys } from "../paths";
 
@@ -43,17 +44,8 @@ export function ShortcutsModal() {
   const open = useC2((s) => s.shortcutsOpen);
   const { setShortcutsOpen } = useC2.getState();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShortcutsOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, setShortcutsOpen]);
+  const modal = useRef<HTMLDivElement>(null);
+  useModalLayer(modal, { open, onEscape: () => setShortcutsOpen(false) });
 
   if (!open) return null;
 
@@ -64,7 +56,7 @@ export function ShortcutsModal() {
         if (e.target === e.currentTarget) setShortcutsOpen(false);
       }}
     >
-      <div className="keys-modal" role="dialog" aria-modal="true" aria-label="键盘快捷键">
+      <div ref={modal} className="keys-modal" role="dialog" aria-modal="true" aria-label="键盘快捷键">
         <div className="set-top">
           <h2>键盘快捷键</h2>
           <button type="button" className="ghost icon" onClick={() => setShortcutsOpen(false)} aria-label="关闭">

@@ -21,7 +21,8 @@ import {
   TerminalIcon,
   ZapIcon,
 } from "./icons";
-import { Segments, composing } from "./ui";
+import { Segments } from "./ui";
+import { useModalLayer } from "../modal-layer";
 import { listTitle } from "../title";
 import { agentName, isOtherAgent } from "../cloud/agents";
 
@@ -111,13 +112,19 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
   const [cmds, setCmds] = useState<Custom[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 打开另一个对话、对话内查找、新对话会自己接管焦点：这几样关掉搜索时不把焦点还回去
+  const { skipRestore } = useModalLayer(dialogRef, {
+    open: s.open,
+    onEscape: closeSearch,
+    initialFocus: ".spal-input",
+  });
 
   useEffect(() => {
     if (!s.open) return;
     setQ("");
     setIdx(0);
     search("");
-    requestAnimationFrame(() => inputRef.current?.focus());
     if (s.where) {
       customCommands(s.where)
         .then(setCmds)
@@ -164,6 +171,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
             hint: c.running ? "运行中" : c.archived ? "已归档" : relTime(c.updated_at),
             excerpt: hit || undefined,
             run: () => {
+              if (c.id !== s.current || hit) skipRestore();
               closeSearch();
               open(c.id);
               if (hit) onFullTextHit?.(q.trim());
@@ -183,6 +191,8 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           meta: f,
           hint: f === s.where ? "当前" : undefined,
           run: () => {
+            // 已经在首页时输入框不会重挂，没人接管焦点，照常还回去
+            if (s.current) skipRestore();
             closeSearch();
             setPick({ folder: f });
             newChat();
@@ -282,6 +292,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
           title: "开始新对话",
           kbd: "⌘N",
           run: () => {
+            if (s.current) skipRestore();
             closeSearch();
             newChat();
           },
@@ -419,6 +430,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
     setShortcutsOpen,
     exportChat,
     createWorktree,
+    skipRestore,
   ]);
 
   useEffect(() => {
@@ -438,19 +450,7 @@ export function SearchPalette({ onFullTextHit }: { onFullTextHit?: (query: strin
       }}
     >
       {/* 点过分类以后焦点不在输入框里，Esc 也要管用；tabIndex 让 WebKit 点按钮时焦点落在这里 */}
-      <div
-        className="spal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="全局搜索"
-        tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !composing(e.nativeEvent)) {
-            e.preventDefault();
-            closeSearch();
-          }
-        }}
-      >
+      <div ref={dialogRef} className="spal-dialog" role="dialog" aria-modal="true" aria-label="全局搜索" tabIndex={-1}>
         <div className="spal-head">
           <SearchIcon className="spal-icon" />
           <input

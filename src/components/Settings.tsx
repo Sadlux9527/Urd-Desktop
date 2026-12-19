@@ -19,7 +19,7 @@ import { useLayoutEffect, useRef } from "react";
 import { isCoreMode } from "../bridge";
 import { cloudOn, useC2, type SettingsTab } from "../store";
 import { SchedulesTab } from "./CoreAuto";
-import { composing } from "./ui";
+import { useModalLayer } from "../modal-layer";
 import { CloudTab, PluginsTab } from "./CloudSettings";
 import { SubscriptionTab, SupportTab } from "./CloudBilling";
 import { unreadOf, useBilling } from "../cloud/billing";
@@ -95,24 +95,8 @@ export function SettingsModal() {
     };
   }, [tab, target]);
 
-  // 用 layout effect：窗口画出来时 Esc 就已经管用。WebKit 的 effect 会晚一拍，刚打开就按 Esc 会落空
-  useLayoutEffect(() => {
-    if (!tab) return;
-    const onKey = (e: KeyboardEvent) => {
-      // 上层对话框已经处理过这次 Esc（preventDefault）就不再关设置
-      if (
-        e.key !== "Escape" ||
-        composing(e) ||
-        e.defaultPrevented ||
-        document.querySelector(".dlg-host:not([data-leaving])")
-      )
-        return;
-      e.preventDefault();
-      closeSettings();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [tab, closeSettings]);
+  const modal = useRef<HTMLDivElement>(null);
+  useModalLayer(modal, { open: !!tab, onEscape: closeSettings });
 
   if (!tab) return null;
 
@@ -123,7 +107,7 @@ export function SettingsModal() {
         if (e.target === e.currentTarget) closeSettings();
       }}
     >
-      <div className="set-modal" role="dialog" aria-modal="true" aria-label="设置中心">
+      <div ref={modal} className="set-modal" role="dialog" aria-modal="true" aria-label="设置中心">
         <aside className="set-nav">
           <div className="set-nav-title">设置</div>
           {[...new Set(tabs.map((t) => t.group))].map((g) => (
