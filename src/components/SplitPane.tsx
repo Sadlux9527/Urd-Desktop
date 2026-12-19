@@ -241,7 +241,7 @@ export function SplitPane({ findRequest, closeFind }: FindHostProps = {}) {
         {session?.folder && (
           <span className="meta folder-tag" title={session.folder}>
             <FolderIcon size={12} />
-            {baseName(session.folder)}
+            <span>{baseName(session.folder)}</span>
           </span>
         )}
         <span className="grow" />

@@ -17,6 +17,7 @@ import { useUiPrefs } from "../../src/ui-prefs";
 import { applyTheme, loadTheme, updateTheme } from "../../src/theme";
 import { projectSnapId } from "../../src/rewind";
 import { useDrafts } from "../../src/drafts";
+import { setDraft } from "../../src/file-save";
 import { fetchAgents, pickNewAgent, pickReply, resetAgents, signIn } from "../../src/cloud/agents";
 import { HANDOFF_PROMPT } from "../../src/cloud/handoff";
 
@@ -120,6 +121,11 @@ const shots: Record<string, () => unknown> = {
     await talking();
     st().openSplit("d");
     await history("d", talk);
+  },
+  /** 窗口窄，分屏不到 360px：藏目录标签，两个图标按钮不被挤掉 */
+  "split-narrow": async () => {
+    await page.viewport(820, 820);
+    await shots.split();
   },
   "panel-none": async () => {
     await panel("files")();
@@ -548,6 +554,18 @@ Object.assign(shots, {
   "file-side-drawer": async () => {
     await shots["file-code"]();
     await page.getByRole("button", { name: "打开文件列表" }).click();
+  },
+  /** 窄面板里编辑文件：顶栏按钮整组换行，冲突条的文字换行不挤掉按钮 */
+  "file-edit-narrow": async () => {
+    const code = 'import { price } from "./price";\n';
+    setDraft(F, "src/cart.ts", { base: code, text: code + "// 改了一行\n" });
+    await file("src/cart.ts", () => code)();
+    st().setPanelWidth(300);
+    const area = page.getByRole("textbox", { name: "编辑 src/cart.ts" });
+    await expect.element(area).toBeVisible();
+    put(`${F}/src/cart.ts`, "// 别处也改了\n");
+    (page.getByRole("button", { name: "保存", exact: true }).element() as HTMLElement).click();
+    await expect.element(page.getByRole("alert")).toBeVisible();
   },
 });
 

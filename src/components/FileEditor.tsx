@@ -122,34 +122,34 @@ export function FileEditor({
 
   return (
     <div className="p-fileview">
-      <div className="p-toolbar">
+      <div className="p-toolbar fv-bar">
         <button type="button" className="p-btn" onClick={onBack} title={dirty ? "改动会留作草稿" : undefined}>
           <ChevronLeftIcon size={12} /> 返回
         </button>
         <span className="p-path" title={rel}>
           {rel}
         </span>
-        <span className="grow" />
-        <span className={"p-edit-state" + (dirty ? " is-dirty" : "")} aria-live="polite">
-          {status?.kind === "saving" ? "保存中…" : status?.kind === "saved" ? "已保存" : dirty ? "未保存" : ""}
+        <span className="fv-tools">
+          <span className={"p-edit-state" + (dirty ? " is-dirty" : "")} aria-live="polite">
+            {status?.kind === "saving" ? "保存中…" : status?.kind === "saved" ? "已保存" : dirty ? "未保存" : ""}
+          </span>
+          <button type="button" className="p-btn" onClick={finish}>
+            {dirty ? "放弃修改" : "完成"}
+          </button>
+          <button
+            type="button"
+            className="p-btn primary"
+            disabled={!dirty || status?.kind === "saving"}
+            onClick={() => save()}
+            title={keys("⌘S")}
+          >
+            保存
+          </button>
         </span>
-        <button type="button" className="p-btn" onClick={finish}>
-          {dirty ? "放弃修改" : "完成"}
-        </button>
-        <button
-          type="button"
-          className="p-btn primary"
-          disabled={!dirty || status?.kind === "saving"}
-          onClick={() => save()}
-          title={keys("⌘S")}
-        >
-          保存
-        </button>
       </div>
       {status?.kind === "conflict" && (
         <div className="p-edit-bar is-warn" role="alert">
           <span>这个文件在你编辑期间被改过（可能是 Claude 改的）。</span>
-          <span className="grow" />
           <button type="button" className="p-btn" onClick={() => loadDisk(status.current ?? "")}>
             载入新版本
           </button>
@@ -161,7 +161,6 @@ export function FileEditor({
       {status?.kind === "error" && (
         <div className="p-edit-bar is-err" role="alert">
           <span>保存失败：{status.msg}</span>
-          <span className="grow" />
           <button type="button" className="p-btn" onClick={() => setStatus(null)}>
             知道了
           </button>

@@ -1510,8 +1510,8 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .p-edit-area { min-width: 0; height: 100%; margin: 0; padding: 8px 12px 8px 4px; border: 0; outline: none; resize: none; background: transparent; color: var(--ink); font: inherit; white-space: pre; overflow: auto; tab-size: 4; caret-color: var(--accent); }
 .p-edit-state { font-size: var(--fs-s); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .p-edit-state.is-dirty { color: var(--warn); }
-.p-edit-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 7px 10px; border-radius: var(--r-pop); font-size: var(--fs-s); color: var(--ink); }
-.p-edit-bar .grow { flex: 1; }
+.p-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; padding: 7px 10px; border-radius: var(--r-pop); font-size: var(--fs-s); color: var(--ink); }
+.p-edit-bar > span:first-child { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
 .p-edit-bar.is-warn { background: color-mix(in oklch, var(--warn) 12%, var(--canvas)); border: var(--hairline) solid color-mix(in oklch, var(--warn) 40%, transparent); }
 .p-edit-bar.is-err { background: color-mix(in oklch, var(--bad) 10%, var(--canvas)); border: var(--hairline) solid color-mix(in oklch, var(--bad) 40%, transparent); }
 .p-draft-tag { flex: none; font-size: var(--fs-xs); line-height: 1.5; padding: 0 5px; border-radius: var(--r-xs); color: var(--warn); background: color-mix(in oklch, var(--warn) 12%, transparent); }
@@ -1919,8 +1919,8 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .pv-srv-name { color: var(--ink); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-srv-act { height: 20px; padding: 0 6px; border-radius: var(--r-xs); font-size: var(--fs-s); color: var(--ink-3); }
 .pv-srv-act:hover { background: var(--surface); color: var(--ink); }
-.pv-note { display: flex; align-items: flex-start; gap: 8px; padding: 8px 6px 8px 10px; border-radius: var(--r-s); background: color-mix(in oklch, var(--warn) 10%, transparent); color: var(--ink-2); font-size: var(--fs-s); word-break: break-word; }
-.pv-note > span:first-child { flex: 1; min-width: 0; }
+.pv-note { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; padding: 8px 6px 8px 10px; border-radius: var(--r-s); background: color-mix(in oklch, var(--warn) 10%, transparent); color: var(--ink-2); font-size: var(--fs-s); word-break: break-word; }
+.pv-note > span:first-child { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
 .pv-note-acts { display: flex; gap: 6px; flex: none; }
 .pv-note .pv-srv-act { flex: none; }
 .pv-sc-bar { display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding: 0 4px 0 8px; border-radius: var(--r-row); background: var(--hover); font-size: var(--fs-s); color: var(--ink-2); }
@@ -1995,9 +1995,15 @@ button.pv-card:not([data-active]):hover { border-color: var(--border-3); }
 .split-grip::after { background: linear-gradient(to bottom, transparent, var(--dsw-alias-label-caption) 50%, transparent); opacity: 0; transition: opacity var(--dur-feedback) 0ms; }
 .split-grip:hover::after { opacity: 1; transition-delay: var(--dsh-claude-duration-roll); }
 .split-grip:active::after { opacity: 1; transition-delay: 0ms; }
-.split-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.split-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); container: split-pane / inline-size; }
 .split-head { height: 40px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: var(--hairline) solid var(--border-2); }
 .split-head .grow { flex: 1; }
+.split-head .folder-tag { min-width: 0; flex: 0 1 auto; }
+.split-head .folder-tag svg { flex: none; }
+.split-head .folder-tag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-head > .ghost.icon { flex: none; }
+/* 按分屏自己的宽度藏目录标签：大窗口里把分屏拉窄，媒体查询不会触发 */
+@container split-pane (width < 360px) { .split-head .folder-tag { display: none; } }
 .split-title-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 68%; height: var(--h-m); padding: 0 8px; margin-left: -4px; border-radius: var(--r-row); color: var(--ink); font-size: var(--fs-m); font-weight: 500; transition: background var(--dur-feedback); min-width: 0; }
 .split-title-btn:hover, .split-title-btn.open { background: var(--hover); }
 .split-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
