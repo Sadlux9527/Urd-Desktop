@@ -26,6 +26,27 @@ const paste = (at: Element, ...files: File[]) => {
   at.dispatchEvent(e);
   return e;
 };
+/** 表格软件复制几格：制表符文字、HTML 表格，外加一张预览图 */
+const sheet = (at: Element, preview: Blob) => {
+  const d = new DataTransfer();
+  d.setData("text/plain", "名字\t数量\n苹果\t3");
+  d.setData("text/html", "<table><tr><td>名字</td><td>数量</td></tr><tr><td>苹果</td><td>3</td></tr></table>");
+  d.items.add(new File([preview], "image.png", { type: "image/png" }));
+  const e = new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true });
+  at.dispatchEvent(e);
+  return e;
+};
+const smallPng = async () => (await fetch(document.createElement("canvas").toDataURL())).blob();
+/** 每收一次粘贴的文件都会先问一次原生剪贴板里的路径 */
+const countNative = (op: string) => {
+  const original = fake.on.native;
+  const calls = { n: 0 };
+  fake.on.native = (args) => {
+    if (args.op === op) calls.n++;
+    return original(args);
+  };
+  return calls;
+};
 const finder = (...paths: string[]) => {
   copied = paths;
   return paths.map((p) => new File([(disk[p] as BlobPart) ?? ""], p.replace(/\/$/, "").split("/").pop()!));
@@ -206,6 +227,26 @@ test("拖进来的大图也缩小附上，不再写成路径", async () => {
 test("粘贴的图打不开：说明原因，不是没反应", async () => {
   paste(box.element(), new File([new Uint8Array(6 << 20)], "坏图.png", { type: "image/png" }));
   await vi.waitFor(() => expect(notes()).toContain("坏图.png"));
+  expect(thumbs()).toHaveLength(0);
+});
+
+test("从表格复制：文字交给输入框自己插，预览图不收；之后截图照旧成附件", async () => {
+  const clip = countNative("clip.files");
+  const png = await smallPng();
+  expect(sheet(box.element(), png).defaultPrevented).toBe(false);
+  paste(box.element(), new File([png], "截图.png", { type: "image/png" }));
+  await vi.waitFor(() => expect(thumbs()).toHaveLength(1));
+  expect(clip.n).toBe(1);
+});
+
+test("焦点不在输入框时粘贴表格：照旧不管，不收预览图也不抢焦点", async () => {
+  const clip = countNative("clip.files");
+  (document.activeElement as HTMLElement)?.blur();
+  const aside = page.getByText("旁边的字").element();
+  expect(sheet(aside, await smallPng()).defaultPrevented).toBe(false);
+  paste(aside, ...finder("/u/说明.txt"));
+  await expect.element(page.getByText("说明.txt")).toBeVisible();
+  expect(clip.n).toBe(1);
   expect(thumbs()).toHaveLength(0);
 });
 

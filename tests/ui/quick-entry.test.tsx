@@ -67,6 +67,41 @@ test("连截两张，删除第一张，只有图片也能提交", async () => {
   await expect.element(remove()).not.toBeInTheDocument();
 });
 
+test("从表格复制粘进来是文字，预览图不附上；之后粘截图照旧附上", async () => {
+  const widths: number[] = [];
+  // 原生收到的是 PNG 字节本身
+  fake.on.quick_entry_save = vi.fn(async (bytes) => {
+    const bmp = await createImageBitmap(new Blob([bytes as unknown as BlobPart]));
+    widths.push(bmp.width);
+    bmp.close();
+    return `shot-${widths.length}.png`;
+  });
+  await show(<QuickEntry />);
+  const field = page.getByRole("textbox", { name: "快速输入" }).element();
+  // 预览图和截图尺寸不同，看原生收到的是哪一张（等待中的第二次粘贴会被忽略，只数张数分不出来）
+  const image = async (width: number) => {
+    const c = Object.assign(document.createElement("canvas"), { width, height: 20 });
+    return new File([await (await fetch(c.toDataURL())).blob()], "image.png", { type: "image/png" });
+  };
+  const pasteInto = async (width: number, text?: { plain: string; html: string }) => {
+    const d = new DataTransfer();
+    if (text) {
+      d.setData("text/plain", text.plain);
+      d.setData("text/html", text.html);
+    }
+    d.items.add(await image(width));
+    const e = new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true });
+    field.dispatchEvent(e);
+    return e;
+  };
+  const table = { plain: "名字\t数量\n苹果\t3", html: "<table><tr><td>名字</td><td>数量</td></tr></table>" };
+  expect((await pasteInto(40, table)).defaultPrevented).toBe(false);
+  expect((await pasteInto(60)).defaultPrevented).toBe(true);
+  await expect.poll(() => remove().all().length).toBe(1);
+  expect(widths).toEqual([60]);
+  expect(page.getByRole("alert").query()).toBeNull();
+});
+
 test("取消截图静默恢复，权限失败能打开设置", async () => {
   const shot = (fake.on.quick_entry_capture = vi
     .fn()

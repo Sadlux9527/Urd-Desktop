@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { clipboardFiles, IMAGE_LIMIT, shrink } from "../attach/image";
+import { pasteWantsText } from "../attach/paste";
 
 type Shot = { path: string; url: string };
 
@@ -125,6 +126,7 @@ export function QuickEntry() {
         readOnly={busy}
         placeholder="想在新对话里聊什么？"
         onPaste={(e) => {
+          if (pasteWantsText(e.clipboardData)) return;
           const files = clipboardFiles(e.clipboardData).filter((file) => file.type.startsWith("image/"));
           if (!files.length) return;
           e.preventDefault();

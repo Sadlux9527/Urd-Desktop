@@ -63,6 +63,7 @@ import {
   type Att,
 } from "../attach/extract";
 import { clipboardFiles, IMAGE_BYTES, IMAGE_MIME, IMAGE_TYPES, shrinkToSend } from "../attach/image";
+import { pasteWantsText } from "../attach/paste";
 import { atPath, baseName, extOf, keys } from "../paths";
 import { buildBlock, isQuote, joinMessage, splitMessage, type SentAttachment } from "../attach/format";
 import { attachmentBlocks, blindPages, composeMessage, ownPictures } from "../attach/outgoing";
@@ -810,8 +811,10 @@ export function Composer({ home }: { home?: boolean }) {
     };
     r.readAsDataURL(f);
   };
-  /** 粘贴事件里带的文件。访达里复制的找回原路径，和拖进来一样处理；截图这类没有路径的直接读内容。处理了返回 true。 */
+  /** 粘贴事件里带的文件（表格、Word 那种文字带预览图的除外）。访达里复制的找回原路径，和拖进来一样处理；截图这类没有路径的直接读内容。处理了返回 true。 */
   const pasteFiles = (e: Pick<ClipboardEvent, "clipboardData" | "preventDefault">): boolean => {
+    // 表格、Word 复制带着预览图：按文字交给输入框自己插
+    if (pasteWantsText(e.clipboardData)) return false;
     const files = clipboardFiles(e.clipboardData);
     if (!files.length) return false;
     e.preventDefault();
