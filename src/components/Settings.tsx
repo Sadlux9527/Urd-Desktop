@@ -101,6 +101,7 @@ export function SettingsModal() {
   useModalLayer(modal, { open: !!tab, onEscape: closeSettings });
   const account = useC2((s) => s.prefs.active);
   const instDraft = useHasDraft(`${account}::inst`);
+  const cloudMemoryDraft = useHasDraft(`${account}::mem::`);
   const mcpbDraft = useHasDraft("mcpb");
 
   if (!tab) return null;
@@ -135,6 +136,7 @@ export function SettingsModal() {
                     {t.id === "support" && unread > 0 ? ` (${unread})` : ""}
                     {t.id === "instructions" && instDraft && <DraftDot />}
                     {t.id === "mcp" && mcpbDraft && <DraftDot />}
+                    {t.id === "cloud" && cloudMemoryDraft && <DraftDot />}
                   </button>
                 ))}
             </div>

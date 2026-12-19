@@ -11,11 +11,27 @@ import { fmtChars } from "./Attach";
 import { listTitle } from "../title";
 import { PopItem, Popover, Segments, ask, menuKeys } from "./ui";
 import { useModalLayer } from "../modal-layer";
-import { useEditDraft, useHasDraft } from "../edit-drafts";
+import { useEditDraft, useHasDraft, type EditDraft } from "../edit-drafts";
 import { DraftBar, DraftDot } from "./DraftBar";
 
 /** 项目资料不分账号（按文件夹共用），草稿键也不带账号 */
 const notesKey = (pid: string) => `proj::${pid}::notes`;
+const designKey = (pid: string, n: number) => `proj::${pid}::design::v${n}`;
+type DesignDraft = { tokens: string; usage: string; comps: P.RefComp[] };
+const equalDesignDraft = (a: DesignDraft, b: DesignDraft) =>
+  a.tokens === b.tokens && a.usage === b.usage && JSON.stringify(a.comps) === JSON.stringify(b.comps);
+const sourceRowClass = (status: string) => {
+  if (status === "failed" || status === "missing") return " is-bad";
+  return status === "partial" ? " is-warn" : "";
+};
+const decisionOrigin = (title?: string, session?: string | null) => {
+  if (title) return `来自「${listTitle(title)}」`;
+  return session ? "来自一个对话" : "手动添加";
+};
+const decisionAction = (saving: boolean, edit?: P.Decision) => {
+  if (saving) return "保存中…";
+  return edit ? "保存" : "记下";
+};
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
@@ -43,6 +59,7 @@ export function ProjectPage() {
   const modal = useRef<HTMLDivElement>(null);
   useModalLayer(modal, { open: !!page, onEscape: () => P.useProject.getState().closePage() });
   const notesDraft = useHasDraft(proj ? notesKey(proj.id) : null);
+  const designDraft = useHasDraft(proj ? `proj::${proj.id}::design::` : null);
 
   useEffect(() => {
     if (!page) {
@@ -91,23 +108,14 @@ export function ProjectPage() {
         aria-modal="true"
         aria-label={`项目资料：${name}`}
       >
-        <aside className="set-nav">
-          <div className="set-nav-title" title={proj?.real ?? page.folder}>
-            {name}
-          </div>
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={"set-nav-item" + (page.tab === t.id ? " cur" : "")}
-              aria-current={page.tab === t.id || undefined}
-              onClick={() => openPage(page.folder, t.id)}
-            >
-              {t.label}
-              {t.id === "notes" && notesDraft && <DraftDot />}
-            </button>
-          ))}
-        </aside>
+        <ProjectTabs
+          page={page}
+          project={proj}
+          notesDraft={notesDraft}
+          designDraft={designDraft}
+          openPage={openPage}
+          name={name}
+        />
         <section className="set-main">
           <header className="set-top">
             <h2>{TABS.find((t) => t.id === page.tab)?.label}</h2>
@@ -116,34 +124,91 @@ export function ProjectPage() {
             </button>
           </header>
           <div className="set-scroll">
-            {ok === false ? (
-              <div className="set-pane">
-                <p className="p-empty">这个窗口连不上本机，读不了项目资料。</p>
-              </div>
-            ) : err ? (
-              <div className="set-pane">
-                <p className="p-err">{err}</p>
-              </div>
-            ) : !proj ? (
-              <div className="set-pane">
-                <p className="p-empty">读取中…</p>
-              </div>
-            ) : (
-              <>
-                {page.tab === "sources" && <SourcesTab folder={page.folder} pid={proj.id} />}
-                {page.tab === "notes" && <NotesTab folder={page.folder} pid={proj.id} />}
-                {page.tab === "memory" && <MemoryTab folder={page.folder} pid={proj.id} />}
-                {page.tab === "design" && <DesignTab folder={page.folder} pid={proj.id} />}
-                <p className="set-d proj-where">
-                  项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}
-                  按文件夹区分，换账号也共用
-                </p>
-              </>
-            )}
+            <ProjectPageContent ok={ok} err={err} proj={proj} page={page} />
           </div>
         </section>
       </div>
     </div>
+  );
+}
+
+function ProjectTabs({
+  page,
+  project,
+  notesDraft,
+  designDraft,
+  openPage,
+  name,
+}: {
+  page: { folder: string; tab: P.ProjTab };
+  project: { id: string; real: string } | null;
+  notesDraft: boolean;
+  designDraft: boolean;
+  openPage: (folder: string, tab: P.ProjTab) => void;
+  name: string;
+}) {
+  return (
+    <aside className="set-nav">
+      <div className="set-nav-title" title={project?.real ?? page.folder}>
+        {name}
+      </div>
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={"set-nav-item" + (page.tab === t.id ? " cur" : "")}
+          aria-current={page.tab === t.id || undefined}
+          onClick={() => openPage(page.folder, t.id)}
+        >
+          {t.label}
+          {t.id === "notes" && notesDraft && <DraftDot />}
+          {t.id === "design" && designDraft && <DraftDot />}
+        </button>
+      ))}
+    </aside>
+  );
+}
+
+function ProjectPageContent({
+  ok,
+  err,
+  proj,
+  page,
+}: {
+  ok: boolean | null;
+  err: string;
+  proj: { info: P.ProjectInfo | null; id: string; real: string; dataDir: string } | null;
+  page: { folder: string; tab: P.ProjTab };
+}) {
+  if (ok === false)
+    return (
+      <div className="set-pane">
+        <p className="p-empty">这个窗口连不上本机，读不了项目资料。</p>
+      </div>
+    );
+  if (err)
+    return (
+      <div className="set-pane">
+        <p className="p-err">{err}</p>
+      </div>
+    );
+  if (!proj)
+    return (
+      <div className="set-pane">
+        <p className="p-empty">读取中…</p>
+      </div>
+    );
+  return (
+    <>
+      {page.tab === "sources" && <SourcesTab folder={page.folder} pid={proj.id} />}
+      {page.tab === "notes" && <NotesTab folder={page.folder} pid={proj.id} />}
+      {page.tab === "memory" && <MemoryTab folder={page.folder} pid={proj.id} />}
+      {page.tab === "design" && <DesignTab folder={page.folder} pid={proj.id} />}
+      <p className="set-d proj-where">
+        项目文件夹：{proj.real} · {proj.dataDir && `数据在 ${proj.dataDir}/projects/${proj.id}/ · `}
+        按文件夹区分，换账号也共用
+      </p>
+    </>
   );
 }
 
@@ -281,13 +346,7 @@ function SourcesTab({ folder, pid }: { folder: string; pid: string }) {
       {list && !list.length && <div className="p-empty">还没有固定资料。</div>}
       <div className="proj-list">
         {list?.map((s) => (
-          <div
-            key={s.id}
-            className={
-              "proj-row" +
-              (s.status === "failed" || s.status === "missing" ? " is-bad" : s.status === "partial" ? " is-warn" : "")
-            }
-          >
+          <div key={s.id} className={"proj-row" + sourceRowClass(s.status)}>
             <div className="proj-row-main">
               <div className="proj-row-title" title={s.path}>
                 {s.name}
@@ -516,7 +575,7 @@ function MemoryTab({ folder, pid }: { folder: string; pid: string }) {
               <div className="proj-row-meta">
                 {[
                   when(d.created),
-                  d.sessionTitle ? `来自「${listTitle(d.sessionTitle)}」` : d.session ? "来自一个对话" : "手动添加",
+                  decisionOrigin(d.sessionTitle, d.session),
                   d.status !== "active" ? STATUS_LABEL[d.status] : "",
                   d.replaces && byId.get(d.replaces) ? `更正了「${clip(byId.get(d.replaces)!.text, 20)}」` : "",
                 ]
@@ -561,112 +620,47 @@ const SAMPLE_TOKENS = {
   font: { $type: "fontFamily", body: { $value: ["-apple-system", "PingFang SC", "sans-serif"] } },
 };
 
-function DesignTab({ folder, pid }: { folder: string; pid: string }) {
-  const { data: meta } = useLoad(() => P.designMeta(pid), [pid]);
-  const [viewN, setViewN] = useState<number | null>(null);
-  const n = viewN ?? meta?.current ?? 0;
-  const { data: ver } = useLoad(() => (n ? P.readDesign(pid, n) : Promise.resolve(null)), [pid, n]);
-  const [tokens, setTokens] = useState<string | null>(null);
-  const [usage, setUsage] = useState<string | null>(null);
-  const [comps, setComps] = useState<P.RefComp[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [pickOpen, setPickOpen] = useState(false);
-  const [arts, setArts] = useState<A.ArtMeta[]>([]);
-  const pickBtn = useRef<HTMLButtonElement>(null);
+type ParsedDesignTokens = { tokens: unknown | null; error: string };
+type DesignDraftState = EditDraft<DesignDraft>;
+const parseDesignTokens = (text: string): ParsedDesignTokens => {
+  if (!text.trim()) return { tokens: {}, error: "" };
+  try {
+    return { tokens: JSON.parse(text) as unknown, error: "" };
+  } catch (e) {
+    return { tokens: null, error: errText(e) };
+  }
+};
 
-  // 换了查看的版本：编辑区回到那一版
-  useEffect(() => {
-    setTokens(null);
-    setUsage(null);
-    setComps(null);
-  }, [n]);
-  const tokText = tokens ?? (ver ? JSON.stringify(ver.tokens, null, 2) : "");
-  const useText = usage ?? ver?.usage ?? "";
-  const compList = comps ?? ver?.components ?? [];
-  const dirty = tokens !== null || usage !== null || comps !== null;
-
-  const parsed = useMemo(() => {
-    if (!tokText.trim()) return { tokens: {}, error: "" };
-    try {
-      return { tokens: JSON.parse(tokText) as unknown, error: "" };
-    } catch (e) {
-      return { tokens: null, error: errText(e) };
-    }
-  }, [tokText]);
-  const css = useMemo(() => (parsed.tokens ? P.tokensToCss(parsed.tokens) : null), [parsed.tokens]);
-
-  const save = async () => {
-    if (!parsed.tokens) return;
-    setSaving(true);
-    setMsg("");
-    try {
-      const v = await P.saveDesign(folder, { tokens: parsed.tokens, usage: useText, components: compList });
-      setViewN(null);
-      setTokens(null);
-      setUsage(null);
-      setComps(null);
-      setMsg(`已存为 v${v.n}。之后生成的成品用这一版，之前的成品还是原来那版。`);
-    } catch (e) {
-      setMsg("没存上：" + errText(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const openPick = async () => {
-    setPickOpen(!pickOpen);
-    if (!pickOpen) setArts(await A.list().catch(() => []));
-  };
-  const addComp = async (m: A.ArtMeta) => {
-    setPickOpen(false);
-    try {
-      const source = await A.readSource(m, m.current);
-      setComps([
-        ...compList.filter((c) => c.artifact !== m.id),
-        { artifact: m.id, title: m.title, kind: m.versions.find((v) => v.n === m.current)?.kind ?? m.kind, source },
-      ]);
-    } catch (e) {
-      setMsg("读不到这个成品：" + errText(e));
-    }
-  };
-
+function DesignTokensEditor({
+  text,
+  parsed,
+  css,
+  draft,
+  server,
+}: {
+  text: string;
+  parsed: ParsedDesignTokens;
+  css: ReturnType<typeof P.tokensToCss> | null;
+  draft: DesignDraftState;
+  server: DesignDraft;
+}) {
   return (
-    <div className="set-pane">
-      <div className="set-head-row">
-        <div className="set-d">
-          {meta?.current
-            ? `当前 v${meta.current}（${when(meta.versions.find((v) => v.n === meta.current)?.at ?? 0)}）。`
-            : "还没有设计规范。"}
-          这里的 tokens 会变成 CSS 变量，注入这个文件夹里对话生成的成品页面；新对话第一条消息里也会告诉 Claude
-          用这些变量。每次保存是新的一版，成品记着自己用的是哪一版。
-        </div>
-        {meta && meta.versions.length > 1 && (
-          <div className="set-actions">
-            <label className="p-muted" htmlFor="proj-ver">
-              查看
-            </label>
-            <select id="proj-ver" className="set-sel" value={n} onChange={(e) => setViewN(Number(e.target.value))}>
-              {[...meta.versions].reverse().map((v) => (
-                <option key={v.n} value={v.n}>
-                  v{v.n}
-                  {v.n === meta.current ? "（当前）" : ""} · {when(v.at)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
+    <>
       <h3 className="proj-h">Tokens（Design Tokens 格式 JSON）</h3>
       <textarea
         className="set-textarea proj-code"
         rows={12}
         spellCheck={false}
-        value={tokText}
+        value={text}
         placeholder='{ "color": { "$type": "color", "primary": { "$value": "#1a5cff" } } }'
-        onChange={(e) => setTokens(e.target.value)}
+        onChange={(e) => draft.set((prev) => ({ ...(prev ?? server), tokens: e.target.value }))}
       />
-      {!tokText.trim() && (
-        <button type="button" className="p-btn" onClick={() => setTokens(JSON.stringify(SAMPLE_TOKENS, null, 2))}>
+      {!text.trim() && (
+        <button
+          type="button"
+          className="p-btn"
+          onClick={() => draft.set((prev) => ({ ...(prev ?? server), tokens: JSON.stringify(SAMPLE_TOKENS, null, 2) }))}
+        >
           填入示例
         </button>
       )}
@@ -691,14 +685,101 @@ function DesignTab({ folder, pid }: { folder: string; pid: string }) {
       {css && css.skipped.length > 0 && (
         <div className="p-muted">这些 token 是组合值或格式不认识，没生成变量：{css.skipped.join("、")}</div>
       )}
+    </>
+  );
+}
+
+function DesignUsageEditor({ text, draft, server }: { text: string; draft: DesignDraftState; server: DesignDraft }) {
+  return (
+    <>
       <h3 className="proj-h">使用说明</h3>
       <textarea
         className="set-textarea"
         rows={4}
-        value={useText}
+        value={text}
         placeholder="例如：主按钮用 --color-primary 底、--color-on-primary 字，圆角 --radius-button；一页最多一个主按钮。"
-        onChange={(e) => setUsage(e.target.value)}
+        onChange={(e) => draft.set((prev) => ({ ...(prev ?? server), usage: e.target.value }))}
       />
+    </>
+  );
+}
+
+function DesignComponentRow({ comp, onRemove }: { comp: P.RefComp; onRemove: () => void }) {
+  return (
+    <div className="proj-row">
+      <div className="proj-row-main">
+        <div className="proj-row-title">{comp.title}</div>
+        <div className="proj-row-meta">
+          {comp.kind.toUpperCase()} · {fmtChars(comp.source.length)} · 存的是加进来那一刻的源码
+        </div>
+      </div>
+      <div className="proj-row-acts">
+        <button type="button" className="p-btn" onClick={onRemove}>
+          去掉
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DesignComponentsEditor({
+  comps,
+  draft,
+  server,
+  setMsg,
+}: {
+  comps: P.RefComp[];
+  draft: DesignDraftState;
+  server: DesignDraft;
+  setMsg: (msg: string) => void;
+}) {
+  const addComp = async (m: A.ArtMeta) => {
+    try {
+      const source = await A.readSource(m, m.current);
+      draft.set((prev) => ({
+        ...(prev ?? server),
+        comps: [
+          ...(prev ?? server).comps.filter((c) => c.artifact !== m.id),
+          { artifact: m.id, title: m.title, kind: m.versions.find((v) => v.n === m.current)?.kind ?? m.kind, source },
+        ],
+      }));
+    } catch (e) {
+      setMsg("读不到这个成品：" + errText(e));
+    }
+  };
+  return (
+    <>
+      <DesignComponentPicker onPick={addComp} />
+      {!comps.length && (
+        <div className="p-muted">没有参考组件。可以把一个做好的按钮、卡片存成成品再加进来，新对话会照着它做。</div>
+      )}
+      <div className="proj-list">
+        {comps.map((comp) => (
+          <DesignComponentRow
+            key={comp.artifact}
+            comp={comp}
+            onRemove={() =>
+              draft.set((prev) => ({
+                ...(prev ?? server),
+                comps: (prev ?? server).comps.filter((x) => x.artifact !== comp.artifact),
+              }))
+            }
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+function DesignComponentPicker({ onPick }: { onPick: (m: A.ArtMeta) => void }) {
+  const [open, setOpen] = useState(false);
+  const [arts, setArts] = useState<A.ArtMeta[]>([]);
+  const pickBtn = useRef<HTMLButtonElement>(null);
+  const toggle = async () => {
+    setOpen(!open);
+    if (!open) setArts(await A.list().catch(() => []));
+  };
+  return (
+    <>
       <div className="set-head-row">
         <h3 className="proj-h">参考组件</h3>
         <button
@@ -706,70 +787,148 @@ function DesignTab({ folder, pid }: { folder: string; pid: string }) {
           type="button"
           className="p-btn"
           aria-haspopup="menu"
-          aria-expanded={pickOpen}
-          onClick={openPick}
+          aria-expanded={open}
+          onClick={toggle}
         >
           从成品添加…
         </button>
       </div>
-      <Popover open={pickOpen} onClose={() => setPickOpen(false)} anchor={pickBtn} side="below-left" label="选一个成品">
+      <Popover open={open} onClose={() => setOpen(false)} anchor={pickBtn} side="below-left" label="选一个成品">
         <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           {!arts.length && <div className="pop-note">还没有成品。回复里的代码块上点「预览成品」就会有。</div>}
           {arts.map((m) => (
-            <PopItem key={m.id} onClick={() => addComp(m)} desc={`v${m.current} · ${when(m.updated)}`}>
+            <PopItem
+              key={m.id}
+              onClick={() => {
+                setOpen(false);
+                onPick(m);
+              }}
+              desc={`v${m.current} · ${when(m.updated)}`}
+            >
               {m.title}
             </PopItem>
           ))}
         </div>
       </Popover>
-      {!compList.length && (
-        <div className="p-muted">没有参考组件。可以把一个做好的按钮、卡片存成成品再加进来，新对话会照着它做。</div>
+    </>
+  );
+}
+
+function DesignVersionHeader({
+  meta,
+  n,
+  onChange,
+}: {
+  meta: P.DesignMeta | null;
+  n: number;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <div className="set-head-row">
+      <div className="set-d">
+        {meta?.current
+          ? `当前 v${meta.current}（${when(meta.versions.find((v) => v.n === meta.current)?.at ?? 0)}）。`
+          : "还没有设计规范。"}
+        这里的 tokens 会变成 CSS 变量，注入这个文件夹里对话生成的成品页面；新对话第一条消息里也会告诉 Claude
+        用这些变量。每次保存是新的一版，成品记着自己用的是哪一版。
+      </div>
+      {meta && meta.versions.length > 1 && (
+        <div className="set-actions">
+          <label className="p-muted" htmlFor="proj-ver">
+            查看
+          </label>
+          <select id="proj-ver" className="set-sel" value={n} onChange={(e) => onChange(Number(e.target.value))}>
+            {[...meta.versions].reverse().map((v) => (
+              <option key={v.n} value={v.n}>
+                v{v.n}
+                {v.n === meta.current ? "（当前）" : ""} · {when(v.at)}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
-      <div className="proj-list">
-        {compList.map((c) => (
-          <div key={c.artifact} className="proj-row">
-            <div className="proj-row-main">
-              <div className="proj-row-title">{c.title}</div>
-              <div className="proj-row-meta">
-                {c.kind.toUpperCase()} · {fmtChars(c.source.length)} · 存的是加进来那一刻的源码
-              </div>
-            </div>
-            <div className="proj-row-acts">
-              <button
-                type="button"
-                className="p-btn"
-                onClick={() => setComps(compList.filter((x) => x.artifact !== c.artifact))}
-              >
-                去掉
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="set-actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={saving || !!parsed.error || (!dirty && !!meta?.current && n === meta.current)}
-          onClick={save}
-        >
-          {saving ? "保存中…" : `保存为 v${(meta ? Math.max(0, ...meta.versions.map((v) => v.n)) : 0) + 1}`}
-        </button>
-        {dirty && (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              setTokens(null);
-              setUsage(null);
-              setComps(null);
-            }}
-          >
-            放弃修改
-          </button>
-        )}
-        {msg && <span className="set-ok">{msg}</span>}
-      </div>
+    </div>
+  );
+}
+
+function DesignSaveActions({
+  label,
+  disabled,
+  msg,
+  onSave,
+}: {
+  label: string;
+  disabled: boolean;
+  msg: string;
+  onSave: () => void;
+}) {
+  return (
+    <div className="set-actions">
+      <button type="button" className="primary" disabled={disabled} onClick={onSave}>
+        {label}
+      </button>
+      {msg && <span className="set-ok">{msg}</span>}
+    </div>
+  );
+}
+
+function DesignTab({ folder, pid }: { folder: string; pid: string }) {
+  const { data: meta, err } = useLoad(async () => (await P.designMeta(pid)) ?? { current: 0, versions: [] }, [pid]);
+  const [viewN, setViewN] = useState<number | null>(null);
+  const n = viewN ?? meta?.current ?? 0;
+  const { data: ver, err: verErr } = useLoad(() => (n ? P.readDesign(pid, n) : Promise.resolve(null)), [pid, n]);
+  const loadedVer = ver && ver.n === n ? ver : null;
+  const serverDraft = useMemo<DesignDraft>(
+    () => ({
+      tokens: loadedVer ? JSON.stringify(loadedVer.tokens, null, 2) : "",
+      usage: loadedVer?.usage ?? "",
+      comps: loadedVer?.components ?? [],
+    }),
+    [loadedVer],
+  );
+  const ready = !!meta && (n === 0 || !!loadedVer);
+  const draft = useEditDraft(ready ? designKey(pid, n) : null, ready ? serverDraft : null, equalDesignDraft);
+  const { tokens: tokText, usage: useText, comps: compList } = draft.value ?? serverDraft;
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const parsed = useMemo(() => parseDesignTokens(tokText), [tokText]);
+  const css = useMemo(() => (parsed.tokens ? P.tokensToCss(parsed.tokens) : null), [parsed.tokens]);
+
+  const save = async () => {
+    if (!parsed.tokens) return;
+    setSaving(true);
+    setMsg("");
+    try {
+      const v = await P.saveDesign(folder, { tokens: parsed.tokens, usage: useText, components: compList });
+      draft.discard();
+      setViewN(null);
+      setMsg(`已存为 v${v.n}。之后生成的成品用这一版，之前的成品还是原来那版。`);
+    } catch (e) {
+      setMsg("没存上：" + errText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="set-pane">
+      <DesignVersionHeader meta={meta} n={n} onChange={setViewN} />
+      {ready ? (
+        <>
+          <DesignTokensEditor text={tokText} parsed={parsed} css={css} draft={draft} server={serverDraft} />
+          <DesignUsageEditor text={useText} draft={draft} server={serverDraft} />
+          <DesignComponentsEditor comps={compList} draft={draft} server={serverDraft} setMsg={setMsg} />
+          <DraftBar draft={draft} />
+          <DesignSaveActions
+            label={saving ? "保存中…" : `保存为 v${(meta ? Math.max(0, ...meta.versions.map((v) => v.n)) : 0) + 1}`}
+            disabled={saving || !!parsed.error || (!draft.dirty && !!meta?.current && n === meta.current)}
+            msg={msg}
+            onSave={save}
+          />
+        </>
+      ) : (
+        <NotLoaded err={err || verErr} />
+      )}
     </div>
   );
 }
@@ -929,7 +1088,7 @@ export function DecisionDialog() {
             取消
           </button>
           <button type="submit" className="primary" disabled={saving || !text.trim()}>
-            {saving ? "保存中…" : draft.edit ? "保存" : "记下"}
+            {decisionAction(saving, draft.edit)}
           </button>
         </div>
       </form>

@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { control, transport } from "../bridge";
 import { translateServerText } from "./server-text";
+import { saveFailed, savingDraft, settleDraft } from "../edit-drafts";
 
 export interface MemFile {
   project: string;
@@ -78,6 +79,7 @@ function send(msg: Record<string, unknown>) {
 }
 
 function fail(text: string) {
+  failPendingMemorySave();
   set((s) => ({
     error: text,
     cloudBusy: false,
@@ -147,7 +149,17 @@ export function getMemory() {
   set({ memBusy: "get" });
   send({ t: "memory_get" });
 }
-export function saveMemory(f: MemFile, text: string) {
+/** 发出去还没回执的记忆保存：回执到了（设置页关着也算）就清草稿，失败、断线、换账号就不再等 */
+let pendingMemorySave: { key: string; project: string; name: string } | null = null;
+function failPendingMemorySave() {
+  if (pendingMemorySave) saveFailed(pendingMemorySave.key);
+  pendingMemorySave = null;
+}
+export function saveMemory(f: MemFile, text: string, account: string) {
+  failPendingMemorySave();
+  const key = `${account}::mem::${f.project}/${f.name}`;
+  savingDraft(key, text);
+  pendingMemorySave = { key, project: f.project, name: f.name };
   set({ memBusy: f.name, error: "" });
   send({ t: "memory_set", project: f.project, name: f.name, text });
 }
@@ -175,9 +187,20 @@ export function changePlugin(kind: "plugin_install" | "plugin_remove", id: strin
 
 // ---- 收消息（store.ts 的 onChat 调） ----
 /** memory / plugins 由这里收下（返回 true）；cloud / account 只放开忙碌状态，store 照常存 */
+function onMemoryMsg(v: any) {
+  const next = v.state || { files: [] };
+  const p = pendingMemorySave;
+  const matched = p && next.files?.find((file: MemFile) => file.project === p.project && file.name === p.name);
+  if (p && matched) {
+    settleDraft(p.key, matched.text);
+    pendingMemorySave = null;
+  }
+  set({ memory: next, memBusy: "" });
+}
+
 export function onSettingsMsg(v: any): boolean {
   if (v.t === "memory") {
-    set({ memory: v.state || { files: [] }, memBusy: "" });
+    onMemoryMsg(v);
     return true;
   }
   if (v.t === "plugins") {
@@ -225,11 +248,13 @@ export function onSettingsError(text: string, account: any, here: boolean): { ha
 
 /** 断线：发出去的不会再有回答了，按钮都放开 */
 export function offlineCloudSet() {
+  failPendingMemorySave();
   set({ cloudBusy: false, acctBusy: false, plugBusy: "", memBusy: "" });
 }
 
 /** 换账号：这些都是上一个账号的 */
 export function resetCloudSet() {
+  failPendingMemorySave();
   set({
     memory: null,
     memBusy: "",

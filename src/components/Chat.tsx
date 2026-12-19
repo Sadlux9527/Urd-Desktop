@@ -26,6 +26,7 @@ import {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { convCloud, folderOf, MOVE_TO_MODEL, overtimeMargin, useC2 } from "../store";
+import { draftValue, useEditDraft } from "../edit-drafts";
 import { useUiPrefs } from "../ui-prefs";
 import type { Item } from "../timeline";
 import { codeWrap } from "../markdown";
@@ -181,8 +182,15 @@ const UserMsg = memo(function UserMsg({
     [...parts.attachments.map((a) => a.raw), typed, parts.tail].filter((x) => x.trim()).join("\n\n");
   const long = shown.split("\n").length > 12 || shown.length > 1200;
   const [fold, setFold] = useState(long);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(shown);
+  const account = useC2((s) => s.prefs.active);
+  const draftKey = session && item.mark !== undefined ? `${account}::${session}::msg::${item.mark}::${item.at}` : null;
+  const editDraft = useEditDraft(draftKey, shown);
+  const [localDraft, setLocalDraft] = useState(shown);
+  const [editing, setEditing] = useState(() => draftKey !== null && draftValue(draftKey) !== undefined);
+  useEffect(() => {
+    if (draftKey && draftValue(draftKey) !== undefined) setEditing(true);
+  }, [draftKey]);
+  const draft = draftKey ? (editDraft.value ?? shown) : localDraft;
   const [saving, setSaving] = useState(false);
   const edRef = useRef<HTMLTextAreaElement>(null);
   const on = useC2(
@@ -222,6 +230,7 @@ const UserMsg = memo(function UserMsg({
     try {
       await useC2.getState().send(next, [], session, { session: session!, at: item.mark!, atMs: item.at * 1000 });
       setEditing(false);
+      editDraft.discard();
     } catch {
       /* store 已提示 */
     } finally {
@@ -250,7 +259,8 @@ const UserMsg = memo(function UserMsg({
             value={draft}
             disabled={saving}
             onChange={(e) => {
-              setDraft(e.target.value);
+              if (draftKey) editDraft.set(e.target.value);
+              else setLocalDraft(e.target.value);
               e.target.style.height = "auto";
               e.target.style.height = Math.min(e.target.scrollHeight, 320) + "px";
             }}
@@ -259,7 +269,8 @@ const UserMsg = memo(function UserMsg({
               if (e.key === "Escape") {
                 e.preventDefault();
                 setEditing(false);
-                setDraft(shown);
+                if (draftKey) editDraft.discard();
+                setLocalDraft(shown);
               } else if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 commitInlineEdit();
@@ -274,7 +285,8 @@ const UserMsg = memo(function UserMsg({
               disabled={saving}
               onClick={() => {
                 setEditing(false);
-                setDraft(shown);
+                if (draftKey) editDraft.discard();
+                setLocalDraft(shown);
               }}
             >
               取消
@@ -320,7 +332,7 @@ const UserMsg = memo(function UserMsg({
                   title="原地编辑并从这里重来"
                   busyTitle="等这一轮停下来再编辑"
                   onClick={() => {
-                    setDraft(shown);
+                    if (!draftKey) setLocalDraft(shown);
                     setEditing(true);
                   }}
                 >

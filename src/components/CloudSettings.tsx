@@ -29,6 +29,10 @@ import { Switch, ask } from "./ui";
 import { WaitDots } from "./WaitDots";
 import { SettingRow as Row } from "./settings/SettingRow";
 import { day, when } from "./settings/dates";
+import { useEditDraft } from "../edit-drafts";
+import { DraftBar } from "./DraftBar";
+
+const memoryKey = (account: string, f: MemFile) => `${account}::mem::${f.project}/${f.name}`;
 
 function SetError() {
   const error = useCloudSet((s) => s.error);
@@ -295,10 +299,9 @@ function OtherAgentsSec() {
 
 // ---- 记忆 ----
 function MemItem({ f, busy }: { f: MemFile; busy: string }) {
-  const [draft, setDraft] = useState(f.text);
-  useEffect(() => {
-    setDraft(f.text);
-  }, [f.text, f.modified]);
+  const account = useC2((s) => s.prefs.active);
+  const draft = useEditDraft(memoryKey(account, f), f.text);
+  const text = draft.value ?? f.text;
   return (
     <details className="cs-mem" data-cloud="mem">
       <summary>
@@ -310,16 +313,17 @@ function MemItem({ f, busy }: { f: MemFile; busy: string }) {
       <textarea
         className="set-textarea"
         rows={6}
-        value={draft}
+        value={text}
         aria-label={`记忆 ${f.name}`}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => draft.set(e.target.value)}
       />
+      <DraftBar draft={draft} />
       <div className="set-actions">
         <button
           type="button"
           className="primary"
-          disabled={!!busy || draft === f.text}
-          onClick={() => saveMemory(f, draft)}
+          disabled={!!busy || !draft.dirty}
+          onClick={() => saveMemory(f, text, account)}
         >
           {busy === f.name ? "保存中…" : "保存"}
         </button>
@@ -337,6 +341,7 @@ function MemItem({ f, busy }: { f: MemFile; busy: string }) {
               }))
             )
               return;
+            draft.discard();
             deleteMemory(f);
           }}
         >

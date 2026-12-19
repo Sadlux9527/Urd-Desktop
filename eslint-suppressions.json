@@ -475,10 +475,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 5
-    },
-    "no-nested-ternary": {
-      "count": 5
+      "count": 3
     }
   },
   "src/components/QuickEntry.tsx": {
