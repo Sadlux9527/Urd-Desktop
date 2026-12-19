@@ -127,3 +127,13 @@ test("切账号以后，云端的 Git 那块不再是旧账号的仓库", async 
   await expect.poll(() => state().prefs.active).toBe("c2");
   await expect.element(page.getByText("旧账号的项目")).not.toBeInTheDocument();
 });
+
+test("查仓库查到一半切账号，新账号的 Git 那块不出现旧请求的报错", async () => {
+  await show(<CloudChangesTab all={[]} />);
+  await userEvent.click(page.getByRole("button", { name: "查看仓库" }));
+  await expect.poll(() => got("shell_run")).toHaveLength(1);
+  await state().switchAccount("c2");
+  await expect.poll(() => state().prefs.active).toBe("c2");
+  await expect.element(page.getByRole("button", { name: "查看仓库" })).toBeEnabled();
+  expect(page.getByText("已切换账号").query()).toBeNull();
+});

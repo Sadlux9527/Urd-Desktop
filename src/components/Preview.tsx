@@ -18,7 +18,7 @@ import {
 } from "../cloud/ports";
 import { useConn } from "../core/conn";
 import { baseName } from "../paths";
-import { convCloud, useC2 } from "../store";
+import { convCloud, folderOf, useC2 } from "../store";
 import {
   activeTab,
   classifyUrl,
@@ -181,7 +181,16 @@ export function PreviewTab({
   const [launch, setLaunch] = useState<LaunchInfo>({ configs: [], error: "" });
   const [input, setInput] = useState(cur?.url || "");
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  // 提示按发起时的文件夹记：A 的提示只在 A 显示，切走再切回来还在
+  const [notices, setNotices] = useState<Record<string, Notice>>({});
+  const notice = notices[folder] ?? null;
+  const setNotice = (n: Notice | null, at = folder) =>
+    setNotices((all) => {
+      const next = { ...all };
+      if (n) next[at] = n;
+      else delete next[at];
+      return next;
+    });
   const [busyStart, setBusyStart] = useState("");
   const [picking, setPicking] = useState(false);
   const [pickBusy, setPickBusy] = useState(false);
@@ -280,7 +289,7 @@ export function PreviewTab({
         text: fromPreview ? `页面连续跳外部地址，${ev.url} 没有自动打开。` : `已拦截跳转到外部地址 ${ev.url}。`,
       });
     });
-  }, [shown]);
+  }, [shown, folder]);
 
   // 退出点选或切标签时清掉页面里的高亮框
   useEffect(() => {
@@ -331,7 +340,6 @@ export function PreviewTab({
     if (!adding) setInput(cur?.url || "");
   }, [cur?.id, cur?.url, adding]);
   useEffect(() => {
-    setNotice(null);
     setAdding(false);
     setPicking(false);
   }, [folder]);
@@ -390,13 +398,13 @@ export function PreviewTab({
     setAdding(false);
   };
 
-  const start = async (cfg: LaunchCfg, force = false) => {
+  const start = async (cfg: LaunchCfg, force = false, target = folder) => {
     setBusyStart(cfg.command);
-    setNotice(null);
+    setNotice(null, target);
     try {
-      const r = await startServer(folder, cfg, force);
-      if ("busy" in r) setNotice({ k: "busy", cfg, text: r.message, port: r.busy.port });
-      else if ("error" in r) setNotice({ k: "err", text: `没有启动：${r.error}` });
+      const r = await startServer(target, cfg, force);
+      if ("busy" in r) setNotice({ k: "busy", cfg, text: r.message, port: r.busy.port }, target);
+      else if ("error" in r) setNotice({ k: "err", text: `没有启动：${r.error}` }, target);
     } finally {
       setBusyStart("");
     }
@@ -793,7 +801,7 @@ export function PreviewTab({
               <button
                 type="button"
                 className="p-btn"
-                onClick={() => void start(notice.cfg, true)}
+                onClick={() => void start(notice.cfg, true, folder)}
                 title="服务器自己可能会换一个端口"
               >
                 仍然启动
@@ -870,7 +878,7 @@ export function PreviewTab({
                 if (picked) {
                   addPickedCard(picked, scope);
                   const stNow = useC2.getState();
-                  const curScope = pickScopeKey(stNow.prefs.active, folder, stNow.current);
+                  const curScope = pickScopeKey(stNow.prefs.active, folderOf(stNow), stNow.current);
                   setNotice({
                     k: "info",
                     text:

@@ -7,7 +7,7 @@ import { useC2 } from "../store";
 import { cloudShell, gitCmd, GIT_LIST, okBranch, parseGitList, useGit, type GitRepo } from "../cloud/shell";
 import { highlight } from "../highlight";
 import * as native from "../native";
-import { cloudList, cloudPart, cloudRemove, newId, type CloudEntry } from "../cloud/files";
+import { accountWorkSignal, cloudList, cloudPart, cloudRemove, newId, type CloudEntry } from "../cloud/files";
 import { addUpload, dropUpload, retryUpload, useUploads } from "../cloud/upload";
 import { cloudRecords, cloudSignature, isCloudChange, laterChanges, undoable, type CloudRecord } from "../cloud/panel";
 import { sz } from "../cloud/steps";
@@ -141,10 +141,13 @@ export function CloudChangesTab({ all }: { all: CloudRecord[] }) {
 // ---- Git（云端容器里）----
 // 工作文件夹和下面两层里的仓库：分支、改动，常用几步各一个按钮。每步和输入框的 ! 走同一个 shell_run
 // （一次一条，最长 2 分钟）。规则照原版 panel.js 的 gitBox。
+// 跑的时候切了账号：Git 那块已经清空，旧请求的结果和报错都不写。
 
 async function gitList(quiet: boolean) {
+  const account = accountWorkSignal();
   if (!quiet) useGit.setState({ busy: "list" });
   const a = await cloudShell(GIT_LIST);
+  if (account.aborted) return;
   if (!quiet) useGit.setState({ busy: "" });
   if (a.error) {
     useGit.setState({ out: String(a.error) });
@@ -155,8 +158,10 @@ async function gitList(quiet: boolean) {
 /** refresh：做完重读仓库列表（改了分支 / 提交的）；成功时不刷新的（看改动）把输出留着 */
 async function gitRun(label: string, command: string, refresh: boolean) {
   if (useGit.getState().busy) return;
+  const account = accountWorkSignal();
   useGit.setState({ busy: label, out: "" });
   const a = await cloudShell(command);
+  if (account.aborted) return;
   useGit.setState({ busy: "" });
   if (a.error) useGit.setState({ out: String(a.error) });
   else if (!refresh || a.code)
@@ -428,12 +433,14 @@ export function CloudFilesTab({ head }: { head: React.ReactNode }) {
   const openRef = useRef(openDirs);
   openRef.current = openDirs;
 
+  // 切账号时会重读（上传那边 landed 加一），旧账号那次的结果和「已切换账号」不写
   const load = useCallback(async (rel: string) => {
+    const account = accountWorkSignal();
     try {
       const v = await cloudList(rel);
-      setLists((m) => ({ ...m, [rel]: v }));
+      if (!account.aborted) setLists((m) => ({ ...m, [rel]: v }));
     } catch (e) {
-      setLists((m) => ({ ...m, [rel]: { err: errText(e) } }));
+      if (!account.aborted) setLists((m) => ({ ...m, [rel]: { err: errText(e) } }));
     }
   }, []);
   const reloadAll = useCallback(() => {

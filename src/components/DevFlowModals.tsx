@@ -1,5 +1,5 @@
 // 能力 D 弹窗：旁路提问 /btw（Cmd+;）与跨会话引用/发消息。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useC2 } from "../store";
 import { baseName } from "../paths";
@@ -113,11 +113,16 @@ export function CrossSessionModal() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // 第几次打开：发起引用后关掉又打开，晚到的摘要也不要
+  const openings = useRef(0);
+  const open = !!mode;
 
   const others = sessions.filter((c) => c.id !== current && !c.archived).sort((a, b) => b.updated_at - a.updated_at);
 
+  // 只在从关到开时清：「引用」「发消息」之间切换不动写了一半的消息
   useEffect(() => {
-    if (!mode) return;
+    if (!open) return;
+    openings.current++;
     setErr("");
     setMsg("");
     setTargetId(others[0]?.id || "");
@@ -129,7 +134,7 @@ export function CrossSessionModal() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode]); // 依赖故意没列全
+  }, [open]); // 依赖故意没列全
 
   if (!mode) return null;
 
@@ -139,14 +144,27 @@ export function CrossSessionModal() {
     if (!targetId || busy) return;
     setBusy(true);
     setErr("");
+    const from = useC2.getState();
+    const opening = openings.current;
+    // 弹窗关过、换了账号或对话：结果和报错都不要了
+    const stale = () => {
+      const now = useC2.getState();
+      return (
+        !now.crossOpen ||
+        openings.current !== opening ||
+        now.prefs.active !== from.prefs.active ||
+        now.current !== from.current
+      );
+    };
     try {
       const digest = await fetchSessionDigest(targetId);
+      if (stale()) return;
       const title = displayTitle(target?.title, targetId);
       insertDraft(`\n<referenced-session title="${title}">\n${digest}\n</referenced-session>\n`);
       setCrossOpen(null);
       localNote(`已将对话「${listTitle(target?.title, targetId)}」的摘要附入输入框`);
     } catch (e: any) {
-      setErr(e?.message || String(e));
+      if (!stale()) setErr(e?.message || String(e));
     } finally {
       setBusy(false);
     }
