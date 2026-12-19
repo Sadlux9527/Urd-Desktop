@@ -37,7 +37,6 @@ function AccountMenu({ label, row }: { label: string; row: React.RefObject<HTMLD
   const { switchAccount } = useC2.getState();
   const untested = !!c2 && !c2.tested;
   const btn = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; name: string } | null>(null);
   const go = useRef<HTMLButtonElement>(null);
@@ -63,14 +62,9 @@ function AccountMenu({ label, row }: { label: string; row: React.RefObject<HTMLD
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy || (accounts.length === 0 && !isCoreMode)}
-        onClick={(e) => {
-          const next = !open;
-          setOpen(next);
+        onClick={() => {
+          setOpen(!open);
           setConfirm(null);
-          if (next && e.detail === 0)
-            requestAnimationFrame(() =>
-              list.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(),
-            );
         }}
         title={accounts.length > 1 ? "切换账号" : "账号"}
       >
@@ -86,7 +80,7 @@ function AccountMenu({ label, row }: { label: string; row: React.RefObject<HTMLD
         className="acctpop"
         label="切换账号"
       >
-        <div ref={list} role="menu" className="pop-body" onKeyDown={menuKeys}>
+        <div role="menu" className="pop-body" onKeyDown={menuKeys}>
           {confirm && (
             <>
               <div className="acct-confirm" role="status">

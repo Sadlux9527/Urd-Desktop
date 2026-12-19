@@ -41,6 +41,33 @@ export function subscribePopovers(fn: () => void): () => void {
   };
 }
 
+// 最近一次输入是不是在按钮这类控件上按的键：是就算键盘打开，菜单把焦点放进第一项。
+// 不看「焦点在不在触发按钮上」（Chromium 点按钮会聚焦，WebKit 不会），也不靠 :focus-visible（Safari 15.0～15.3 不认）。
+// 在输入框里打字不算：打完字程序自己打开的菜单（交接摘要好了弹「用哪个助手」）不能把焦点从输入框抢走
+let byKeyboard = false;
+const typingIn = (t: EventTarget | null) =>
+  t instanceof HTMLTextAreaElement ||
+  (t instanceof HTMLInputElement && !/^(button|checkbox|radio|submit|reset|range|color|file)$/.test(t.type)) ||
+  (t instanceof HTMLElement && t.isContentEditable);
+if (typeof window !== "undefined") {
+  // 挂 window 捕获：比各个 Popover 自己在 window 上拦 Esc 的监听先到
+  addEventListener("keydown", (e) => (byKeyboard = !typingIn(e.target)), true);
+  addEventListener("pointerdown", () => (byKeyboard = false), true);
+  // VoiceOver（VO+空格）直接派发 detail 为 0 的 click，不经过 keydown
+  addEventListener(
+    "click",
+    (e) => {
+      if (e.detail === 0 && e.target instanceof Element && e.target.closest('button, [role="button"]'))
+        byKeyboard = true;
+    },
+    true,
+  );
+}
+/** 菜单里先给焦点的：有搜索框先给搜索框（工作区菜单的搜索框在菜单上面），没有就第一个能用的项 */
+const firstInMenu = (card: HTMLElement, menu: HTMLElement) =>
+  card.querySelector<HTMLElement>('input[type="search"]:not(:disabled)') ??
+  menu.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)");
+
 export type Side = "above" | "above-left" | "below-left" | "below-right" | "right";
 const MARGIN = 8;
 
@@ -126,9 +153,15 @@ export function Popover({
   const close = useRef(onClose);
   close.current = onClose;
   const [pos, setPos] = useState<{ x: number; y: number; origin: string } | null>(null);
+  // 键盘打开的菜单：这次打开还没把焦点放进去（菜单项晚到的，到了再放）
+  const wantFocus = useRef(false);
 
   useEffect(() => {
     if (!open) return;
+    wantFocus.current = byKeyboard && !isHover;
+    // 焦点进过卡片：获焦的项随关闭被卸载时焦点掉到 body，没有 focusout 可听，靠这个认出来
+    let inCard = false;
+    const focusIn = (e: FocusEvent) => (inCard = !!card.current?.contains(e.target as Node));
     openPopovers.set(id, () => close.current());
     closeAllPopovers(id);
     notifyPopovers();
@@ -146,13 +179,37 @@ export function Popover({
     };
     addEventListener("pointerdown", down, true);
     addEventListener("keydown", key, true);
+    addEventListener("focusin", focusIn, true);
     return () => {
       openPopovers.delete(id);
       notifyPopovers();
       removeEventListener("pointerdown", down, true);
       removeEventListener("keydown", key, true);
+      removeEventListener("focusin", focusIn, true);
+      wantFocus.current = false;
+      // 键盘关掉时焦点还在卡片里，或者获焦的项跟着关闭没了（掉到 body）：还给触发按钮。
+      // 选中的项已经把焦点拿走了（重命名框、确认框）就不动；
+      // 鼠标点的不还（Chromium 点菜单项会聚焦它，还给按钮会让后面的确认框关掉后回不到输入框）
+      const now = document.activeElement;
+      if (byKeyboard && (card.current?.contains(now) || (inCard && (!now || now === document.body))))
+        anchor?.current?.focus({ preventScroll: true });
     };
   }, [open, id, anchor, isHover]);
+
+  // 位置算好（data-open，之前 visibility: hidden 聚焦会落空）才放焦点；一次打开只放一次，菜单项晚到的到了再放
+  useEffect(() => {
+    if (!open || !pos || !wantFocus.current || !card.current) return;
+    // 只有菜单才放；不是菜单的弹层（强度、外观）不放，也不再每次重画都找一遍
+    const menu = card.current.querySelector<HTMLElement>('[role="menu"]');
+    if (!menu) {
+      wantFocus.current = false;
+      return;
+    }
+    const first = firstInMenu(card.current, menu);
+    if (!first) return;
+    wantFocus.current = false;
+    first.focus({ preventScroll: true });
+  });
 
   useLayoutEffect(() => {
     const el = card.current;

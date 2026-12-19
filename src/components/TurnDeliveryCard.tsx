@@ -280,7 +280,6 @@ function ReviewButton({ session, span, found, report }: Props & { found: Found; 
   const conv = useC2((s) => s.sessions.find((c) => c.id === session));
   const state = useAgents((s) => s.state);
   const anchor = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!cloud || !conv || conv.running || !agentsOn(state)) return null;
@@ -351,19 +350,13 @@ function ReviewButton({ session, span, found, report }: Props & { found: Found; 
         disabled={busy}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={(e) => {
-          setOpen(!open);
-          if (!open && e.detail === 0)
-            requestAnimationFrame(() =>
-              menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(),
-            );
-        }}
+        onClick={() => setOpen(!open)}
       >
         请其他助手复核
       </button>
       {createPortal(
         <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} side="above-left" label="请其他助手复核">
-          <div ref={menu} role="menu" className="pop-body" onKeyDown={menuKeys}>
+          <div role="menu" className="pop-body" onKeyDown={menuKeys}>
             {others.map((a) => (
               <PopItem key={a.id} onClick={() => review(a.id)}>
                 {a.signed_in ? "" : "登录 "}
