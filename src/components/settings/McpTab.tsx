@@ -5,6 +5,7 @@ import { mcpIsOn, mcpKey, parseRemoteMcp, sameMcp, type McpRuntimeState, type Mc
 import { McpForm, remoteMcpLogin, remoteMcpScope } from "../McpForm";
 import { ManualMcpTools, McpToolTester } from "./McpToolTester";
 import { useC2 } from "../../store";
+import { discardDraft, draftValue, useEditDraft } from "../../edit-drafts";
 import { Switch, ask } from "../ui";
 import { previewMcpCommand } from "../../preview-bus";
 import * as native from "../../native";
@@ -127,6 +128,11 @@ function McpCard({
   );
 }
 
+interface McpbPreview {
+  inspecting: McpbInspectResult;
+  cfg: Record<string, string>;
+}
+
 export function McpTab() {
   const { mcp, mcpState } = useC2(useShallow((s) => ({ mcp: s.prefs.mcp, mcpState: s.mcpState })));
   const [form, setForm] = useState<{ old?: McpServerCfg } | null>(null);
@@ -135,8 +141,14 @@ export function McpTab() {
   const [busy, setBusy] = useState(false);
   const [exts, setExts] = useState<McpbInstalledExt[]>([]);
   const [nativeOk, setNativeOk] = useState(false);
-  const [inspecting, setInspecting] = useState<McpbInspectResult | null>(null);
-  const [cfgDraft, setCfgDraft] = useState<Record<string, string>>({});
+  // 选好的包和填了一半的配置放在内存草稿里：切页签、关设置回来接着装（暂存目录在取消、重选、装完时删）
+  const preview = useEditDraft<McpbPreview>("mcpb", null);
+  const inspecting = preview.value?.inspecting ?? null;
+  const cfgDraft = preview.value?.cfg ?? {};
+  const setInspecting = (v: McpbInspectResult | null, cfg: Record<string, string> = {}) =>
+    v ? preview.set({ inspecting: v, cfg }) : preview.discard();
+  const setCfgDraft = (f: (d: Record<string, string>) => Record<string, string>) =>
+    inspecting && preview.set((prev) => ({ inspecting: prev?.inspecting ?? inspecting, cfg: f(prev?.cfg ?? {}) }));
   const [expandedExt, setExpandedExt] = useState<string | null>(null);
   const hasPreviewMcp = mcp.some((m) => sameMcp(m.name, "c2-preview"));
 
@@ -177,9 +189,10 @@ export function McpTab() {
         return;
       }
       if (dlg.status !== "picked") return;
-      if (inspecting?.stagingRel) await cancelInspectMcpb(inspecting.stagingRel);
+      // 新包打开成功了才删旧包的暂存：打不开时旧预览和填了一半的配置还能接着用
+      const old = inspecting?.stagingRel;
       const res = await inspectMcpb(dlg.paths[0]);
-      setInspecting(res);
+      if (old) await cancelInspectMcpb(old);
       const initCfg: Record<string, string> = {};
       if (res.manifest?.userConfig) {
         for (const [k, f] of Object.entries(res.manifest.userConfig)) {
@@ -187,7 +200,7 @@ export function McpTab() {
           else initCfg[k] = res.existingConfig[k] ?? (f.default !== undefined ? String(f.default) : "");
         }
       }
-      setCfgDraft(initCfg);
+      setInspecting(res, initCfg);
     } catch (e: any) {
       setNote(`打开或校验 .mcpb 失败：${e?.message || String(e)}`);
     } finally {
@@ -205,9 +218,15 @@ export function McpTab() {
     }
     setBusy(true);
     setNote("");
+    // 装的过程中可能切走又回来选了别的包：只清这次装的这份预览
+    const mine = inspecting.stagingRel;
+    const dropPreview = () => {
+      if ((draftValue("mcpb") as McpbPreview | undefined)?.inspecting.stagingRel === mine) discardDraft("mcpb");
+    };
     try {
       const res = await installMcpb(inspecting, cfgDraft);
       if (!res.ok || !res.ext) {
+        if (res.stagingCleared) dropPreview();
         setNote(res.error || "安装失败");
         return;
       }
@@ -217,8 +236,7 @@ export function McpTab() {
         command: res.ext.command,
       });
       if (res.upgradedFrom && res.ext.enabled) await reconnectMcp(res.ext.mcpName);
-      setInspecting(null);
-      setCfgDraft({});
+      dropPreview();
       await reloadExts();
       setExpandedExt(res.ext.extId);
       setNote(

@@ -1,26 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useEditDraft } from "../../edit-drafts";
 import { useC2 } from "../../store";
+import { DraftBar } from "../DraftBar";
 
 // ---- 4. 长期指令（/memory） ----
 export function InstructionsTab() {
-  const { instructions, instSaving, instNotice, status } = useC2(
+  const { instructions, instSaving, instNotice, status, account } = useC2(
     useShallow((s) => ({
       instructions: s.instructions,
       instSaving: s.instSaving,
       instNotice: s.instNotice,
       status: s.status,
+      account: s.prefs.active,
     })),
   );
   const { fetchInstructions, saveInstructions } = useC2.getState();
-  const [draft, setDraft] = useState(instructions ?? "");
+  // 改到一半切页签、关设置、切账号都还在（内存草稿，按账号分开）
+  const draft = useEditDraft(instructions === null ? null : `${account}::inst`, instructions);
+  const text = draft.value ?? "";
 
   useEffect(() => {
     if (instructions === null && (!status || status === "online")) fetchInstructions();
   }, [instructions, status, fetchInstructions]);
-  useEffect(() => {
-    if (instructions !== null) setDraft(instructions);
-  }, [instructions]);
 
   if (instructions === null)
     return (
@@ -36,12 +38,13 @@ export function InstructionsTab() {
       <textarea
         className="set-textarea"
         rows={14}
-        value={draft}
+        value={text}
         placeholder="写下你的长期规则，例如代码风格、语言偏好、常用约束…"
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => draft.set(e.target.value)}
       />
+      <DraftBar draft={draft} />
       <div className="set-actions">
-        <button type="button" className="primary" disabled={instSaving} onClick={() => saveInstructions(draft)}>
+        <button type="button" className="primary" disabled={instSaving} onClick={() => saveInstructions(text)}>
           {instSaving ? "保存中…" : "保存指令"}
         </button>
         {instNotice && <span className="set-ok">{instNotice}</span>}

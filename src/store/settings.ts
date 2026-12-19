@@ -4,6 +4,7 @@ import { KERNEL_CMD, type PrefKey } from "../kernel-prefs";
 import { parseInvite } from "../core/invite";
 import type { Prefs, C2State, SetC2, GetC2 } from "./types";
 import { save } from "./local-cache";
+import { saveFailed, savingDraft } from "../edit-drafts";
 
 // 设置写回原版 C2：只在内嵌模式下有意义（浏览器开发模式没有原版窗口可写）。
 export const persistToC2 = async (get: GetC2, patch: Record<string, unknown>) => {
@@ -118,8 +119,13 @@ export function createSettingsSlice(set: SetC2, get: GetC2): Slice {
       control({ t: "instructions_get" }).catch(() => {});
     },
     saveInstructions(text) {
-      set({ instSaving: true, instNotice: "", instructions: text });
+      // 不先把服务器值改成要存的：没存上时界面还显示服务器上原来的，草稿另放（edit-drafts），回执追上了才清
+      const account = get().prefs.active;
+      savingDraft(`${account}::inst`, text);
+      set({ instSaving: true, instNotice: "" });
       control({ t: "instructions_set", text }).catch((e: any) => {
+        saveFailed(`${account}::inst`);
+        if (get().prefs.active !== account) return; // 已经换了账号：别动新账号的保存状态
         set({ instSaving: false });
         get().localNote(`保存长期指令失败：${e?.message || String(e)}`, "err");
       });

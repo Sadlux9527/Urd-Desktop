@@ -258,6 +258,14 @@ export async function inspectMcpb(filePath: string): Promise<McpbInspectResult> 
   };
 }
 
+/** 启动时删掉上次没走完的暂存（崩溃、直接退出留下的）。主窗口启动时调，这时还没人能打开设置选包 */
+export async function cleanStaging(): Promise<void> {
+  const dir = "extensions/.staging";
+  const listed = await native.call<{ entries?: { name: string }[] }>("fs.list", { path: dir }).catch(() => null);
+  for (const { name } of listed?.entries ?? [])
+    if (name !== ".keep") await native.call("fs.remove", { path: `${dir}/${name}`, recursive: true }).catch(() => {});
+}
+
 /** 取消安装预览时清理临时解包目录。 */
 export async function cancelInspectMcpb(stagingRel: string): Promise<void> {
   if (!stagingRel || !stagingRel.startsWith("extensions/.staging/")) return;
@@ -276,6 +284,8 @@ export async function installMcpb(
   ext?: McpbInstalledExt;
   upgradedFrom?: string | null;
   error?: string;
+  /** 暂存目录已经删了：这份预览不能再装 */
+  stagingCleared?: boolean;
 }> {
   if (!inspect.ok || !inspect.manifest || !inspect.extId) {
     return { ok: false, error: inspect.error || "扩展未通过前置校验，无法安装" };
@@ -360,7 +370,7 @@ export async function installMcpb(
   const commit = await runRunner(["commit", inspect.stagingAbs, destVersionAbs], 20_000);
   if (!commit?.ok) {
     await cancelInspectMcpb(inspect.stagingRel);
-    return { ok: false, error: `写入扩展目录失败：${commit?.error || "未知错误"}` };
+    return { ok: false, error: `写入扩展目录失败：${commit?.error || "未知错误"}`, stagingCleared: true };
   }
 
   const command = await mcpbServerCommand(extId);

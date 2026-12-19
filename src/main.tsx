@@ -160,6 +160,7 @@ async function startMain() {
   void import("./terminal").then((m) => m.initTerminals());
   void import("./preview-bus").then((m) => m.startPreviewBus());
   void import("./selfcheck").then((m) => m.startSelfCheckWatcher());
+  void import("./mcpb").then((m) => m.cleanStaging());
   // 内置核心：同意隐私条款之后才联网，查更新也等到那时
   if (ownsCore) {
     startAuto();

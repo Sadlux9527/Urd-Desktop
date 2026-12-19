@@ -5,6 +5,7 @@ import { isOnline } from "../cloud/files";
 import { dropHandoff, takeSummary } from "../cloud/handoff";
 import { useDrafts } from "../drafts";
 import { forgetReviewSession } from "../review-comments";
+import { forgetDraftSession } from "../edit-drafts";
 import type { Session, C2State, SetC2, GetC2 } from "./types";
 import { cloudOn } from "./selectors";
 import type { StoreApi } from "zustand";
@@ -197,6 +198,7 @@ export function createSessionList(
       const forgetDraft = () => {
         useDrafts.getState().forgetSession(id);
         forgetReviewSession(id);
+        forgetDraftSession(id);
       };
       if (isLocal(id)) {
         removeLocal(account(), id)

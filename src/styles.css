@@ -1604,6 +1604,11 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .set-sel, .set-input { height: var(--h-l); padding: 0 10px; border-radius: var(--r-s); border: var(--hairline) solid var(--border-2); background: var(--card); color: var(--ink); font-size: var(--fs-m); min-width: 150px; }
 .set-textarea { width: 100%; padding: 10px 12px; border-radius: var(--r-pop); border: var(--hairline) solid var(--border-2); background: var(--card); color: var(--ink); font: var(--fs-m)/1.6 var(--font-code); resize: vertical; }
 .set-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 内存草稿：编辑框下面一行「未保存 · 放弃修改」；页签上一个点 */
+.draft-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-s); color: var(--ink-3); }
+.draft-state { color: var(--warn); }
+.draft-warn { color: var(--ink-2); }
+.set-nav-dot { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--warn); }
 .quick-setting .set-row { flex-wrap: wrap; gap: 8px 16px; }
 .quick-setting .set-meta { flex: 1 1 240px; }
 .quick-setting .set-input { width: 165px; text-align: center; cursor: pointer; }

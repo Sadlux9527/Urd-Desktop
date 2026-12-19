@@ -11,6 +11,11 @@ import { fmtChars } from "./Attach";
 import { listTitle } from "../title";
 import { PopItem, Popover, Segments, ask, menuKeys } from "./ui";
 import { useModalLayer } from "../modal-layer";
+import { useEditDraft, useHasDraft } from "../edit-drafts";
+import { DraftBar, DraftDot } from "./DraftBar";
+
+/** 项目资料不分账号（按文件夹共用），草稿键也不带账号 */
+const notesKey = (pid: string) => `proj::${pid}::notes`;
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
@@ -37,6 +42,7 @@ export function ProjectPage() {
 
   const modal = useRef<HTMLDivElement>(null);
   useModalLayer(modal, { open: !!page, onEscape: () => P.useProject.getState().closePage() });
+  const notesDraft = useHasDraft(proj ? notesKey(proj.id) : null);
 
   useEffect(() => {
     if (!page) {
@@ -98,6 +104,7 @@ export function ProjectPage() {
               onClick={() => openPage(page.folder, t.id)}
             >
               {t.label}
+              {t.id === "notes" && notesDraft && <DraftDot />}
             </button>
           ))}
         </aside>
@@ -141,7 +148,10 @@ export function ProjectPage() {
 }
 
 /** 读一样东西，项目数据一变（rev）就重读。 */
-function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; err: string; reload: () => void } {
+function useLoad<T>(
+  load: () => Promise<T>,
+  deps: unknown[],
+): { data: T | null; err: string; reload: () => void; setData: (d: T) => void } {
   const rev = P.useProject((s) => s.rev);
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState("");
@@ -162,7 +172,7 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; 
       live = false;
     };
   }, [rev, n, ...deps]); // 依赖故意没列全
-  return { data, err, reload: () => setN((x) => x + 1) };
+  return { data, err, reload: () => setN((x) => x + 1), setData };
 }
 
 // ---------- 固定资料 ----------
@@ -369,20 +379,30 @@ function ChunkList({ pid, sid }: { pid: string; sid: string }) {
 
 // ---------- 项目约定 ----------
 
+/** 没读到就不给编辑框：读的时候打的字没处放，读错了也别让人对着空框写、存下去盖掉原文件 */
+function NotLoaded({ err }: { err: string }) {
+  if (err) return <div className="p-err">{err}</div>;
+  return <p className="p-empty">读取中…</p>;
+}
+
 function NotesTab({ folder, pid }: { folder: string; pid: string }) {
-  const { data, err } = useLoad(() => P.readNotes(pid), [pid]);
-  const [draft, setDraft] = useState<string | null>(null);
+  const { data, err, setData } = useLoad(() => P.readNotes(pid), [pid]);
+  // 改到一半切页签、关页面都还在（内存草稿）；读到之前不读不写
+  const draft = useEditDraft(data === null ? null : notesKey(pid), data);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
-  const text = draft ?? data ?? "";
+  const text = draft.value ?? "";
   const save = async () => {
     setSaving(true);
     setMsg("");
+    draft.saving(text);
     try {
       await P.writeNotes(folder, text);
-      setDraft(null);
+      // 写进去的就是现在的文件：不等重读，编辑框不闪回旧内容；草稿追平了就清掉
+      setData(text);
       setMsg("已保存，下一个新对话起生效");
     } catch (e) {
+      draft.saveFailed();
       setMsg("没存上：" + errText(e));
     } finally {
       setSaving(false);
@@ -394,21 +414,27 @@ function NotesTab({ folder, pid }: { folder: string; pid: string }) {
         简短的项目约定：用什么技术、命名习惯、不要做什么。在这个文件夹开新对话时，自动放在第一条消息前（和决定、设计规范合计不超过{" "}
         {P.CONTEXT_MAX} 字），输入框上方能看到，可以去掉。
       </p>
-      {err && <div className="p-err">{err}</div>}
-      <textarea
-        className="set-textarea"
-        rows={14}
-        value={text}
-        placeholder="例如：前端用 React + TypeScript；文案用中文；不要引入新的 UI 库。"
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      <div className="set-actions">
-        <button type="button" className="primary" disabled={saving || draft === null} onClick={save}>
-          {saving ? "保存中…" : "保存约定"}
-        </button>
-        <span className="p-muted">{fmtChars(text.length)}</span>
-        {msg && <span className="set-ok">{msg}</span>}
-      </div>
+      {data === null ? (
+        <NotLoaded err={err} />
+      ) : (
+        <>
+          <textarea
+            className="set-textarea"
+            rows={14}
+            value={text}
+            placeholder="例如：前端用 React + TypeScript；文案用中文；不要引入新的 UI 库。"
+            onChange={(e) => draft.set(e.target.value)}
+          />
+          <DraftBar draft={draft} />
+          <div className="set-actions">
+            <button type="button" className="primary" disabled={saving || !draft.dirty} onClick={save}>
+              {saving ? "保存中…" : "保存约定"}
+            </button>
+            <span className="p-muted">{fmtChars(text.length)}</span>
+            {msg && <span className="set-ok">{msg}</span>}
+          </div>
+        </>
+      )}
     </div>
   );
 }

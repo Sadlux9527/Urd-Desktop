@@ -104,6 +104,7 @@ import { createPanelSlice } from "./store/panel";
 import { createCloudFilesSlice } from "./store/cloud-files";
 import { createUpdateSlice } from "./store/updates";
 import { createSettingsSlice } from "./store/settings";
+import { saveFailed, settleDraft } from "./edit-drafts";
 import { consumePrivateReply, consumeServiceReply } from "./store/service-events";
 import { bindConnection, REWIND_MOVED, rewindLost } from "./store/connection";
 import { noteFirstToken } from "./store/wait-timing";
@@ -141,6 +142,10 @@ export { WAIT_OVERTIME_MS, MOVE_TO_MODEL, overtimeMargin } from "./store/wait-ti
 
 let rewindModP: Promise<typeof import("./rewind")> | null = null;
 const loadRewind = () => (rewindModP ??= import("./rewind"));
+/** 服务器拒绝了长期指令的保存：草稿不再等回执 */
+const instSaveRefused = (s: C2State) => {
+  if (s.instSaving) saveFailed(`${s.prefs.active}::inst`);
+};
 
 const { invoke, on, start } = transport;
 
@@ -667,8 +672,10 @@ export const useC2 = create<C2State>((set, get, api) => {
       return;
     }
     if (v.t === "instructions") {
+      const text = String(v.text ?? "");
+      settleDraft(`${s.prefs.active}::inst`, text);
       set((st) => ({
-        instructions: String(v.text ?? ""),
+        instructions: text,
         instNotice: st.instSaving ? "已保存" : "",
         instSaving: false,
       }));
@@ -1110,6 +1117,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (!r.handled) set({ error: serverText(text) });
     if (back) giveBack(back, "");
     // 服务器拒绝了保存：不会再有 settings / instructions 回包，把控件放开（原版 app.js:3134）
+    instSaveRefused(s);
     if (s.ccSaving || s.instSaving) set({ ccSaving: false, instSaving: false });
   };
 

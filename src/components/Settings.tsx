@@ -20,6 +20,8 @@ import { isCoreMode } from "../bridge";
 import { cloudOn, useC2, type SettingsTab } from "../store";
 import { SchedulesTab } from "./CoreAuto";
 import { useModalLayer } from "../modal-layer";
+import { useHasDraft } from "../edit-drafts";
+import { DraftDot } from "./DraftBar";
 import { CloudTab, PluginsTab } from "./CloudSettings";
 import { SubscriptionTab, SupportTab } from "./CloudBilling";
 import { unreadOf, useBilling } from "../cloud/billing";
@@ -97,6 +99,9 @@ export function SettingsModal() {
 
   const modal = useRef<HTMLDivElement>(null);
   useModalLayer(modal, { open: !!tab, onEscape: closeSettings });
+  const account = useC2((s) => s.prefs.active);
+  const instDraft = useHasDraft(`${account}::inst`);
+  const mcpbDraft = useHasDraft("mcpb");
 
   if (!tab) return null;
 
@@ -128,6 +133,8 @@ export function SettingsModal() {
                     <t.icon />
                     {t.label}
                     {t.id === "support" && unread > 0 ? ` (${unread})` : ""}
+                    {t.id === "instructions" && instDraft && <DraftDot />}
+                    {t.id === "mcp" && mcpbDraft && <DraftDot />}
                   </button>
                 ))}
             </div>
