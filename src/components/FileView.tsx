@@ -44,10 +44,20 @@ export const EDITOR_NAME: Record<string, string> = {
 const TEXT_MAX = 512 * 1024;
 
 /** lead：工具栏最左边多放的东西（文件页窄时拉出目录树的按钮） */
-export function FileView({ root, rel, lead }: { root: string; rel: string; lead?: React.ReactNode }) {
+export function FileView({
+  root,
+  rel,
+  lead,
+  onBack = useC2.getState().closePanelFile,
+}: {
+  root: string;
+  rel: string;
+  lead?: React.ReactNode;
+  onBack?: () => void;
+}) {
   const editor = useC2((s) => s.prefs.editor || "vscode");
   const line = useC2((s) => s.panelFileLine);
-  const { closePanelFile, openInEditor, revealInFinder, insertDraft } = useC2.getState();
+  const { openInEditor, revealInFinder, insertDraft } = useC2.getState();
   const path = joinPath(root, rel),
     kind = viewKind(rel);
   const [st, setSt] = useState<{ size: number; rev: string; err?: string }>();
@@ -56,7 +66,10 @@ export function FileView({ root, rel, lead }: { root: string; rel: string; lead?
   const [editErr, setEditErr] = useState("");
   const [source, setSource] = useState(line != null);
   const [actual, setActual] = useState(false);
-  const [canEdit, setCanEdit] = useState(false);
+  const [canEdit, setCanEdit] = useState<boolean>();
+  const backBtn = useRef<HTMLButtonElement>(null);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const focusAfterEdit = useRef(false);
   useEffect(() => {
     if (line != null) setSource(true);
   }, [line]);
@@ -105,6 +118,16 @@ export function FileView({ root, rel, lead }: { root: string; rel: string; lead?
     return () => removeEventListener("focus", check);
   }, [check, editing]);
 
+  const hasSource = kind === "md" || kind === "csv" || extOf(rel) === "svg";
+  const asText = kind === "text" || (hasSource && source);
+  const showsText = asText || kind === "md";
+  useEffect(() => {
+    if (!focusAfterEdit.current || editing || !st) return;
+    if (showsText && !st.err && canEdit === undefined) return;
+    focusAfterEdit.current = false;
+    (editBtn.current ?? backBtn.current)?.focus();
+  }, [editing, st, showsText, canEdit]);
+
   if (base !== undefined) {
     return (
       <Suspense fallback={<div className="p-empty">加载编辑器…</div>}>
@@ -112,16 +135,18 @@ export function FileView({ root, rel, lead }: { root: string; rel: string; lead?
           root={root}
           rel={rel}
           base={base}
-          onBack={closePanelFile}
+          onBack={onBack}
           onSaved={setBase}
-          onDone={() => setBase(undefined)}
+          onDone={() => {
+            focusAfterEdit.current = true;
+            setSt(undefined);
+            setBase(undefined);
+          }}
         />
       </Suspense>
     );
   }
 
-  const hasSource = kind === "md" || kind === "csv" || extOf(rel) === "svg";
-  const asText = kind === "text" || (hasSource && source);
   const view = () => {
     if (!st) return <div className="p-empty">读取中…</div>;
     if (st.err) return <NoView rel={rel} why={st.err} />;
@@ -171,7 +196,7 @@ export function FileView({ root, rel, lead }: { root: string; rel: string; lead?
       {/* 一排：返回、路径，右边是切换（文字）和打开方式（图标）；面板太窄时右边这组整个换到下一行 */}
       <div className="p-toolbar fv-bar">
         {lead}
-        <button type="button" className="p-btn" onClick={closePanelFile}>
+        <button ref={backBtn} type="button" className="p-btn" onClick={onBack}>
           <ChevronLeftIcon size={12} /> 返回
         </button>
         <span className="p-path" title={rel}>
@@ -188,8 +213,8 @@ export function FileView({ root, rel, lead }: { root: string; rel: string; lead?
               {actual ? "适应宽度" : "原尺寸"}
             </button>
           )}
-          {(asText || kind === "md") && canEdit && (
-            <button type="button" className="p-btn" onClick={edit}>
+          {showsText && canEdit && (
+            <button ref={editBtn} type="button" className="p-btn" onClick={edit}>
               编辑
             </button>
           )}
@@ -267,12 +292,12 @@ function TextView({
   line,
   pretty,
   onEditable,
-}: ViewProps & { line?: number | null; pretty?: boolean; onEditable: (ok: boolean) => void }) {
+}: ViewProps & { line?: number | null; pretty?: boolean; onEditable: (ok: boolean | undefined) => void }) {
   const got = useLoaded(() => readHead(path), [path, rev]);
-  const ok = !!got.value?.editable;
+  const ok = got.value === undefined && !got.err ? undefined : !!got.value?.editable;
   useEffect(() => {
     onEditable(ok);
-    return () => onEditable(false);
+    return () => onEditable(undefined);
   }, [ok, onEditable]);
   return (
     <Loaded got={got} rel={rel} size={size}>

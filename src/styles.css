@@ -1318,8 +1318,19 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .p-card { border: var(--hairline) solid var(--border-2); border-radius: var(--r-pop); background: var(--card); overflow: hidden; }
 .p-card.is-err { border-color: color-mix(in oklch, var(--bad) 45%, var(--border-2)); }
 .p-card.is-undone { opacity: 0.72; }
-.p-card-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; cursor: pointer; user-select: none; min-width: 0; }
+.p-card-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; user-select: none; min-width: 0; }
 .p-card-head:hover { background: var(--hover); }
+button.p-card-head, button.p-trow { width: 100%; text-align: left; }
+button.p-card-head:focus-visible, button.p-trow:focus-visible, .p-cloud-open:focus-visible,
+div.p-card-head > button:focus-visible { outline-offset: -2px; }
+button.p-card-head:focus-visible { border-radius: var(--r-pop); }
+.p-card-toggle, .p-cloud-open { flex: 1; display: flex; align-items: center; gap: inherit; text-align: left; }
+/* 展开按钮的点击范围延伸到整个卡片头，文件名按钮单独浮在上面。 */
+div.p-card-head { position: relative; cursor: default; }
+.p-card-head > button.p-path { margin-left: 18px; z-index: 1; }
+.p-card-toggle { min-width: max-content; }
+.p-card-toggle::before { content: ""; position: absolute; inset: 0; }
+.p-card-toggle > .p-caret { position: absolute; left: 10px; }
 .p-caret { flex: none; display: inline-flex; width: 12px; color: var(--ink-3); }
 .p-kind { flex: none; font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-xs); background: var(--surface); color: var(--ink-2); }
 .p-delta { flex: none; display: inline-flex; gap: 4px; font: 500 var(--fs-s)/1 var(--font-code); font-variant-numeric: tabular-nums; }
@@ -1416,8 +1427,9 @@ button.p-path:hover { color: var(--accent-ink); text-decoration: underline; }
 .p-tdir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); color: var(--ink-3); }
 .p-tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 云端文件：行尾大小 + 下载 / 删除（删除悬停才出现，键盘聚焦也看得见） */
+.p-cloud-row { cursor: default; }
+.p-cloud-open { min-width: 0; align-self: stretch; }
 .p-cloud-row .p-tname { flex: 0 1 auto; }
-.p-cloud-row .grow { flex: 1; }
 .p-cloud-sz { flex: none; font-size: var(--fs-s); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .p-cloud-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .p-cloud-rm { flex: none; width: 20px; height: 20px; border-radius: var(--r-row); color: var(--ink-3); font-size: var(--fs-m); line-height: 20px; opacity: 0; transition: opacity var(--dur-feedback), background-color var(--dur-feedback); }

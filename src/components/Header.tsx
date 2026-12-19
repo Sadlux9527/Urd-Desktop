@@ -275,6 +275,8 @@ export function Header({ sideHidden, onToggleSide }: { sideHidden: boolean; onTo
   const moreBtn = useRef<HTMLButtonElement>(null);
   const viewBtn = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const titleBtn = useRef<HTMLButtonElement>(null);
+  const focusTitle = useRef(false);
 
   useEffect(() => {
     setEditing(false);
@@ -285,6 +287,9 @@ export function Header({ sideHidden, onToggleSide }: { sideHidden: boolean; onTo
     if (editing) {
       inputRef.current?.focus();
       inputRef.current?.select();
+    } else if (focusTitle.current) {
+      focusTitle.current = false;
+      titleBtn.current?.focus();
     }
   }, [editing]);
 
@@ -350,15 +355,18 @@ export function Header({ sideHidden, onToggleSide }: { sideHidden: boolean; onTo
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
+                  focusTitle.current = true;
                   commitRename();
                 } else if (e.key === "Escape") {
                   e.preventDefault();
+                  focusTitle.current = true;
                   setEditing(false);
                 }
               }}
             />
           ) : (
             <button
+              ref={titleBtn}
               type="button"
               className="top-title-btn"
               title={

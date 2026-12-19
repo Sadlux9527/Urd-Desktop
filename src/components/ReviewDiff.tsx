@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { diffOf, type ActivityRecord, type DiffOp } from "../activity";
 import { PAGE_SIZE, reviewRows, type ReviewLine } from "../diff-view";
 import { keys } from "../paths";
@@ -68,16 +68,24 @@ function CommentEditor({
   file,
   row,
   partial,
+  returnFocus,
 }: {
   scope: string;
   id: string;
   file: string;
   row: ReviewLine;
   partial: boolean;
+  returnFocus: () => void;
 }) {
   const text = useReviews((s) => s[scope]?.draft?.text ?? "");
-  const cancel = () => patchReview(scope, { draft: undefined });
-  const save = () => saveComment(scope, id, file, row, partial, text);
+  const cancel = () => {
+    patchReview(scope, { draft: undefined });
+    returnFocus();
+  };
+  const save = () => {
+    saveComment(scope, id, file, row, partial, text);
+    returnFocus();
+  };
   return (
     <div className="p-cmt-box">
       <textarea
@@ -134,6 +142,7 @@ export const ReviewDiff = memo(function ReviewDiff({
     annotatable ? (s[scope]?.comments ?? emptyReview.comments) : emptyReview.comments,
   );
   const editing = useReviews((s) => (annotatable ? s[scope]?.draft?.key : undefined));
+  const editingRow = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState({ compareKey, ops, limit: PAGE_SIZE });
   if (page.compareKey !== compareKey || page.ops !== ops) setPage({ compareKey, ops, limit: PAGE_SIZE });
   const rows = useMemo(() => reviewRows(ops), [ops]);
@@ -153,6 +162,7 @@ export const ReviewDiff = memo(function ReviewDiff({
     return (
       <div className={`p-diff-cell ${r.side}`} style={rowStyle(r.splitRow)} key={id}>
         <div
+          ref={editing === id ? editingRow : undefined}
           className={
             "p-diff-row " + (r.op === "+" ? "add" : r.op === "-" ? "del" : "same") + (existing ? " has-cmt" : "")
           }
@@ -178,7 +188,14 @@ export const ReviewDiff = memo(function ReviewDiff({
           </span>
         </div>
         {editing === id ? (
-          <CommentEditor scope={scope} id={id} file={file} row={r} partial={partial} />
+          <CommentEditor
+            scope={scope}
+            id={id}
+            file={file}
+            row={r}
+            partial={partial}
+            returnFocus={() => editingRow.current?.focus()}
+          />
         ) : (
           existing && (
             <div className="p-cmt-pill">
@@ -224,6 +241,56 @@ export const ReviewDiff = memo(function ReviewDiff({
     </div>
   );
 });
+
+export function ReviewCardHead({
+  path,
+  cloud,
+  open,
+  onToggle,
+  children,
+}: {
+  path: string;
+  cloud?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const name = path || "（未知文件）";
+  const caret = (
+    <span className="p-caret">
+      <Caret open={open} />
+    </span>
+  );
+  const label = `切换 ${name} 的改动`;
+  if (cloud)
+    return (
+      <button type="button" className="p-card-head" aria-label={label} aria-expanded={open} onClick={onToggle}>
+        {caret}
+        <span className="p-path" title={path}>
+          {name}
+        </span>
+        {children}
+      </button>
+    );
+  return (
+    <div className="p-card-head">
+      <button
+        type="button"
+        className="p-path"
+        title="在文件标签中查看"
+        onClick={() => {
+          if (path) void useC2.getState().openPanelFile(path);
+        }}
+      >
+        {name}
+      </button>
+      <button type="button" className="p-card-toggle" aria-label={label} aria-expanded={open} onClick={onToggle}>
+        {caret}
+        {children}
+      </button>
+    </div>
+  );
+}
 
 type Edit = ActivityRecord & { cloud?: boolean; whole?: boolean; added?: number; removed?: number };
 function counts(a: Edit) {
@@ -279,27 +346,12 @@ export function ReviewRecords<T extends Edit>({
     const open = Object.hasOwn(opened, key) ? opened[key] : wanted ? path === wanted : i === 0;
     return (
       <div key={key} className="p-card" data-path={path}>
-        <div className="p-card-head" onClick={() => setOpened((m) => ({ ...m, [key]: !open }))}>
-          <span className="p-caret">
-            <Caret open={open} />
-          </span>
-          {first.cloud ? (
-            <span className="p-path" title={path}>
-              {path}
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="p-path"
-              title="在文件标签中查看"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (path) void useC2.getState().openPanelFile(path);
-              }}
-            >
-              {path || "（未知文件）"}
-            </button>
-          )}
+        <ReviewCardHead
+          path={path}
+          cloud={first.cloud}
+          open={open}
+          onToggle={() => setOpened((m) => ({ ...m, [key]: !open }))}
+        >
           {many ? (
             <>
               <span className="p-kind">{edits.length} 次编辑</span>
@@ -308,7 +360,7 @@ export function ReviewRecords<T extends Edit>({
           ) : (
             meta(first)
           )}
-        </div>
+        </ReviewCardHead>
         {(open || !many) &&
           edits.map((a) => {
             const acts = actions(a);

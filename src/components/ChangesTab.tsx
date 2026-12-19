@@ -6,11 +6,11 @@ import { turnFileText } from "../rewind/turn";
 import { isSelfCheckEnabled, setSelfCheckEnabled, useSelfCheck } from "../selfcheck";
 import { useC2 } from "../store";
 import { KIND, editsIn, type ShownFile, type TurnView } from "../turn-files";
-import { ReviewCommentBar, ReviewControls, ReviewDiff, ReviewRecords } from "./ReviewDiff";
+import { ReviewCardHead, ReviewCommentBar, ReviewControls, ReviewDiff, ReviewRecords } from "./ReviewDiff";
 import { RunCheck } from "./RunCheck";
 import { DOUBT, Delta } from "./Delta";
 import { EDITOR_NAME } from "./FileView";
-import { Caret, ChevronLeftIcon } from "./icons";
+import { ChevronLeftIcon } from "./icons";
 import { ask } from "./ui";
 
 export const clock = (ms: number) =>
@@ -35,24 +35,10 @@ function Card({
 }) {
   return (
     <div className="p-card" data-path={path}>
-      <div className="p-card-head" onClick={onToggle}>
-        <span className="p-caret">
-          <Caret open={open} />
-        </span>
-        <button
-          type="button"
-          className="p-path"
-          title="在文件标签中查看"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (path) void useC2.getState().openPanelFile(path);
-          }}
-        >
-          {path || "（未知文件）"}
-        </button>
+      <ReviewCardHead path={path} open={open} onToggle={onToggle}>
         <span className="p-kind">{kind}</span>
         {delta}
-      </div>
+      </ReviewCardHead>
       {acts && <div className="p-card-acts">{acts}</div>}
       {open && <div className="p-card-body">{children}</div>}
     </div>

@@ -72,6 +72,12 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
   const [drawer, setDrawer] = useState(false);
   const findRef = useRef<HTMLInputElement>(null),
     treeBtnRef = useRef<HTMLButtonElement>(null);
+  const currentFile = useRef<HTMLButtonElement>(null);
+  const backToTree = () => {
+    const row = currentFile.current;
+    flushSync(() => useC2.getState().closePanelFile());
+    (row ?? findRef.current)?.focus();
+  };
   useEffect(() => {
     if (!viewing) setDrawer(false);
   }, [viewing]);
@@ -172,16 +178,20 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
     return list.map(([name, isDir]) => {
       const full = rel ? `${rel}/${name}` : name;
       const expanded = isDir && openDirs.has(full);
+      const isCurrent = !isDir && full === viewing;
       const isTouched = touched.has(full);
       // 文件夹收着时也要看得出里面有没保存的修改
       const hasDraft = isDir ? !expanded && [...drafts].some((d) => d.startsWith(full + "/")) : drafts.has(full);
       return (
         <div key={full}>
-          <div
+          <button
+            type="button"
+            ref={isCurrent ? currentFile : undefined}
             className={"p-trow" + (isDir ? " is-dir" : "") + (isTouched ? " is-touched" : "")}
+            aria-expanded={isDir ? expanded : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
             title={full}
-            aria-current={!isDir && full === viewing ? "true" : undefined}
+            aria-current={isCurrent ? "true" : undefined}
             onClick={() => (isDir ? toggleDir(full) : pick(full))}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -197,7 +207,7 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
               </span>
             )}
             {isTouched && <i className="p-dot" title="本次有改动" />}
-          </div>
+          </button>
           {expanded && renderDir(full, depth + 1)}
         </div>
       );
@@ -205,8 +215,9 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
   };
 
   // 目录树一直挂着（展开到哪、找文件的字都留着）；看文件时文件在右边。宽窄由 CSS 容器查询决定，见 styles.css「.p-files-split」
+  // 返回列表也要用 is-open 立即解除 visibility: hidden，否则抽屉过渡结束前文件行接不到焦点。
   return (
-    <div className={"p-files-split" + (viewing ? " is-viewing" : "") + (drawer ? " is-open" : "")}>
+    <div className={"p-files-split" + (viewing ? " is-viewing" : "") + (!viewing || drawer ? " is-open" : "")}>
       {/* tabIndex：拉出来时在里面点空白处焦点也留在这一层，Esc 才收得起来（WebKit 点按钮不给焦点） */}
       <section
         className="p-files"
@@ -278,7 +289,8 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
             found.map((p) => {
               const name = baseName(p);
               return (
-                <div
+                <button
+                  type="button"
                   key={p}
                   className={"p-trow" + (touched.has(p) ? " is-touched" : "")}
                   style={{ paddingLeft: 8 }}
@@ -293,7 +305,7 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
                   <FileKindIcon name={name} />
                   <span className="p-tname">{name}</span>
                   <span className="p-tdir">{p.slice(0, -name.length - 1)}</span>
-                </div>
+                </button>
               );
             })
           )}
@@ -361,6 +373,7 @@ function FilesTab({ root, touched, head }: { root: string; touched: Set<string>;
             key={`${root}\n${viewing}`}
             root={root}
             rel={viewing}
+            onBack={backToTree}
             lead={
               <button
                 ref={treeBtnRef}
@@ -439,7 +452,12 @@ function OutputTab({ items, root }: { items: ActivityRecord[]; root: string }) {
 
             return (
               <div key={a.id} className={"p-card" + (!a.ok ? " is-err" : "")}>
-                <div className="p-card-head" onClick={() => setOpened((m) => ({ ...m, [a.id]: !isOpen }))}>
+                <button
+                  type="button"
+                  className="p-card-head"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpened((m) => ({ ...m, [a.id]: !isOpen }))}
+                >
                   <span className="p-caret">
                     <Caret open={isOpen} />
                   </span>
@@ -448,7 +466,7 @@ function OutputTab({ items, root }: { items: ActivityRecord[]; root: string }) {
                   </code>
                   <span className={"p-badge " + cls}>{badge}</span>
                   <span className="p-time">{clock(a.at)}</span>
-                </div>
+                </button>
                 {isOpen && (
                   <div className="p-card-body">
                     {!a.ok ? (

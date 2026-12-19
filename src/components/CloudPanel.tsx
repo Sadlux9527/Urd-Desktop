@@ -204,14 +204,14 @@ function CloudGitBox() {
 
   return (
     <div className="p-card p-git" data-cloud="git">
-      <div className="p-card-head" onClick={() => setOpen(!open)}>
+      <button type="button" className="p-card-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="p-caret">
           <Caret open={open} />
         </span>
         <b className="p-path">Git</b>
         <span className="grow" />
         {g.at > 0 && <span className="p-time">{clock(g.at)}</span>}
-      </div>
+      </button>
       {open && (
         <div className="p-card-body p-git-body">
           <div className="p-git-bar">{btn(g.repos ? "刷新" : "查看仓库", () => void gitList(false))}</div>
@@ -273,7 +273,12 @@ export function CloudOutputTab({ all }: { all: CloudRecord[] }) {
               : [<CheckIcon size={12} />, "good"];
         return (
           <div key={a.id} className={"p-card" + (a.bad ? " is-err" : "")} data-step={a.id}>
-            <div className="p-card-head" onClick={() => setOpened((m) => ({ ...m, [a.id]: !isOpen }))}>
+            <button
+              type="button"
+              className="p-card-head"
+              aria-expanded={isOpen}
+              onClick={() => setOpened((m) => ({ ...m, [a.id]: !isOpen }))}
+            >
               <span className="p-caret">
                 <Caret open={isOpen} />
               </span>
@@ -282,7 +287,7 @@ export function CloudOutputTab({ all }: { all: CloudRecord[] }) {
               </code>
               <span className={"p-badge " + cls}>{badge}</span>
               <span className="p-time">{clock(a.at)}</span>
-            </div>
+            </button>
             {isOpen && (
               <div className="p-card-body">
                 <pre className="p-out-pre">
@@ -527,19 +532,20 @@ export function CloudFilesTab({ head }: { head: React.ReactNode }) {
           const expanded = e.dir && openDirs.has(full);
           return (
             <div key={full}>
-              <div
-                className={"p-trow p-cloud-row" + (e.dir ? " is-dir" : "")}
-                style={pad}
-                title={full}
-                data-path={full}
-                onClick={() => (e.dir ? toggle(full) : setViewing(full))}
-              >
-                <span className="p-caret">{e.dir && <Caret open={expanded} />}</span>
-                <FileKindIcon name={e.name} dir={e.dir} />
-                <span className="p-tname">{e.name}</span>
-                <span className="grow" />
+              <div className={"p-trow p-cloud-row" + (e.dir ? " is-dir" : "")} title={full} data-path={full}>
+                <button
+                  type="button"
+                  className="p-cloud-open"
+                  style={pad}
+                  aria-expanded={e.dir ? expanded : undefined}
+                  onClick={() => (e.dir ? toggle(full) : setViewing(full))}
+                >
+                  <span className="p-caret">{e.dir && <Caret open={expanded} />}</span>
+                  <FileKindIcon name={e.name} dir={e.dir} />
+                  <span className="p-tname">{e.name}</span>
+                </button>
                 {!e.dir && <span className="p-cloud-sz">{sz(e.size || 0)}</span>}
-                <span className="p-cloud-acts" onClick={(ev) => ev.stopPropagation()}>
+                <span className="p-cloud-acts">
                   {!e.dir && <DownloadButton path={full} small />}
                   <button
                     type="button"

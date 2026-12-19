@@ -164,7 +164,7 @@ test("超出一百个文件时，即使下一项是图片也打开改动列表",
   await userEvent.click(page.getByRole("button", { name: "还有 1 个，去改动页看" }));
   const panel = page.getByRole("complementary", { name: "工作区侧栏" });
   await expect.element(panel.getByRole("tab", { name: /^改动/ })).toHaveAttribute("aria-selected", "true");
-  await expect.element(panel.getByRole("button", { name: /last.png/ })).toBeVisible();
+  await expect.element(panel.getByRole("button", { name: "last.png", exact: true })).toBeVisible();
 });
 
 test("没有快照：只列 Claude 直接编辑的，写明不含命令改的", async () => {
