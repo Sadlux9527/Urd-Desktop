@@ -74,11 +74,13 @@ test("额度过 80%、95% 各发一次系统通知，Claude 和登录的其他�
   fake.on.notify = ({ title, body }) => {
     notices.push({ title, body });
   };
+  // 同一个窗口的重置时间是固定的；每次现算的话，机器忙时两次推送跨过整秒就成了两个窗口
+  const resets = now() + 2 * H;
   const usage = (u: number) =>
     push("c2ly-usage", {
       me: "qp4",
       cloud: true,
-      quota: [{ name: "five_hour", utilization: u, resets_at: now() + 2 * H }],
+      quota: [{ name: "five_hour", utilization: u, resets_at: resets }],
     });
   await usage(50);
   await usage(82);
