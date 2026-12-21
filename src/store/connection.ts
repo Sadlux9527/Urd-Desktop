@@ -104,7 +104,7 @@ export function bindConnection(set: SetC2, get: GetC2, hooks: ConnectionHooks) {
       });
       control({ t: "chat_list" }).catch(() => {});
       get().fetchCCSettings();
-      // 其他助手的状态也在这时问：不等 account 回复，Urd 一天只在第一次上线时发 account_get
+      // 其他助手的状态也在这时问：不等 account 回复，Urd 只在打开后第一次上线、或当天第一次上线时发 account_get
       if (cloudOn(get())) {
         resetsAsked = true;
         fetchResets();

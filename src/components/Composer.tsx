@@ -86,6 +86,7 @@ import {
   useAgents,
   withMention,
 } from "../cloud/agents";
+import { useClaudeModels } from "../cloud/claude-models";
 
 const dropData = (id: string) => {
   books.delete(id);
@@ -1124,10 +1125,9 @@ export function Composer({ home }: { home?: boolean }) {
       const m = arg === "default" ? "" : arg;
       const ok = !!arg && MODELS.some((x) => x.id === m);
       if (ok) setPick({ model: m });
-      localNote(
-        (arg && !ok ? `没有「${arg}」这个模型。` : "") +
-          `当前模型：${MODELS.find((x) => x.id === (ok ? m : s.model))?.name || "默认模型"}`,
-      );
+      const now = ok ? m : s.model;
+      const name = useClaudeModels.getState()[now] || MODELS.find((x) => x.id === now)?.name || "默认模型";
+      localNote((arg && !ok ? `没有「${arg}」这个模型。` : "") + `当前模型：${name}`);
       done();
       return;
     }

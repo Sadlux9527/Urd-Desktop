@@ -20,6 +20,7 @@ import {
   signIn,
   useAgents,
 } from "../cloud/agents";
+import { useClaudeModels } from "../cloud/claude-models";
 
 export const MODELS: { id: string; name: string; short: string; desc: string }[] = [
   { id: "", name: "默认模型", short: "默认模型", desc: "跟随服务器当前默认配置" },
@@ -675,6 +676,7 @@ export function ModelPicker({ value, onChange }: { value: string; onChange: (v: 
     MODELS.findIndex((m) => m.id === value),
   );
   const cur = MODELS[at] || MODELS[0];
+  const names = useClaudeModels();
   // 换模型时名字按列表方向换：往下选字往上走，往上选往下走；芯片宽度跟着滑
   const last = useRef(at);
   const dir = useRef<1 | -1>(1);
@@ -695,7 +697,7 @@ export function ModelPicker({ value, onChange }: { value: string; onChange: (v: 
         onClick={() => setOpen(!open)}
       >
         <span className="chip-trunc">
-          <SwapText text={cur.short} dir={dir.current} shift />
+          <SwapText text={names[cur.id] || cur.short} dir={dir.current} shift />
         </span>
       </button>
       <Popover
@@ -718,7 +720,7 @@ export function ModelPicker({ value, onChange }: { value: string; onChange: (v: 
                 setOpen(false);
               }}
             >
-              {m.name}
+              {names[m.id] || m.name}
             </PopItem>
           ))}
         </div>

@@ -32,6 +32,7 @@ import { localEventsPage } from "./cloud/convs";
 import type { CloudRecord } from "./cloud/panel";
 import { setUploadNote, useUploads } from "./cloud/upload";
 import { cloudShell } from "./cloud/shell";
+import { keepClaudeModels } from "./cloud/claude-models";
 import { onSettingsError, onSettingsMsg, serverText, watchClipboardCode } from "./cloud/settings";
 import {
   agentAlertRows,
@@ -688,6 +689,7 @@ export const useC2 = create<C2State>((set, get, api) => {
     if (onSettingsMsg(v)) return;
     if (v.t === "account") {
       set({ accountInfo: v.state || null });
+      keepClaudeModels(v.state?.claude_models);
       if (v.state?.cloud) loginReminder(v.state);
       return;
     }

@@ -85,6 +85,8 @@ let key: { conn: string; code: string } | null = null;
 let proxyFails = 0;
 /** 正在停下或换连接：旧连接还会再报几次同样的错，不重复处理 */
 let turning = false;
+/** 这次打开后问过 account 没有（模型版本号在里面） */
+let askedAccount = false;
 
 // ---- 一次只做一件 ----
 let chain: Promise<unknown> = Promise.resolve();
@@ -414,9 +416,10 @@ async function status(raw: string) {
   if (step.forget) key = null;
   if (step.patch && Object.keys(step.patch).length) await patchConn(c.id, step.patch);
   if (state !== "online") return;
-  // Claude 登录还剩几天（一天一次）；订阅和工单由主窗口的 store 订阅查询。
+  // Claude 登录还剩几天（一天一次），模型是哪一版（每次打开问一次，服务器可能换了 Claude Code）；订阅和工单由主窗口的 store 订阅查询。
   const day = new Date().toDateString();
-  if (!c.joined || localStorage.getItem("c2desk-login-day") !== day) {
+  if (!askedAccount || !c.joined || localStorage.getItem("c2desk-login-day") !== day) {
+    askedAccount = true;
     localStorage.setItem("c2desk-login-day", day);
     control({ t: "account_get" }).catch(() => {});
   }
