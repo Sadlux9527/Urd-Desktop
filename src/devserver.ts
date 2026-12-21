@@ -166,17 +166,33 @@ function extractConfigFromScript(text: string): string | undefined {
   return m ? m[1] || m[2] || m[3] : undefined;
 }
 
-/** 向上查工作区锁文件，兼容 monorepo 子包。 */
+/** 上层是不是 monorepo 的根：有 pnpm-workspace.yaml，或 package.json 写了 workspaces */
+async function isWorkspaceRoot(dir: string): Promise<boolean> {
+  if (await exists(`${dir}/pnpm-workspace.yaml`)) return true;
+  const raw = await readMaybe(`${dir}/package.json`);
+  try {
+    return !!raw && !!JSON.parse(raw)?.workspaces;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 看锁文件定包管理器。项目自己的锁文件直接算；往上找是为了 monorepo 子包，上层的锁文件只有那一层是工作区根才算，
+ * 免得用户目录里别处留下的 bun.lock 之类把没有锁文件的项目带偏。
+ */
 export async function detectPackageManager(folder: string): Promise<"pnpm" | "yarn" | "bun" | "npm"> {
   let dir = trimSlash(folder);
   for (let i = 0; i < 6 && dir; i++) {
     const [pnpm, yarn, bun1, bun2, npmLock] = await Promise.all(
       ["pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "package-lock.json"].map((f) => exists(`${dir}/${f}`)),
     );
-    if (pnpm) return "pnpm";
-    if (yarn) return "yarn";
-    if (bun1 || bun2) return "bun";
-    if (npmLock) return "npm";
+    if ((pnpm || yarn || bun1 || bun2 || npmLock) && (i === 0 || (await isWorkspaceRoot(dir)))) {
+      if (pnpm) return "pnpm";
+      if (yarn) return "yarn";
+      if (bun1 || bun2) return "bun";
+      return "npm";
+    }
     dir = parentDir(dir);
   }
   return "npm";

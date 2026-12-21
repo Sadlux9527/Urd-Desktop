@@ -43,15 +43,16 @@ pnpm faults        # 把修过的 bug 放回去，看测试能不能发现
 
 `pnpm bench`（性能）和 `pnpm soak`（长跑）目前只有 macOS 版，在 Windows 上会直接提示后退出。
 
-coretest 的标识是 `io.urd.desktop.coretest`，登录状态和正式版分开，但本机数据目录 `%APPDATA%\C2Refresh` 是共用的。这台电脑如果装了 Urd Desktop 并在用，跑测试前先把它退出。
+coretest 的标识是 `io.urd.desktop.coretest`，单实例锁和设置文件（`%APPDATA%\C2Refresh\core-prefs.<标识>.json`）都和正式版分开，已安装的 Urd Desktop 开着也能跑，不用退出。
 
 ## 4. 原生冒烟页（PDF、OCR、文件读写）
 
-这一项不在 `pnpm verify` 里，和 GitHub 上手动触发的 `smoke-windows` 工作流做的是同一件事。它编的是正式版标识的调试程序，同样要先退出已安装的 Urd Desktop。
+这一项不在 `pnpm verify` 里，和 GitHub 上手动触发的 `smoke-windows` 工作流做的是同一件事。按正式版标识编的话，已安装的 Urd Desktop 开着时会被单实例锁挡掉，所以用 `--config` 把标识临时换成 `io.urd.desktop.smoke`，不用退出 Urd。这样会覆盖 `src-tauri\target\debug\urd-desktop.exe`，跑完要重新编一次 coretest（`pnpm verify` 会编）。
 
 ```powershell
+'{"identifier":"io.urd.desktop.smoke"}' | Set-Content -Encoding ascii tmp\smoke-id.conf.json
 $env:C2DESK_SMOKE = "1"
-pnpm tauri build --debug --no-bundle -- --locked
+pnpm.cmd tauri build --config tmp\smoke-id.conf.json --debug --no-bundle -- --locked
 Remove-Item Env:C2DESK_SMOKE
 
 New-Item -ItemType Directory -Force "$env:TEMP\c2doc" | Out-Null
