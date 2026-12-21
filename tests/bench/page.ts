@@ -451,6 +451,24 @@ async function typeSeries(pane: "main" | "split", times: number) {
 }
 
 /**
+ * CPU 剖析的开始和结束（tests/bench/cpu-profile.mjs 从外面经 CDP 挂上 __cdpMark）。
+ * 等外面真的开好、存好剖析再往下走；没挂就什么都不做。
+ */
+async function profileMark(what: "start" | "stop", label = "") {
+  const w = window as unknown as Record<string, ((s?: string) => void) | undefined>;
+  const mark = w["__cdpMark"];
+  if (!mark) return;
+  await new Promise<void>((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error(`剖析脚本没有回应：${what}`)), 10_000);
+    w["__cdpAck"] = () => {
+      clearTimeout(timer);
+      ok();
+    };
+    mark(JSON.stringify({ what, label }));
+  });
+}
+
+/**
  * 发一条消息：从点发送到飞行替身落地消失。替身没出现（窗口看不见、减弱动效）flew 为假，只量到自己那条出现。
  * 量这段时间里的帧间隔和长帧。
  */
@@ -508,6 +526,9 @@ export const bench = {
   sendFlight,
   /** 逐字渐显开关（设置里的那一项） */
   setReveal: (on: boolean) => useUiPrefs.getState().setChatReveal(on),
+  /** 轮次刻度开关（顶栏菜单里的那一项） */
+  setTurnNav: (on: boolean) => useUiPrefs.getState().setShowTurnNav(on),
+  profileMark,
   measureStream: (pane: "main" | "split", session: string) => {
     finishMeasure = measureStream(pane, session);
   },

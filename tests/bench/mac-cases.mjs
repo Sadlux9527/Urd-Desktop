@@ -31,6 +31,15 @@ export async function setWindow() {
   await until(`测试窗口 ${mode}`, () => js(`return app.bench.visible() === ${mode === "visible"}`));
 }
 
+/** BENCH_TURN_NAV=off 时确认轮次刻度真的不在页面上，不然量出来的还是开着的数字 */
+async function checkTurnNav() {
+  const marks = await js(
+    'return document.querySelector(".turn-rail") ? document.querySelectorAll(".turn-rail-mark").length : -1',
+  );
+  if (process.env.BENCH_TURN_NAV === "off" && marks !== -1) throw new Error("轮次刻度没关掉");
+  console.log(`  轮次刻度：${marks === -1 ? "关" : `开，${marks} 个刻度`}`);
+}
+
 export async function longStreams({ world, openTalk, expand, median, same }) {
   const { s, c } = await world("long-streams");
   const ids = [];
@@ -57,11 +66,17 @@ export async function longStreams({ world, openTalk, expand, median, same }) {
   // The existing world has 600 talks; the added entries must be visible as well.
   await expand();
   await until("长回答都在侧栏", () => js(`return app.bench.expand() >= ${600 + ids.length}`));
+  // BENCH_TURN_NAV=off：关掉轮次刻度再量，看它在长历史每批里占多少
+  if (process.env.BENCH_TURN_NAV === "off") await js("app.bench.setTurnNav(false)");
+  // BENCH_REVEAL=off：长历史、普通长回答都关掉逐字渐显再量（EXTRA 里的对照项照旧自己定）
+  if (process.env.BENCH_REVEAL === "off") await js("app.bench.setReveal(false)");
   const warm = c.get("t-1");
   await openTalk(warm);
   const all = {};
   const profiling = !!process.env.BENCH_PROFILE;
-  const only = process.env.BENCH_STREAM_CASE ?? (profiling ? "history-4800" : "");
+  // BENCH_CPU=1：每段流式前后叫外面的 CPU 剖析脚本（tests/bench/cpu-profile.mjs）开、存剖析
+  const cpu = !!process.env.BENCH_CPU;
+  const only = process.env.BENCH_STREAM_CASE ?? (profiling || cpu ? "history-4800" : "");
   const selected = (label) => !only || only.split(",").includes(label);
   const measure = async (v, pane, label, text, size, profile = false) => {
     if (pane === "split") {
@@ -73,10 +88,12 @@ export async function longStreams({ world, openTalk, expand, median, same }) {
       );
     } else if (v.ready) await js(`return app.bench.open(${q(v.title)}, ${q(v.ready)})`);
     else await openTalk(v);
+    if (label.startsWith("history") && !all[label]) await checkTurnNav();
     c.say(v, "status", "running");
     c.say(v, "user", "流式测量");
     const field = pane === "main" ? "items" : "splitItems";
     await until("本轮开始", () => js(`return app.useC2.getState().${field}.at(-1)?.text === "流式测量"`));
+    if (cpu) await js(`await app.bench.profileMark("start", ${q(label)})`);
     await js(`app.bench.measureStream(${q(pane)}, ${q(v.id)}); ${profile ? beginProfile : ""}`);
     const typing = label.startsWith("history")
       ? (async () => {
@@ -96,6 +113,7 @@ export async function longStreams({ world, openTalk, expand, median, same }) {
         !!item.turnStats && [...document.querySelectorAll(${q(pane === "main" ? ".chat .m.ai .prose" : ".split-chat .m.ai .prose")})].at(-1)?.textContent.length > 0`),
     );
     const r = await js("return await app.bench.finishMeasure()");
+    if (cpu) await js(`await app.bench.profileMark("stop", ${q(label)})`);
     const type = await typing;
     if (
       v.ready &&
@@ -165,6 +183,7 @@ export async function sending({ world, openTalk, expand, median, same }) {
   const { c, s } = await world("sending");
   await boot("sending", s);
   await setWindow();
+  if (process.env.BENCH_TURN_NAV === "off") await js("app.bench.setTurnNav(false)");
   await expand();
   await same();
   const short = "帮我看一下这个函数为什么会慢";
@@ -178,6 +197,7 @@ export async function sending({ world, openTalk, expand, median, same }) {
     ["long-1200", "l-1200-0", long],
   ];
   const all = {};
+  const cpu = !!process.env.BENCH_CPU;
   for (let i = 0; i < 6; i++)
     for (const [label, id, text] of cases) {
       const v = c.get(id);
@@ -187,7 +207,12 @@ export async function sending({ world, openTalk, expand, median, same }) {
         js(`const st = app.useC2.getState(); return st.current === ${q(v.id)} && !st.loading && st.items.length > 0`),
       );
       await delay(300);
+      if (!i && label === "short-1200") await checkTurnNav();
+      // 热身那次不剖析
+      const cpuMark = (what) => (cpu && i ? js(`await app.bench.profileMark("${what}", ${q(`send-${label}`)})`) : null);
+      await cpuMark("start");
       const r = await js(`return await app.bench.sendFlight(${q(text)})`);
+      await cpuMark("stop");
       // 发出去之前会去掉首尾空白
       await until("服务器收到这条", () => s.last("chat_send")?.text === text.trim()).catch((e) => {
         throw new Error(
