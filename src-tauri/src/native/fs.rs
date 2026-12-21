@@ -133,6 +133,18 @@ fn read(a: &Value) -> R {
 
 static WRITE_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
+/// 同一个文件的写入一个接一个来：Windows 上几个线程同时把临时文件改名盖到同一个文件，或者一边查它是不是链接
+/// 一边被别人改名盖掉，都会拿到「拒绝访问」。按路径的哈希分到固定的 64 把锁里，不随文件数涨。
+fn path_lock(p: &Path) -> std::sync::MutexGuard<'static, ()> {
+    use std::hash::{Hash, Hasher};
+    static LOCKS: [std::sync::Mutex<()>; 64] = [const { std::sync::Mutex::new(()) }; 64];
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    p.hash(&mut h);
+    LOCKS[(h.finish() % 64) as usize]
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// 指向的文件还不存在时 canonicalize 会失败：顺着链接一层层找到最后要写的位置（相对路径按链接所在目录算）。
 /// 不是链接就是它本身；绕成环的链接最后会写失败，不会把链接换掉。
 fn link_target(p: &Path) -> PathBuf {
@@ -150,8 +162,16 @@ fn link_target(p: &Path) -> PathBuf {
 }
 
 fn atomic_write(p: &Path, data: &[u8], _private: bool) -> std::io::Result<()> {
+    let _queue = path_lock(p);
     // 符号链接写到它指的那个文件里，链接本身留着（改名盖上去会把链接换成普通文件）
-    let target = std::fs::canonicalize(p).unwrap_or_else(|_| link_target(p));
+    // 普通文件不去 canonicalize：它要打开目标文件，Windows 上正好碰上别的线程改名盖掉这个文件时，
+    // 拿到的是被替换的旧文件的路径 C:\$Extend\$Deleted\…，临时文件就建到那里去了（拒绝访问）。
+    let link = std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    let target = if link {
+        std::fs::canonicalize(p).unwrap_or_else(|_| link_target(p))
+    } else {
+        p.to_path_buf()
+    };
     let p = target.as_path();
     let (tmp, mut file) = loop {
         let id = WRITE_TEMP_ID.fetch_add(1, Ordering::Relaxed);
@@ -423,6 +443,13 @@ mod tests {
 
     #[test]
     fn concurrent_writes_to_same_path_succeed_and_leave_complete_contents() {
+        // 一轮在 Windows 上只是有时撞上（几个线程同时改名盖同一个文件），多跑几轮才稳
+        for _ in 0..100 {
+            concurrent_round();
+        }
+    }
+
+    fn concurrent_round() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("same.txt");
         let barrier = Arc::new(Barrier::new(12));
