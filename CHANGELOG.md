@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.8.0] - 2026-12-21
+
 ### 新增
 
 - 新对话的工作区菜单里多了「不选文件夹」（跟官方 0.1.60）：只想聊天、不让 Claude 碰电脑上的项目时选它，发出去不带文件夹，也不拍快照。这个选择会一直记着，重启、断线重连都不变，直到再选某个文件夹，或者从别的对话接力、用 /btw、`urd <文件夹>` 换了文件夹。没有文件夹时「+」菜单不再显示「引用项目文件 @」。
@@ -278,7 +280,8 @@
 
 第一个公开版本：Tauri v2 跨平台桌面壳，带 PDF、OCR 和 Windows 适配，上下文占用明细，推理强度，工作区选择。
 
-[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.1...HEAD
+[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...v0.7.1
 [0.6.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.4.5...v0.5.0
