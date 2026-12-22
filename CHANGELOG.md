@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.8.1] - 2026-12-22
+
 ### 新增
 
 - 模型菜单、输入框下面的模型按钮和 `/model` 的回话会写出现在是哪一版，比如「Opus 5.6」（跟官方 0.1.64）。版本号由服务器给，服务器换了新模型，名字跟着变，不用更新 Urd；服务器没给的仍只写「Opus」这样的系列名。
@@ -289,7 +291,8 @@
 
 第一个公开版本：Tauri v2 跨平台桌面壳，带 PDF、OCR 和 Windows 适配，上下文占用明细，推理强度，工作区选择。
 
-[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.8.0...HEAD
+[未发布]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.6.0...v0.7.1
 [0.6.0]: https://github.com/Sadlux9527/Urd-Desktop/compare/v0.5.0...v0.6.0
