@@ -832,7 +832,7 @@ html.c2win .top, html.c2win .side-top { -webkit-user-select: none; user-select: 
 
 /* 对话态行内输入（DSH composer/inline.css）：外框完全透明，仅输入行本身为 14px 紧凑白卡 + 右内嵌 ↵ / 停按钮，工具栏落在画布上 */
 /* 首页输入框上面那一行：工作区、本机/云端 */
-.home-place { display: flex; align-items: center; gap: 4px; min-height: var(--h-m); padding: 0 4px; }
+.home-place { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--h-m); padding: 0 4px; }
 .composer.inline { background: transparent; border: 0; box-shadow: none; padding: 0; gap: 0; }
 .composer.inline .input-box { position: relative; display: flex; align-items: flex-end; background: var(--dsw-specific-input-major, var(--card)); border: 1px solid var(--border-1); border-radius: var(--r-input); min-height: 40px; padding: 8px 40px 8px 14px; box-shadow: 0 1px 3px rgba(20, 20, 19, 0.03); transition: border-color var(--dur-feedback), box-shadow var(--dur-feedback); }
 :root[data-mode="dark"] .composer.inline .input-box { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); }
@@ -971,17 +971,17 @@ select.dlg-input.att-input { padding-right: 6px; }
 .thumbs > .att-sent, .thumbs > .att-sent > .att-tray { display: contents; }
 .thumbs > .att-sent > .att-sent-body { flex-basis: 100%; }
 .composer-send-status { color: var(--ink-3); font-size: var(--fs-s); }
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
-.bar.inline-bar { height: var(--h-m); padding: 0 8px; margin-top: 6px; background: transparent; }
-.bar-left { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; min-width: 0; }
-.bar-right { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 1 auto; min-width: 0; }
-.chip { position: relative; display: inline-flex; align-items: center; gap: 4px; height: var(--h-m); padding: 0 7px; border-radius: var(--r-row); font-size: var(--fs-m); font-weight: 500; line-height: 20px; color: var(--ink-2); cursor: pointer; transition: background var(--dur-feedback), color var(--dur-feedback), opacity var(--dur-feedback); white-space: nowrap; }
+/* 按钮放不下就换到下一行，不把名字截短（跟官方 0.1.65） */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 4px 6px; flex-wrap: wrap; }
+.bar.inline-bar { min-height: var(--h-m); padding: 0 8px; margin-top: 6px; background: transparent; }
+.bar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.bar-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-left: auto; flex: 0 1 auto; min-width: 0; }
+.chip { position: relative; display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-m); padding: 0 7px; border-radius: var(--r-row); font-size: var(--fs-m); font-weight: 500; line-height: 20px; color: var(--ink-2); cursor: pointer; transition: background var(--dur-feedback), color var(--dur-feedback), opacity var(--dur-feedback); white-space: nowrap; }
 .bar.inline-bar .chip { opacity: 0.78; }
 .bar.inline-bar .chip:hover, .bar.inline-bar .chip.open, .bar.inline-bar .chip.guarded, .bar.inline-bar .chip.on { opacity: 1; }
 .chip:hover, .chip.open { background: var(--hover); color: var(--ink); }
-.chip .chip-trunc { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.chip .chip-trunc { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .chip select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.chip.folder span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 /* 项目文件夹标签：文件夹图标 + 文件夹名（原来用 ▤ 字符，看着像个灰方块） */
 .folder-ico { flex: none; opacity: 0.8; }
 .chip.folder .folder-ico { margin-right: 1px; }
@@ -997,11 +997,6 @@ select.dlg-input.att-input { padding-right: 6px; }
 /* 其他助手的对话（cloud/agents.ts）：在模型选择的位置只显示用的是哪个助手 */
 .agentchip.fixed { cursor: help; }
 .agentchip.other { color: var(--accent-ink); }
-.home-place:has(.agentchip), .bar-left:has(.agentchip) { flex-wrap: wrap; }
-.bar-left:has(.agentchip) { flex: 0 1 auto; }
-.bar.inline-bar:has(.agentchip:not(.fixed), .agent-choice-chip) { height: auto; min-height: var(--h-m); flex-wrap: wrap; }
-.bar-right:has(.agent-choice-chip) { flex-wrap: wrap; justify-content: flex-end; }
-.agent-choice-chip { min-width: 0; }
 .agent-pop { width: min(300px, calc(100vw - 16px)); }
 .agent-pop :is(.pop-text, .pop-desc) { white-space: normal; overflow-wrap: anywhere; }
 .placechip[data-place="cloud"] { color: var(--accent-ink); }

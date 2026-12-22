@@ -981,6 +981,21 @@ shots["fork-note"] = async () => {
   await chat({ t: "event", session: `fork-${Date.now()}`, kind: "created", text: "" });
 };
 
+/** 文件夹名很长：输入框上面那排按钮写全名字，窄了换行 */
+const longFolder = async () => {
+  await st().addAllowedFolder("/Users/me/work/customer-portal-frontend-v2");
+};
+shots["bar-long"] = longFolder;
+shots["bar-long-narrow"] = async () => {
+  await page.viewport(720, 820);
+  await longFolder();
+};
+/** 分屏最窄时输入框下面那排 */
+shots["bar-split-narrow"] = async () => {
+  await page.viewport(720, 820);
+  await shots.split();
+};
+
 const only = new RegExp(import.meta.env.SHOTS_ONLY || ".");
 
 test("拍图", { timeout: 300_000 }, async () => {
