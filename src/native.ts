@@ -222,6 +222,13 @@ export function bytesToB64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+/**
+ * 画布编码成 base64，编不出来（画布太大）返回空串。
+ * 不用 toBlob：Chromium 要等主线程空闲才编 PNG / JPEG，对话正在输出时每张图干等约 1 秒；WebKit 的 toBlob 本来就是当场编。
+ */
+export const canvasB64 = (c: HTMLCanvasElement, mime = "image/png", quality?: number): string =>
+  c.toDataURL(mime, quality).split(",")[1] ?? "";
+
 export const stat = (path: string) => call<FsStat>("fs.stat", { path });
 
 /** 分块读整个文件（每块不超过 readMax）；maxBytes 防止误读超大文件。 */

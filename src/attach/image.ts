@@ -1,5 +1,5 @@
 // 图片缩小：太大的服务器不收，Claude 那边也会缩，先缩省流量。
-import { bytesToB64 } from "../native";
+import { bytesToB64, canvasB64 } from "../native";
 
 export interface Img {
   media_type: string;
@@ -56,10 +56,9 @@ export async function shrink(
     g.fillStyle = "#fff";
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", o.quality));
+    const data = canvasB64(c, "image/jpeg", o.quality);
     c.width = c.height = 0; // 早点放掉位图内存
-    if (!blob) return null;
-    return { media_type: "image/jpeg", data: bytesToB64(new Uint8Array(await blob.arrayBuffer())) };
+    return data ? { media_type: "image/jpeg", data } : null;
   } finally {
     bmp.close();
   }

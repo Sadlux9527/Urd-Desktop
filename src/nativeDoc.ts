@@ -6,7 +6,7 @@
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { bytesToB64, call, readFile, type FsStat, type OcrResult, type PdfInfo } from "./native";
+import { canvasB64, call, readFile, type FsStat, type OcrResult, type PdfInfo } from "./native";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -159,10 +159,10 @@ async function readPdfInfo(doc: PDFDocumentProxy, a: Record<string, unknown>): P
   };
 }
 
-async function canvasPng(c: HTMLCanvasElement): Promise<string> {
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
-  if (!blob) throw new Error("PNG 编码失败");
-  return bytesToB64(new Uint8Array(await blob.arrayBuffer()));
+function canvasPng(c: HTMLCanvasElement): string {
+  const png = canvasB64(c);
+  if (!png) throw new Error("PNG 编码失败");
+  return png;
 }
 
 /** 整页没有明暗变化：双面扫描的空白背面。边上一圈不看，常有扫描的黑边。 */
@@ -219,7 +219,7 @@ async function renderPage(doc: PDFDocumentProxy, pageNo: number, scale: number, 
     g.textBaseline = "middle";
     g.fillText(label, 10, top / 2, canvas.width - 20);
   }
-  const png = await canvasPng(canvas);
+  const png = canvasPng(canvas);
   pg.cleanup();
   const out = { page: pageNo, pageCount: doc.numPages, width: canvas.width, height: canvas.height, png, blank };
   canvas.width = canvas.height = 0; // 早点放掉位图内存
@@ -258,7 +258,7 @@ async function imagePng(bytes: Uint8Array): Promise<string | null> {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
-  const png = await canvasPng(canvas);
+  const png = canvasPng(canvas);
   canvas.width = canvas.height = 0;
   return png;
 }

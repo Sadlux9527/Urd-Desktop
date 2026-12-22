@@ -148,6 +148,30 @@ test("粘贴图片生成临时文件和缩略图", async () => {
   expect(save).toHaveBeenCalledWith(new Uint8Array(bytes));
 });
 
+// Chromium 的 canvas.toBlob 要等主线程空闲才编码，等不到就干等约 1 秒，每张图都等一次
+test("主线程一直忙着（对话正在输出）时连贴三张图，缩略图也马上出来", async () => {
+  let saved = 0;
+  fake.on.quick_entry_save = () => `paste-${++saved}.png`;
+  const bytes = await png();
+  await show(<QuickEntry />);
+  let frame = requestAnimationFrame(function work() {
+    const start = performance.now();
+    while (performance.now() - start < 20);
+    frame = requestAnimationFrame(work);
+  });
+  try {
+    const data = new DataTransfer();
+    for (const name of ["1.png", "2.png", "3.png"]) data.items.add(new File([bytes], name, { type: "image/png" }));
+    page
+      .getByRole("textbox")
+      .element()
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    await expect.poll(() => remove().all().length).toBe(3);
+  } finally {
+    cancelAnimationFrame(frame);
+  }
+});
+
 const toggle = () => page.getByRole("switch", { name: "全局快捷输入条" });
 const recorder = () => page.getByRole("textbox", { name: "录制快捷键" });
 

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { clipboardFiles, IMAGE_LIMIT, shrink } from "../attach/image";
 import { pasteWantsText } from "../attach/paste";
+import { b64ToBytes, canvasB64 } from "../native";
 
 type Shot = { path: string; url: string };
 
@@ -13,9 +14,9 @@ async function pngBytes(file: File) {
     canvas.width = bmp.width;
     canvas.height = bmp.height;
     canvas.getContext("2d")!.drawImage(bmp, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
-    if (!blob) throw new Error("无法转换图片");
-    return new Uint8Array(await blob.arrayBuffer());
+    const png = canvasB64(canvas);
+    if (!png) throw new Error("无法转换图片");
+    return b64ToBytes(png);
   } finally {
     bmp.close();
   }
