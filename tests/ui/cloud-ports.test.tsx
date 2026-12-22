@@ -1,4 +1,4 @@
-import { chat, conv, fake, got, hide, history, list, push, show } from "./mount";
+import { chat, conv, fake, got, hide, history, list, pickInMenu, push, show } from "./mount";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import App from "../../src/App";
@@ -76,8 +76,10 @@ test("新云端对话用了上次的文件夹，发出第一条消息后预览�
   await list();
   state().setPick({ folder: "/previous-work" });
   await show(<App />, false);
-  await page.getByRole("button", { name: "本机", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: /云端/ }).click();
+  await pickInMenu(
+    page.getByRole("button", { name: "本机", exact: true }),
+    page.getByRole("menuitemradio", { name: /云端/ }),
+  );
   await open3000();
   await expect.element(tab).toBeVisible();
   await page.getByRole("combobox").fill("看一下网页");

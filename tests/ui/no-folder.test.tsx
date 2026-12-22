@@ -1,4 +1,4 @@
-import { conv, fake, got, history, list, push, show } from "./mount";
+import { conv, fake, got, history, list, pickInMenu, push, show } from "./mount";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Composer } from "../../src/components/Composer";
@@ -38,8 +38,7 @@ afterEach(async () => {
 });
 
 async function chooseNoFolder() {
-  await userEvent.click(picker("甲"));
-  await userEvent.click(page.getByRole("menuitemradio", { name: "不选文件夹" }));
+  await pickInMenu(picker("甲"), page.getByRole("menuitemradio", { name: "不选文件夹" }));
   await expect.element(picker("不选文件夹")).toBeVisible();
 }
 

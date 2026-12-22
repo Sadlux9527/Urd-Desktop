@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, expect, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, userEvent, type Locator } from "vitest/browser";
 import { useC2 } from "../../src/store";
 import type { ChatEvent } from "../../src/timeline";
 import { DialogHost } from "../../src/components/ui";
@@ -83,6 +83,40 @@ beforeAll(async () => {
   await userEvent.hover(page.elementLocator(corner));
   corner.remove();
 });
+/**
+ * 点按钮、再点菜单里的一项。Windows 的 WebKit 上偶发点了按钮菜单没出来（docs/待办-bug排查.md「发版机上的偶发失败」）：
+ * 挂了带出每次按下、松开、点击落在谁身上，按钮挪没挪、开没开过，好分清是没点到还是开了又被关掉。
+ */
+export async function pickInMenu(button: Locator, item: Locator) {
+  const trace: string[] = [];
+  const start = performance.now();
+  const note = (what: string) => trace.push(`${Math.round(performance.now() - start)}ms ${what}`);
+  const el = button.element();
+  const where = () => {
+    const { x, y } = el.getBoundingClientRect();
+    return `按钮在 ${Math.round(x)},${Math.round(y)}${el.isConnected ? "" : "（已不在页面上）"} expanded=${el.getAttribute("aria-expanded")}`;
+  };
+  const pointer = (e: Event) => {
+    const t = e.target as Element;
+    note(`${e.type} 落在 ${t.tagName}.${t.getAttribute("class") ?? ""}「${t.textContent?.slice(0, 12)}」，${where()}`);
+  };
+  const watch = new MutationObserver(() => note(where()));
+  watch.observe(el, { attributeFilter: ["aria-expanded"] });
+  const types = ["pointerdown", "pointerup", "click"];
+  for (const type of types) addEventListener(type, pointer, true);
+  try {
+    await userEvent.click(button);
+    await userEvent.click(item);
+  } catch (e) {
+    const open = [...document.querySelectorAll(".pop[data-open]")].map((p) => p.getAttribute("aria-label"));
+    note(`结束，${where()}，开着的菜单：${open.join("、") || "无"}`);
+    throw Object.assign(e as Error, { message: `${(e as Error).message}\n${trace.join("\n")}` });
+  } finally {
+    watch.disconnect();
+    for (const type of types) removeEventListener(type, pointer, true);
+  }
+}
+
 export function hide() {
   root?.unmount();
   root = null;
